@@ -4,6 +4,6 @@ Package {
     test_deps: [Dep { name: "verify", source: .Blood }]
     ffi: Ffi {
         symbols: ["br_*"]
-        linux: Link { c_sources: ["reference.c"] }
+        common: Link { c_sources: ["reference.c"] }
     }
 }

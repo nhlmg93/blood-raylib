@@ -8312,11 +8312,11 @@ static stbir_internal_pixel_layout stbir__pixel_layout_convert_public_to_interna
 
 static int stbir_l2_cache_size_override = 0;   // bytes, 0 = detect
 
-#if ( defined( _M_X64 ) || defined( _M_IX86 ) || defined( __x86_64__ ) || defined( __i386__ ) ) && !defined( _M_ARM64EC )
+#if defined(__linux__) && ( defined( _M_X64 ) || defined( _M_IX86 ) || defined( __x86_64__ ) || defined( __i386__ ) ) && !defined( _M_ARM64EC )
   /* Blood: use Linux sysconf instead of inline assembly in cpuid.h. */
   #include <unistd.h>
   #define STBIR_ASK_LINUX_FOR_L2_SIZE
-#elif 0
+#elif defined(_MSC_VER)
   #define STBIR__L2_FROM_CPUID
   #ifdef _MSC_VER
     #include <intrin.h>

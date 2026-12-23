@@ -948,10 +948,22 @@ Package {
             "rlglClose"
             "rlglInit"
         ]
-        linux: Link {
-            c_sources: ["native/bridge.c", "native/rcore.c", "native/rshapes.c", "native/rtextures.c", "native/rtext.c", "native/rglfw.c", "native/rmodels.c", "native/raudio.c"]
-            c_flags: ["-D_DEFAULT_SOURCE", "-DPLATFORM_DESKTOP_GLFW", "-DGRAPHICS_API_OPENGL_33", "-D_GLFW_X11"]
+        common: Link {
+            c_sources: ["native/bridge.c", "native/rcore.c", "native/rshapes.c", "native/rtextures.c", "native/rtext.c", "native/rmodels.c", "native/raudio.c"]
+            c_flags: ["-DPLATFORM_DESKTOP_GLFW", "-DGRAPHICS_API_OPENGL_33"]
             include_dirs: ["native", "native/external/glfw/include"]
+        }
+        macos: Link {
+            c_sources: ["native/rglfw.m"]
+            frameworks: ["OpenGL", "Cocoa", "IOKit", "CoreAudio", "CoreVideo", "QuartzCore", "AudioToolbox"]
+        }
+        windows: Link {
+            c_sources: ["native/rglfw.c"]
+            libs: ["opengl32", "user32", "shell32", "gdi32", "winmm", "ole32"]
+        }
+        linux: Link {
+            c_sources: ["native/rglfw.c"]
+            c_flags: ["-D_DEFAULT_SOURCE", "-D_GLFW_X11"]
             libs: ["GL", "X11", "m", "pthread", "dl"]
         }
     }

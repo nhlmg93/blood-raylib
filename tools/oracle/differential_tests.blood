@@ -121,15 +121,15 @@ fn register_save() needs { raylib.RL, Ref } {
 test "callback survives registration scope and detaches" (seed: u64) {
     provide { raylib.RL, Ref } {
         // Also root the callback when the test linker prunes unreachable functions.
-        assert br_save(c"/dev/null", c"yes")
+        assert br_save(Ref.nullDevice(), c"yes")
         for i in 0..(2 + seed % 4) {
             register_save()
-            let accepted = raylib.RL.SaveFileText(c"/dev/null", c"yes")
-            let rejected = raylib.RL.SaveFileText(c"/dev/null", c"no")
+            let accepted = raylib.RL.SaveFileText(Ref.nullDevice(), c"yes")
+            let rejected = raylib.RL.SaveFileText(Ref.nullDevice(), c"no")
             raylib.RL.SetSaveFileTextCallback(.None)
             assert accepted
             assert !rejected
-            assert raylib.RL.SaveFileText(c"/dev/null", c"no")
+            assert raylib.RL.SaveFileText(Ref.nullDevice(), c"no")
         }
     }
 }

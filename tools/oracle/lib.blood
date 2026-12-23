@@ -7,6 +7,7 @@ pub extern service Ref {
     fn blend(dst: u32, src: u32, tint: u32) -> i32 = "br_blend"
     fn pixels(w: i32, h: i32, angle: i32, a: u32, b: u32, channel: i32) -> u64 = "br_pixels"
     fn callback() -> std.ffi.Ptr<u8> = "br_callback"
+    fn nullDevice() -> std.ffi.CStr = "br_null_device"
     fn check(path: std.ffi.CStr, text: std.ffi.CStr) -> bool = "br_check"
 }
 

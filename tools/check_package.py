@@ -15,6 +15,8 @@ patch = ""
 for path in sorted(Path("native").rglob("*")):
     if path.is_file() and path != Path("native/bridge.c"):
         source = Path(".deps/raylib/src") / path.relative_to("native")
+        if path == Path("native/rglfw.m"):  # Compile Cocoa GLFW as Objective-C.
+            source = source.with_suffix(".c")
         if path.read_bytes() != source.read_bytes():
             patch += "".join(
                 difflib.unified_diff(

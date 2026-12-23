@@ -1,0 +1,99 @@
+name: Native desktop packages
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+concurrency:
+  group: native-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  arm:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-15
+            platform: macos-arm64
+            sha: 7cbb55dae59d7224e2d1fb1c6a204a4d360105c258f7a8a0e463637ced922128
+          - runner: ubuntu-24.04-arm
+            platform: linux-arm64
+            sha: 248d179c4d42c238a05ab8508b5de2c9ee32782290532274e8056393e46d1e90
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang lld libgl1-mesa-dev libx11-dev libxrandr-dev libxi-dev libxcursor-dev libxinerama-dev libasound2-dev
+          ln -s "$(command -v ld.lld)" "$RUNNER_TEMP/ld"
+      - name: Install checksum-pinned native Blood
+        working-directory: ${{ runner.temp }}
+        run: |
+          uname -sm
+          curl --retry 3 -fsSL https://github.com/anomalyco/blood/releases/download/v0.0.19/blood-0.0.19-${{ matrix.platform }}.tar.gz -o blood.tar.gz
+          echo '${{ matrix.sha }}  blood.tar.gz' | shasum -a 256 -c -
+          tar xf blood.tar.gz
+          echo "$PWD" >> "$GITHUB_PATH"
+      - name: Test native package and build showcase
+        run: python3 tools/native_ci.py
+  windows-seed:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: anomalyco/blood
+          ref: 2d107f137191b2c89b36998034017627a48fbf34
+          persist-credentials: false
+      - name: Cross-emit the Windows compiler from Blood v0.0.19
+        run: |
+          mkdir "$RUNNER_TEMP/seed"
+          curl --retry 3 -fsSL https://github.com/anomalyco/blood/releases/download/v0.0.19/blood-0.0.19-linux-x86_64.tar.gz -o "$RUNNER_TEMP/blood.tar.gz"
+          echo "1ed9c1a22f26a5de04901a0cd2ac4e5dc86fc74dc1151231d30cc01f88a1b9c8  $RUNNER_TEMP/blood.tar.gz" | sha256sum -c -
+          tar xf "$RUNNER_TEMP/blood.tar.gz" -C "$RUNNER_TEMP/seed"
+          export PATH="$RUNNER_TEMP/seed:$PATH"
+          blood load .
+          blood build blood.drive.main --emit ir --target x86_64-pc-windows-msvc -o ir-win
+          test -f ir-win/bootstrap.ps1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-compiler-ir
+          path: ir-win/
+          retention-days: 1
+  windows:
+    needs: windows-seed
+    runs-on: windows-2025
+    timeout-minutes: 50
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@v4
+        with:
+          path: binding
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: anomalyco/blood
+          ref: 2d107f137191b2c89b36998034017627a48fbf34
+          path: compiler
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows-compiler-ir
+          path: ir-win
+      - name: Build native Windows compiler and standard library
+        working-directory: compiler
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          clang --version
+          pwsh -File ..\ir-win\bootstrap.ps1
+          ..\ir-win\blood0.exe load .
+          ..\ir-win\blood0.exe build blood.drive.main -o .\blood.exe
+          .\blood.exe build --std-store .\std-store
+          "BLOOD_STD_STORE=$PWD\std-store" >> $env:GITHUB_ENV
+          "$PWD" >> $env:GITHUB_PATH
+      - name: Test native package and build showcase
+        working-directory: binding
+        run: python tools/native_ci.py

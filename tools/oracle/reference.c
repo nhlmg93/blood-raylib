@@ -45,6 +45,13 @@ uint64_t br_pixels(int w, int h, int angle, unsigned a, unsigned b, int channel)
 // Only the native test executable defines this static-lifetime Blood callback.
 extern bool br_save(const char *, const char *) __attribute__((weak));
 SaveFileTextCallback br_callback(void) { return br_save; }
+const char *br_null_device(void) {
+#ifdef _WIN32
+    return "NUL";
+#else
+    return "/dev/null";
+#endif
+}
 bool br_check(const char *path, const char *text) {
-    return !strcmp(path, "/dev/null") && !strcmp(text, "yes");
+    return !strcmp(path, br_null_device()) && !strcmp(text, "yes");
 }
