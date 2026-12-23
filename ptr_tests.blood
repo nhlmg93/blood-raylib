@@ -1,0 +1,46 @@
+namespace raylib
+test "buffer" {
+    provide { Buffer } {
+        let v = Vector3 { x: 0.0, y: 0.0, z: 0.0 }
+        let cameras = [Camera3D { position: v, target: v, up: Vector3 { x: 0.0, y: 1.0, z: 0.0 }, fovy: 60.0, projection: CAMERA_PERSPECTIVE }]
+        Buffer.CameraMoveUp(mut cameras, 5.0)
+        assert cameras[0].position.y == 5.0
+    }
+}
+
+test "slices and out arguments" {
+    provide { RL, Buffer } {
+        let sizes: [i32; 1] = [0]
+        assert Buffer.GetCodepoint(c"A", mut sizes) == 65
+        assert sizes[0] == 1
+    }
+}
+
+test "mutate an image descriptor in native storage" {
+    provide { RL, std.Unsafe } {
+        let storage = RL.MemAlloc(std.mem.size_of<Image>().to_u32())
+        let .Some(bytes) = storage else { assert false; return }
+        let ptr = std.ffi.MutPtr<Image>.from_raw(bytes.raw())
+        ptr.write(RL.GenImageColor(4, 4, BLACK))
+        RL.ImageColorInvert(storage)
+        let image = ptr.read()
+        RL.MemFree(storage)
+        let c = RL.GetImageColor(image, 0, 0)
+        RL.UnloadImage(image)
+        assert c.r == 255
+    }
+}
+
+test "null and non-null pointers" {
+    provide { RL, Nullable } {
+        let list = Nullable.LoadAutomationEventList(.None)
+        assert list.count == 0
+        RL.UnloadAutomationEventList(list)
+        let p = RL.MemAlloc(64)
+        assert p.is_some()
+        RL.MemFree(p)
+        RL.TraceLog(LOG_INFO, c"100% literal")
+        assert RL.TextFormat(c"100% literal").is_some()
+        assert RL.LoadFileText(c"/dev/null/blood-raylib-missing").is_none()
+    }
+}

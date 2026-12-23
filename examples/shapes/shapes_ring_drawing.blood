@@ -1,0 +1,91 @@
+// Blood adaptation of shapes/shapes_ring_drawing.c, not the original. See RAYLIB-LICENSE.
+// Copyright (c) 2018-2025 Vlad Adrian (@demizdor) and Ramon Santamaria (@raysan5)
+namespace raylib
+
+fn as_f32_from_i32(v: i32) -> f32 { v.to_f32() }
+pub fn main() {
+    provide { RL, Gui } {
+        let screenWidth: i32 = 800
+        let screenHeight: i32 = 450
+        RL.InitWindow(screenWidth, screenHeight, c"raylib [shapes] example - ring drawing")
+        let center: Vector2 = Vector2 { x: (((RL.GetScreenWidth() - 300)).to_f32() / 2.0), y: ((RL.GetScreenHeight()).to_f32() / 2.0) }
+        let innerRadius: f32 = 80.0
+        let outerRadius: f32 = 190.0
+        let startAngle: f32 = 0.0
+        let endAngle: f32 = 360.0
+        let segments: f32 = 0.0
+        let drawRing: bool = true
+        let drawRingLines: bool = false
+        let drawCircleLines: bool = false
+        RL.SetTargetFPS(60)
+        while (!RL.WindowShouldClose()) {
+            RL.BeginDrawing()
+            RL.ClearBackground(RAYWHITE)
+            RL.DrawLine(500, 0, 500, RL.GetScreenHeight(), RL.Fade(LIGHTGRAY, 0.6))
+            RL.DrawRectangle(500, 0, (RL.GetScreenWidth() - 500), RL.GetScreenHeight(), RL.Fade(LIGHTGRAY, 0.3))
+            if drawRing {
+                RL.DrawRing(center, innerRadius, outerRadius, startAngle, endAngle, (segments).to_i32(), RL.Fade(MAROON, 0.3))
+            }
+            if drawRingLines {
+                RL.DrawRingLines(center, innerRadius, outerRadius, startAngle, endAngle, (segments).to_i32(), RL.Fade(BLACK, 0.4))
+            }
+            if drawCircleLines {
+                RL.DrawCircleSectorLines(center, outerRadius, startAngle, endAngle, (segments).to_i32(), RL.Fade(BLACK, 0.4))
+            }
+            let _ = provide { std.mem.Arena } { {
+                let state0: [f32; 1] = [startAngle]
+                let result = Gui.GuiSliderBar(Rectangle { x: 600.0, y: 40.0, width: 120.0, height: 20.0 }, .Some(c"StartAngle"), .Some(galleryText([std.text.fmt_f64_fixed_ties_even((startAngle).to_f64(), 2)])), mut state0, as_f32_from_i32((-450)), 450.0)
+                startAngle = state0[0]
+                result
+            } }
+            let _ = provide { std.mem.Arena } { {
+                let state0: [f32; 1] = [endAngle]
+                let result = Gui.GuiSliderBar(Rectangle { x: 600.0, y: 70.0, width: 120.0, height: 20.0 }, .Some(c"EndAngle"), .Some(galleryText([std.text.fmt_f64_fixed_ties_even((endAngle).to_f64(), 2)])), mut state0, as_f32_from_i32((-450)), 450.0)
+                endAngle = state0[0]
+                result
+            } }
+            let _ = provide { std.mem.Arena } { {
+                let state0: [f32; 1] = [innerRadius]
+                let result = Gui.GuiSliderBar(Rectangle { x: 600.0, y: 140.0, width: 120.0, height: 20.0 }, .Some(c"InnerRadius"), .Some(galleryText([std.text.fmt_f64_fixed_ties_even((innerRadius).to_f64(), 2)])), mut state0, 0.0, 100.0)
+                innerRadius = state0[0]
+                result
+            } }
+            let _ = provide { std.mem.Arena } { {
+                let state0: [f32; 1] = [outerRadius]
+                let result = Gui.GuiSliderBar(Rectangle { x: 600.0, y: 170.0, width: 120.0, height: 20.0 }, .Some(c"OuterRadius"), .Some(galleryText([std.text.fmt_f64_fixed_ties_even((outerRadius).to_f64(), 2)])), mut state0, 0.0, 200.0)
+                outerRadius = state0[0]
+                result
+            } }
+            let _ = provide { std.mem.Arena } { {
+                let state0: [f32; 1] = [segments]
+                let result = Gui.GuiSliderBar(Rectangle { x: 600.0, y: 240.0, width: 120.0, height: 20.0 }, .Some(c"Segments"), .Some(galleryText([std.text.fmt_f64_fixed_ties_even((segments).to_f64(), 2)])), mut state0, 0.0, 100.0)
+                segments = state0[0]
+                result
+            } }
+            let _ = {
+                let state0: [bool; 1] = [drawRing]
+                let result = Gui.GuiCheckBox(Rectangle { x: 600.0, y: 320.0, width: 20.0, height: 20.0 }, c"Draw Ring", mut state0)
+                drawRing = state0[0]
+                result
+            }
+            let _ = {
+                let state0: [bool; 1] = [drawRingLines]
+                let result = Gui.GuiCheckBox(Rectangle { x: 600.0, y: 350.0, width: 20.0, height: 20.0 }, c"Draw RingLines", mut state0)
+                drawRingLines = state0[0]
+                result
+            }
+            let _ = {
+                let state0: [bool; 1] = [drawCircleLines]
+                let result = Gui.GuiCheckBox(Rectangle { x: 600.0, y: 380.0, width: 20.0, height: 20.0 }, c"Draw CircleLines", mut state0)
+                drawCircleLines = state0[0]
+                result
+            }
+            let minSegments: i32 = (std.f32.ceil(((endAngle - startAngle) / 90.0))).to_i32()
+            provide { std.mem.Arena } { RL.DrawText(galleryText(["MODE: ", (if (segments >= (minSegments).to_f32()) { "MANUAL" } else { "AUTO" })]), 600, 270, 10, (if (segments >= (minSegments).to_f32()) { MAROON } else { DARKGRAY })) }
+            RL.DrawFPS(10, 10)
+            RL.EndDrawing()
+        }
+        RL.CloseWindow()
+        return
+    }
+}

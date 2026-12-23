@@ -1,0 +1,158 @@
+// Blood adaptation of shapes/shapes_top_down_lights.c, not the original. See RAYLIB-LICENSE.
+// Copyright (c) 2022-2025 Jeffery Myers (@JeffM2501)
+namespace raylib
+
+priv struct Light {
+    position: Vector2
+    radius: f32
+    mask: RenderTexture
+    shadows: Vec<[Vector2; 4]>
+    dirty: bool
+}
+
+priv fn bounds(light: Light) -> Rectangle {
+    Rectangle { x: light.position.x - light.radius, y: light.position.y - light.radius,
+                width: light.radius*2.0, height: light.radius*2.0 }
+}
+
+priv fn project(light: Light, p: Vector2) -> Vector2 {
+    let direction = Vector2Normalize(Vector2Subtract(p, light.position))
+    Vector2Add(p, Vector2Scale(direction, light.radius*2.0))
+}
+
+priv fn shadow(mut light: Light, a: Vector2, b: Vector2) {
+    let quad: [Vector2; 4] = [a, b, project(light, b), project(light, a)]
+    light.shadows.push(move quad)
+}
+
+priv fn drawMask(light: Light, valid: bool) needs { RL, Buffer } {
+    RL.BeginTextureMode(light.mask)
+    RL.ClearBackground(WHITE)
+    // MIN for the light gradient, MAX to fill its occluded regions.
+    RL.rlSetBlendFactors(770, 770, 32775)
+    RL.rlSetBlendMode(BLEND_CUSTOM)
+    if valid { RL.DrawCircleGradient(light.position, light.radius, RL.ColorAlpha(WHITE, 0.0), WHITE) }
+    RL.rlDrawRenderBatchActive()
+    RL.rlSetBlendMode(BLEND_ALPHA)
+    RL.rlSetBlendFactors(770, 770, 32776)
+    RL.rlSetBlendMode(BLEND_CUSTOM)
+    for quad in light.shadows { Buffer.DrawTriangleFan(quad, 4, WHITE) }
+    RL.rlDrawRenderBatchActive()
+    RL.rlSetBlendMode(BLEND_ALPHA)
+    RL.EndTextureMode()
+}
+
+priv fn setupLight(p: Vector2, radius: f32) -> Light needs { RL, Buffer } {
+    let light = Light { position: p, radius: radius, dirty: true, shadows: [],
+                        mask: RL.LoadRenderTexture(RL.GetScreenWidth(), RL.GetScreenHeight()) }
+    drawMask(light, false)
+    light
+}
+
+priv fn updateLight(mut light: Light, boxes: Vec<Rectangle>) -> bool needs { RL, Buffer } {
+    if !light.dirty { return false }
+    light.dirty = false
+    light.shadows.clear()
+    let p = light.position
+    let area = bounds(light)
+    for box in boxes {
+        if RL.CheckCollisionPointRec(p, box) { return false }
+        if !RL.CheckCollisionRecs(area, box) { continue }
+        let a = Vector2 { x: box.x, y: box.y }
+        let b = Vector2 { x: box.x + box.width, y: box.y }
+        let c = Vector2 { x: b.x, y: box.y + box.height }
+        let d = Vector2 { x: box.x, y: c.y }
+        if p.y > b.y { shadow(mut light, a, b) }
+        if p.x < c.x { shadow(mut light, b, c) }
+        if p.y < d.y { shadow(mut light, c, d) }
+        if p.x > a.x { shadow(mut light, d, a) }
+        light.shadows.push([a, d, c, b])
+    }
+    drawMask(light, true)
+    true
+}
+
+priv fn setupBoxes() -> Vec<Rectangle> needs { RL } {
+    let boxes: Vec<Rectangle> = [
+        Rectangle { x: 150.0, y: 80.0, width: 40.0, height: 40.0 },
+        Rectangle { x: 1200.0, y: 700.0, width: 40.0, height: 40.0 },
+        Rectangle { x: 200.0, y: 600.0, width: 40.0, height: 40.0 },
+        Rectangle { x: 1000.0, y: 50.0, width: 40.0, height: 40.0 },
+        Rectangle { x: 500.0, y: 350.0, width: 40.0, height: 40.0 }
+    ]
+    while boxes.len() < 20 {
+        boxes.push(Rectangle { x: RL.GetRandomValue(0, RL.GetScreenWidth()).to_f32(),
+                               y: RL.GetRandomValue(0, RL.GetScreenHeight()).to_f32(),
+                               width: RL.GetRandomValue(10, 100).to_f32(),
+                               height: RL.GetRandomValue(10, 100).to_f32() })
+    }
+    boxes
+}
+
+pub fn main() {
+    provide { RL, Buffer } {
+        RL.InitWindow(800, 450, c"raylib [shapes] example - top down lights")
+        let boxes = setupBoxes()
+        let checked = RL.GenImageChecked(64, 64, 32, 32, DARKBROWN, DARKGRAY)
+        let background = RL.LoadTextureFromImage(checked)
+        RL.UnloadImage(checked)
+        let mask = RL.LoadRenderTexture(RL.GetScreenWidth(), RL.GetScreenHeight())
+        let lights: Vec<Light> = [setupLight(Vector2 { x: 600.0, y: 400.0 }, 300.0)]
+        let showLines = false
+        RL.SetTargetFPS(60)
+        while !RL.WindowShouldClose() {
+            if RL.IsMouseButtonDown(MOUSE_BUTTON_LEFT) {
+                lights[0].position = RL.GetMousePosition()
+                lights[0].dirty = true
+            }
+            if RL.IsMouseButtonPressed(MOUSE_BUTTON_RIGHT) && lights.len() < 16 {
+                lights.push(setupLight(RL.GetMousePosition(), 200.0))
+            }
+            if RL.IsKeyPressed(KEY_F1) { showLines = !showLines }
+            let dirty = false
+            for light in mut lights {
+                if updateLight(mut light, boxes) { dirty = true }
+            }
+            let screen = Rectangle { x: 0.0, y: 0.0, width: RL.GetScreenWidth().to_f32(), height: RL.GetScreenHeight().to_f32() }
+            let flipped = screen
+            flipped.height = -screen.height
+            if dirty {
+                RL.BeginTextureMode(mask)
+                RL.ClearBackground(BLACK)
+                RL.rlSetBlendFactors(770, 770, 32775)
+                RL.rlSetBlendMode(BLEND_CUSTOM)
+                for light in lights { RL.DrawTextureRec(light.mask.texture, flipped, Vector2Zero(), WHITE) }
+                RL.rlDrawRenderBatchActive()
+                RL.rlSetBlendMode(BLEND_ALPHA)
+                RL.EndTextureMode()
+            }
+            RL.BeginDrawing()
+            RL.ClearBackground(BLACK)
+            RL.DrawTextureRec(background, screen, Vector2Zero(), WHITE)
+            RL.DrawTextureRec(mask.texture, flipped, Vector2Zero(), RL.ColorAlpha(WHITE, if showLines { 0.75 } else { 1.0 }))
+            for i in 0..lights.len() {
+                let p = lights[i].position
+                RL.DrawCircle(p.x.to_i32(), p.y.to_i32(), 10.0, if i == 0 { YELLOW } else { WHITE })
+            }
+            if showLines {
+                for quad in lights[0].shadows { Buffer.DrawTriangleFan(quad, 4, DARKPURPLE) }
+                let area = bounds(lights[0])
+                for box in boxes {
+                    if RL.CheckCollisionRecs(box, area) { RL.DrawRectangleRec(box, PURPLE) }
+                    RL.DrawRectangleLines(box.x.to_i32(), box.y.to_i32(), box.width.to_i32(), box.height.to_i32(), DARKBLUE)
+                }
+                RL.DrawText(c"(F1) Hide Shadow Volumes", 10, 50, 10, GREEN)
+            } else {
+                RL.DrawText(c"(F1) Show Shadow Volumes", 10, 50, 10, GREEN)
+            }
+            RL.DrawFPS(720, 10)
+            RL.DrawText(c"Drag to move light #1", 10, 10, 10, DARKGREEN)
+            RL.DrawText(c"Right click to add new light", 10, 30, 10, DARKGREEN)
+            RL.EndDrawing()
+        }
+        RL.UnloadTexture(background)
+        RL.UnloadRenderTexture(mask)
+        for light in lights { RL.UnloadRenderTexture(light.mask) }
+        RL.CloseWindow()
+    }
+}

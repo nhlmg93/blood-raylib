@@ -1,0 +1,275 @@
+// Blood adaptation of shapes/shapes_outlines_testbed.c, not the original. See RAYLIB-LICENSE.
+// Copyright (c) 2026 Matthew Roush (@MatthewRoush)
+namespace raylib
+
+const local_ORDER_LINES_i32: i32 = 0
+const local_ORDER_RECTANGLE_i32: i32 = 0
+const local_ORDER_RECTANGLE_ROUNDED_i32: i32 = 1
+const local_ORDER_CIRCLE_i32: i32 = 2
+const local_ORDER_ELLIPSE_i32: i32 = 3
+const local_ORDER_CIRCLE_SECTOR_i32: i32 = 4
+const local_ORDER_RING_i32: i32 = 5
+const local_ORDER_TRIANGLE_i32: i32 = 6
+const local_ORDER_POLYGON_i32: i32 = 7
+const local_COUNT_SHAPES_i32: i32 = 8
+const local_ORDER_LINES_EX_WORLD_i32: i32 = 1
+const local_ORDER_LINES_EX_SCREEN_i32: i32 = 2
+fn as_f32_from_i32(v: i32) -> f32 { v.to_f32() }
+pub fn main() {
+    provide { RL, Gui } {
+        let screenWidth: i32 = 800
+        let screenHeight: i32 = 450
+        RL.InitWindow(screenWidth, screenHeight, c"raylib [shapes] example - outlines testbed")
+        let camera: Camera2D = Camera2D { offset: Vector2 { x: 0.0, y: 0.0 }, target: Vector2 { x: 0.0, y: 0.0 }, rotation: 0.0, zoom: 1.0 }
+        let lineOpacity: f32 = 130.0
+        let lineThickness: f32 = 4.0
+        let rectangleRoundness: f32 = 0.4
+        let rectangleSegments: f32 = 9.0
+        let ellipseRadiusY: f32 = 0.5
+        let circleStartAngle: f32 = 20.0
+        let circleEndAngle: f32 = 270.0
+        let circleSegments: f32 = 36.0
+        let ringInnerRadiusScale: f32 = 0.3
+        let polygonSides: f32 = 6.0
+        let disableMouseControl: bool = false
+        let optionsBackground: Rectangle = Rectangle { x: 510.0, y: 0.0, width: 290.0, height: 450.0 }
+        let zoomPoint: Vector2 = Vector2 { x: (((screenWidth).to_f32() - optionsBackground.width) / 2.0), y: ((screenHeight).to_f32() / 2.0) }
+        Gui.GuiSetStyle(GUI_LABEL, GUI_TEXT_COLOR_NORMAL, RL.ColorToInt(WHITE))
+        RL.SetTargetFPS(60)
+        while (!RL.WindowShouldClose()) {
+            let mousePosScreen: Vector2 = RL.GetMousePosition()
+            let mouseWheelVec: Vector2 = RL.GetMouseWheelMoveV()
+            if (RL.IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && RL.CheckCollisionPointRec(mousePosScreen, optionsBackground)) {
+                disableMouseControl = true
+            }
+            if RL.IsMouseButtonReleased(MOUSE_BUTTON_LEFT) {
+                disableMouseControl = false
+            }
+            if (!disableMouseControl) {
+                if (mouseWheelVec.y != 0.0) {
+                    let prevWorldZoomPoint: Vector2 = RL.GetScreenToWorld2D(zoomPoint, camera)
+                    camera.zoom *= std.f32.exp2((0.3 * mouseWheelVec.y))
+                    camera.zoom = Clamp(camera.zoom, 0.1, 1000.0)
+                    let worldZoomPoint: Vector2 = RL.GetScreenToWorld2D(zoomPoint, camera)
+                    camera.target = Vector2Add(camera.target, Vector2Subtract(prevWorldZoomPoint, worldZoomPoint))
+                }
+                if RL.IsMouseButtonDown(MOUSE_BUTTON_LEFT) {
+                    let mouseDelta: Vector2 = RL.GetMouseDelta()
+                    camera.target.x -= (mouseDelta.x / camera.zoom)
+                    camera.target.y -= (mouseDelta.y / camera.zoom)
+                    let mouseMaxX: i32 = (optionsBackground.x).to_i32()
+                    let mouseMaxY: i32 = screenHeight
+                    let newX: i32 = (mousePosScreen.x).to_i32()
+                    let newY: i32 = (mousePosScreen.y).to_i32()
+                    newX = (((newX % mouseMaxX) + mouseMaxX) % mouseMaxX)
+                    newY = (((newY % mouseMaxY) + mouseMaxY) % mouseMaxY)
+                    if ((newX != (mousePosScreen.x).to_i32()) || (newY != (mousePosScreen.y).to_i32())) {
+                        RL.SetMousePosition(newX, newY)
+                    }
+                }
+            }
+            if RL.IsKeyDown(KEY_A) {
+                camera.target.x -= (10.0 / camera.zoom)
+            }
+            if RL.IsKeyDown(KEY_D) {
+                camera.target.x += (10.0 / camera.zoom)
+            }
+            if RL.IsKeyDown(KEY_W) {
+                camera.target.y -= (10.0 / camera.zoom)
+            }
+            if RL.IsKeyDown(KEY_S) {
+                camera.target.y += (10.0 / camera.zoom)
+            }
+            if RL.IsKeyDown(KEY_UP) {
+                let prevWorldZoomPoint_2: Vector2 = RL.GetScreenToWorld2D(zoomPoint, camera)
+                camera.zoom *= std.f32.exp2(0.1)
+                camera.zoom = Clamp(camera.zoom, 0.1, 1000.0)
+                let worldZoomPoint_2: Vector2 = RL.GetScreenToWorld2D(zoomPoint, camera)
+                camera.target = Vector2Add(camera.target, Vector2Subtract(prevWorldZoomPoint_2, worldZoomPoint_2))
+            }
+            if RL.IsKeyDown(KEY_DOWN) {
+                let prevWorldZoomPoint_3: Vector2 = RL.GetScreenToWorld2D(zoomPoint, camera)
+                camera.zoom *= std.f32.exp2((-0.1))
+                camera.zoom = Clamp(camera.zoom, 0.1, 1000.0)
+                let worldZoomPoint_3: Vector2 = RL.GetScreenToWorld2D(zoomPoint, camera)
+                camera.target = Vector2Add(camera.target, Vector2Subtract(prevWorldZoomPoint_3, worldZoomPoint_3))
+            }
+            if RL.IsKeyPressed(KEY_Z) {
+                let zoomPoint_2: Vector2 = Vector2 { x: (((screenWidth).to_f32() - optionsBackground.width) / 2.0), y: ((screenHeight).to_f32() / 2.0) }
+                let prevWorldZoomPoint_4: Vector2 = RL.GetScreenToWorld2D(zoomPoint_2, camera)
+                camera.zoom = 1.0
+                let worldZoomPoint_4: Vector2 = RL.GetScreenToWorld2D(zoomPoint_2, camera)
+                camera.target = Vector2Add(camera.target, Vector2Subtract(prevWorldZoomPoint_4, worldZoomPoint_4))
+            }
+            if RL.IsKeyPressed(KEY_C) {
+                camera.target = Vector2 { x: 0.0, y: 0.0 }
+            }
+            RL.BeginDrawing()
+            RL.ClearBackground(Color { r: 50, g: 50, b: 55, a: 255 })
+            let colorOutline: Color = YELLOW
+            colorOutline.a = (lineOpacity).to_i32().to_u8()
+            RL.BeginMode2D(camera)
+            let shapeOffset: f32 = (10.0 * 2.0)
+            let shapePaddingX: f32 = (46.0 + 14.0)
+            let shapePaddingY: f32 = ((46.0 + 14.0) + (10.0 * 2.0))
+            let radiusX: f32 = (46.0 / 2.0)
+            let radiusY: f32 = (radiusX * ellipseRadiusY)
+            let ringOuterRadius: f32 = (46.0 / 2.0)
+            let ringInnerRadius: f32 = (ringOuterRadius * ringInnerRadiusScale)
+            let triangleVertex0Offset: Vector2 = Vector2 { x: 0.0, y: (46.0 * 0.8) }
+            let triangleVertex1Offset: Vector2 = Vector2 { x: (46.0 * 0.6), y: 46.0 }
+            let triangleVertex2Offset: Vector2 = Vector2 { x: 46.0, y: 0.0 }
+            let posY: f32 = (shapeOffset + (shapePaddingY * (local_ORDER_LINES_i32).to_f32()))
+            let posX: f32 = (shapeOffset + (shapePaddingX * (local_ORDER_RECTANGLE_i32).to_f32()))
+            RL.DrawRectangleRec(Rectangle { x: posX, y: posY, width: 46.0, height: 46.0 }, DARKBLUE)
+            RL.DrawRectangleLines((posX).to_i32(), (posY).to_i32(), 46, 46, colorOutline)
+            posX = (shapeOffset + (shapePaddingX * (local_ORDER_RECTANGLE_ROUNDED_i32).to_f32()))
+            RL.DrawRectangleRounded(Rectangle { x: posX, y: posY, width: 46.0, height: 46.0 }, rectangleRoundness, (rectangleSegments).to_i32(), DARKBLUE)
+            RL.DrawRectangleRoundedLines(Rectangle { x: posX, y: posY, width: 46.0, height: 46.0 }, rectangleRoundness, (rectangleSegments).to_i32(), colorOutline)
+            posX = (shapeOffset + (shapePaddingX * (local_ORDER_CIRCLE_i32).to_f32()))
+            RL.DrawCircleV(Vector2 { x: (posX + (46.0 / 2.0)), y: (posY + (46.0 / 2.0)) }, radiusX, DARKBLUE)
+            RL.DrawCircleLinesV(Vector2 { x: (posX + (46.0 / 2.0)), y: (posY + (46.0 / 2.0)) }, radiusX, colorOutline)
+            posX = (shapeOffset + (shapePaddingX * (local_ORDER_ELLIPSE_i32).to_f32()))
+            RL.DrawEllipseV(Vector2 { x: (posX + (46.0 / 2.0)), y: (posY + (46.0 / 2.0)) }, radiusX, radiusY, DARKBLUE)
+            RL.DrawEllipseLinesV(Vector2 { x: (posX + (46.0 / 2.0)), y: (posY + (46.0 / 2.0)) }, radiusX, radiusY, colorOutline)
+            posX = (shapeOffset + (shapePaddingX * (local_ORDER_CIRCLE_SECTOR_i32).to_f32()))
+            RL.DrawCircleSector(Vector2 { x: (posX + (46.0 / 2.0)), y: (posY + (46.0 / 2.0)) }, radiusX, circleStartAngle, circleEndAngle, (circleSegments).to_i32(), DARKBLUE)
+            RL.DrawCircleSectorLines(Vector2 { x: (posX + (46.0 / 2.0)), y: (posY + (46.0 / 2.0)) }, radiusX, circleStartAngle, circleEndAngle, (circleSegments).to_i32(), colorOutline)
+            posX = (shapeOffset + (shapePaddingX * (local_ORDER_RING_i32).to_f32()))
+            RL.DrawRing(Vector2 { x: (posX + (46.0 / 2.0)), y: (posY + (46.0 / 2.0)) }, ringInnerRadius, ringOuterRadius, circleStartAngle, circleEndAngle, (circleSegments).to_i32(), DARKBLUE)
+            RL.DrawRingLines(Vector2 { x: (posX + (46.0 / 2.0)), y: (posY + (46.0 / 2.0)) }, ringInnerRadius, ringOuterRadius, circleStartAngle, circleEndAngle, (circleSegments).to_i32(), colorOutline)
+            posX = (shapeOffset + (shapePaddingX * (local_ORDER_TRIANGLE_i32).to_f32()))
+            RL.DrawTriangle(Vector2 { x: (posX + triangleVertex0Offset.x), y: (posY + triangleVertex0Offset.y) }, Vector2 { x: (posX + triangleVertex1Offset.x), y: (posY + triangleVertex1Offset.y) }, Vector2 { x: (posX + triangleVertex2Offset.x), y: (posY + triangleVertex2Offset.y) }, DARKBLUE)
+            RL.DrawTriangleLines(Vector2 { x: (posX + triangleVertex0Offset.x), y: (posY + triangleVertex0Offset.y) }, Vector2 { x: (posX + triangleVertex1Offset.x), y: (posY + triangleVertex1Offset.y) }, Vector2 { x: (posX + triangleVertex2Offset.x), y: (posY + triangleVertex2Offset.y) }, colorOutline)
+            posX = (shapeOffset + (shapePaddingX * (local_ORDER_POLYGON_i32).to_f32()))
+            RL.DrawPoly(Vector2 { x: (posX + (46.0 / 2.0)), y: (posY + (46.0 / 2.0)) }, (polygonSides).to_i32(), radiusX, 0.0, DARKBLUE)
+            RL.DrawPolyLines(Vector2 { x: (posX + (46.0 / 2.0)), y: (posY + (46.0 / 2.0)) }, (polygonSides).to_i32(), radiusX, 0.0, colorOutline)
+            let _ = Gui.GuiGroupBox(Rectangle { x: (shapeOffset - 10.0), y: (posY - 10.0), width: (((46.0 * (local_COUNT_SHAPES_i32).to_f32()) + (14.0 * ((local_COUNT_SHAPES_i32 - 1)).to_f32())) + (10.0 * 2.0)), height: (46.0 + (10.0 * 2.0)) }, c"Draw*Lines()")
+            posY = (shapeOffset + (shapePaddingY * (local_ORDER_LINES_EX_WORLD_i32).to_f32()))
+            posX = (shapeOffset + (shapePaddingX * (local_ORDER_RECTANGLE_i32).to_f32()))
+            RL.DrawRectangleRec(Rectangle { x: posX, y: posY, width: 46.0, height: 46.0 }, DARKBLUE)
+            RL.DrawRectangleLinesEx(Rectangle { x: posX, y: posY, width: 46.0, height: 46.0 }, lineThickness, colorOutline)
+            posX = (shapeOffset + (shapePaddingX * (local_ORDER_RECTANGLE_ROUNDED_i32).to_f32()))
+            RL.DrawRectangleRounded(Rectangle { x: posX, y: posY, width: 46.0, height: 46.0 }, rectangleRoundness, (rectangleSegments).to_i32(), DARKBLUE)
+            RL.DrawRectangleRoundedLinesEx(Rectangle { x: posX, y: posY, width: 46.0, height: 46.0 }, rectangleRoundness, (rectangleSegments).to_i32(), lineThickness, colorOutline)
+            posX = (shapeOffset + (shapePaddingX * (local_ORDER_CIRCLE_i32).to_f32()))
+            RL.DrawCircleV(Vector2 { x: (posX + (46.0 / 2.0)), y: (posY + (46.0 / 2.0)) }, radiusX, DARKBLUE)
+            RL.DrawCircleLinesEx(Vector2 { x: (posX + (46.0 / 2.0)), y: (posY + (46.0 / 2.0)) }, radiusX, lineThickness, colorOutline)
+            posX = (shapeOffset + (shapePaddingX * (local_ORDER_ELLIPSE_i32).to_f32()))
+            RL.DrawEllipseV(Vector2 { x: (posX + (46.0 / 2.0)), y: (posY + (46.0 / 2.0)) }, radiusX, radiusY, DARKBLUE)
+            RL.DrawEllipseLinesEx(Vector2 { x: (posX + (46.0 / 2.0)), y: (posY + (46.0 / 2.0)) }, radiusX, radiusY, lineThickness, colorOutline)
+            posX = (shapeOffset + (shapePaddingX * (local_ORDER_CIRCLE_SECTOR_i32).to_f32()))
+            RL.DrawCircleSector(Vector2 { x: (posX + (46.0 / 2.0)), y: (posY + (46.0 / 2.0)) }, radiusX, circleStartAngle, circleEndAngle, (circleSegments).to_i32(), DARKBLUE)
+            RL.DrawCircleSectorLinesEx(Vector2 { x: (posX + (46.0 / 2.0)), y: (posY + (46.0 / 2.0)) }, radiusX, circleStartAngle, circleEndAngle, (circleSegments).to_i32(), lineThickness, colorOutline)
+            posX = (shapeOffset + (shapePaddingX * (local_ORDER_RING_i32).to_f32()))
+            RL.DrawRing(Vector2 { x: (posX + (46.0 / 2.0)), y: (posY + (46.0 / 2.0)) }, ringInnerRadius, ringOuterRadius, circleStartAngle, circleEndAngle, (circleSegments).to_i32(), DARKBLUE)
+            RL.DrawRingLinesEx(Vector2 { x: (posX + (46.0 / 2.0)), y: (posY + (46.0 / 2.0)) }, ringInnerRadius, ringOuterRadius, circleStartAngle, circleEndAngle, (circleSegments).to_i32(), lineThickness, colorOutline)
+            posX = (shapeOffset + (shapePaddingX * (local_ORDER_TRIANGLE_i32).to_f32()))
+            RL.DrawTriangle(Vector2 { x: (posX + triangleVertex0Offset.x), y: (posY + triangleVertex0Offset.y) }, Vector2 { x: (posX + triangleVertex1Offset.x), y: (posY + triangleVertex1Offset.y) }, Vector2 { x: (posX + triangleVertex2Offset.x), y: (posY + triangleVertex2Offset.y) }, DARKBLUE)
+            RL.DrawTriangleLinesEx(Vector2 { x: (posX + triangleVertex0Offset.x), y: (posY + triangleVertex0Offset.y) }, Vector2 { x: (posX + triangleVertex1Offset.x), y: (posY + triangleVertex1Offset.y) }, Vector2 { x: (posX + triangleVertex2Offset.x), y: (posY + triangleVertex2Offset.y) }, lineThickness, colorOutline)
+            posX = (shapeOffset + (shapePaddingX * (local_ORDER_POLYGON_i32).to_f32()))
+            RL.DrawPoly(Vector2 { x: (posX + (46.0 / 2.0)), y: (posY + (46.0 / 2.0)) }, (polygonSides).to_i32(), radiusX, 0.0, DARKBLUE)
+            RL.DrawPolyLinesEx(Vector2 { x: (posX + (46.0 / 2.0)), y: (posY + (46.0 / 2.0)) }, (polygonSides).to_i32(), radiusX, 0.0, lineThickness, colorOutline)
+            let _ = Gui.GuiGroupBox(Rectangle { x: (shapeOffset - 10.0), y: (posY - 10.0), width: (((46.0 * (local_COUNT_SHAPES_i32).to_f32()) + (14.0 * ((local_COUNT_SHAPES_i32 - 1)).to_f32())) + (10.0 * 2.0)), height: (46.0 + (10.0 * 2.0)) }, c"Draw*LinesEx() with *world space* pixel thickness")
+            posY = (shapeOffset + (shapePaddingY * (local_ORDER_LINES_EX_SCREEN_i32).to_f32()))
+            let constantThickness: f32 = (lineThickness / camera.zoom)
+            posX = (shapeOffset + (shapePaddingX * (local_ORDER_RECTANGLE_i32).to_f32()))
+            RL.DrawRectangleRec(Rectangle { x: posX, y: posY, width: 46.0, height: 46.0 }, DARKBLUE)
+            RL.DrawRectangleLinesEx(Rectangle { x: posX, y: posY, width: 46.0, height: 46.0 }, constantThickness, colorOutline)
+            posX = (shapeOffset + (shapePaddingX * (local_ORDER_RECTANGLE_ROUNDED_i32).to_f32()))
+            RL.DrawRectangleRounded(Rectangle { x: posX, y: posY, width: 46.0, height: 46.0 }, rectangleRoundness, (rectangleSegments).to_i32(), DARKBLUE)
+            RL.DrawRectangleRoundedLinesEx(Rectangle { x: posX, y: posY, width: 46.0, height: 46.0 }, rectangleRoundness, (rectangleSegments).to_i32(), constantThickness, colorOutline)
+            posX = (shapeOffset + (shapePaddingX * (local_ORDER_CIRCLE_i32).to_f32()))
+            RL.DrawCircleV(Vector2 { x: (posX + (46.0 / 2.0)), y: (posY + (46.0 / 2.0)) }, radiusX, DARKBLUE)
+            RL.DrawCircleLinesEx(Vector2 { x: (posX + (46.0 / 2.0)), y: (posY + (46.0 / 2.0)) }, radiusX, constantThickness, colorOutline)
+            posX = (shapeOffset + (shapePaddingX * (local_ORDER_ELLIPSE_i32).to_f32()))
+            RL.DrawEllipseV(Vector2 { x: (posX + (46.0 / 2.0)), y: (posY + (46.0 / 2.0)) }, radiusX, radiusY, DARKBLUE)
+            RL.DrawEllipseLinesEx(Vector2 { x: (posX + (46.0 / 2.0)), y: (posY + (46.0 / 2.0)) }, radiusX, radiusY, constantThickness, colorOutline)
+            posX = (shapeOffset + (shapePaddingX * (local_ORDER_CIRCLE_SECTOR_i32).to_f32()))
+            RL.DrawCircleSector(Vector2 { x: (posX + (46.0 / 2.0)), y: (posY + (46.0 / 2.0)) }, radiusX, circleStartAngle, circleEndAngle, (circleSegments).to_i32(), DARKBLUE)
+            RL.DrawCircleSectorLinesEx(Vector2 { x: (posX + (46.0 / 2.0)), y: (posY + (46.0 / 2.0)) }, radiusX, circleStartAngle, circleEndAngle, (circleSegments).to_i32(), constantThickness, colorOutline)
+            posX = (shapeOffset + (shapePaddingX * (local_ORDER_RING_i32).to_f32()))
+            RL.DrawRing(Vector2 { x: (posX + (46.0 / 2.0)), y: (posY + (46.0 / 2.0)) }, ringInnerRadius, ringOuterRadius, circleStartAngle, circleEndAngle, (circleSegments).to_i32(), DARKBLUE)
+            RL.DrawRingLinesEx(Vector2 { x: (posX + (46.0 / 2.0)), y: (posY + (46.0 / 2.0)) }, ringInnerRadius, ringOuterRadius, circleStartAngle, circleEndAngle, (circleSegments).to_i32(), constantThickness, colorOutline)
+            posX = (shapeOffset + (shapePaddingX * (local_ORDER_TRIANGLE_i32).to_f32()))
+            RL.DrawTriangle(Vector2 { x: (posX + triangleVertex0Offset.x), y: (posY + triangleVertex0Offset.y) }, Vector2 { x: (posX + triangleVertex1Offset.x), y: (posY + triangleVertex1Offset.y) }, Vector2 { x: (posX + triangleVertex2Offset.x), y: (posY + triangleVertex2Offset.y) }, DARKBLUE)
+            RL.DrawTriangleLinesEx(Vector2 { x: (posX + triangleVertex0Offset.x), y: (posY + triangleVertex0Offset.y) }, Vector2 { x: (posX + triangleVertex1Offset.x), y: (posY + triangleVertex1Offset.y) }, Vector2 { x: (posX + triangleVertex2Offset.x), y: (posY + triangleVertex2Offset.y) }, constantThickness, colorOutline)
+            posX = (shapeOffset + (shapePaddingX * (local_ORDER_POLYGON_i32).to_f32()))
+            RL.DrawPoly(Vector2 { x: (posX + (46.0 / 2.0)), y: (posY + (46.0 / 2.0)) }, (polygonSides).to_i32(), radiusX, 0.0, DARKBLUE)
+            RL.DrawPolyLinesEx(Vector2 { x: (posX + (46.0 / 2.0)), y: (posY + (46.0 / 2.0)) }, (polygonSides).to_i32(), radiusX, 0.0, constantThickness, colorOutline)
+            let _ = Gui.GuiGroupBox(Rectangle { x: (shapeOffset - 10.0), y: (posY - 10.0), width: (((46.0 * (local_COUNT_SHAPES_i32).to_f32()) + (14.0 * ((local_COUNT_SHAPES_i32 - 1)).to_f32())) + (10.0 * 2.0)), height: (46.0 + (10.0 * 2.0)) }, c"Draw*LinesEx() with *screen space* pixel thickness")
+            RL.EndMode2D()
+            RL.DrawRectangleRec(optionsBackground, RL.Fade(DARKGRAY, 0.75))
+            RL.DrawRectangleRec(Rectangle { x: optionsBackground.x, y: 360.0, width: optionsBackground.width, height: 90.0 }, RL.Fade(BLACK, 0.4))
+            RL.DrawLineEx(Vector2 { x: optionsBackground.x, y: 360.0 }, Vector2 { x: (optionsBackground.x + optionsBackground.width), y: 360.0 }, 1.0, BLACK)
+            RL.DrawText(c"Move with the mouse or WASD keys", ((optionsBackground.x).to_i32() + 10), 370, 10, ORANGE)
+            RL.DrawText(c"Zoom with the mouse or UP and DOWN keys", ((optionsBackground.x).to_i32() + 10), 390, 10, ORANGE)
+            RL.DrawText(c"Press C to reset position", ((optionsBackground.x).to_i32() + 10), 410, 10, ORANGE)
+            RL.DrawText(c"Press Z to reset zoom", ((optionsBackground.x).to_i32() + 10), 430, 10, ORANGE)
+            RL.DrawLineEx(Vector2 { x: optionsBackground.x, y: optionsBackground.y }, Vector2 { x: optionsBackground.x, y: (optionsBackground.y + optionsBackground.height) }, 1.0, BLACK)
+            let _ = provide { std.mem.Arena } { {
+                let state0: [f32; 1] = [lineOpacity]
+                let result = Gui.GuiSliderBar(Rectangle { x: 605.0, y: 10.0, width: 150.0, height: 25.0 }, .Some(c"Line Opacity"), .Some(galleryText([galleryInt((lineOpacity).to_i32())])), mut state0, 0.0, 255.0)
+                lineOpacity = state0[0]
+                result
+            } }
+            let _ = provide { std.mem.Arena } { {
+                let state0: [f32; 1] = [lineThickness]
+                let result = Gui.GuiSliderBar(Rectangle { x: 605.0, y: 45.0, width: 150.0, height: 25.0 }, .Some(c"Thickness"), .Some(galleryText([std.text.fmt_f64_fixed_ties_even((lineThickness).to_f64(), 2)])), mut state0, (-20.0), 40.0)
+                lineThickness = state0[0]
+                result
+            } }
+            let _ = provide { std.mem.Arena } { {
+                let state0: [f32; 1] = [rectangleRoundness]
+                let result = Gui.GuiSliderBar(Rectangle { x: 605.0, y: 80.0, width: 150.0, height: 25.0 }, .Some(c"Rect Roundness"), .Some(galleryText([std.text.fmt_f64_fixed_ties_even((rectangleRoundness).to_f64(), 2)])), mut state0, (-1.0), 2.0)
+                rectangleRoundness = state0[0]
+                result
+            } }
+            let _ = provide { std.mem.Arena } { {
+                let state0: [f32; 1] = [rectangleSegments]
+                let result = Gui.GuiSliderBar(Rectangle { x: 605.0, y: 115.0, width: 150.0, height: 25.0 }, .Some(c"Rect Segments"), .Some(galleryText([galleryInt((rectangleSegments).to_i32())])), mut state0, as_f32_from_i32((-1)), 100.0)
+                rectangleSegments = state0[0]
+                result
+            } }
+            let _ = provide { std.mem.Arena } { {
+                let state0: [f32; 1] = [ellipseRadiusY]
+                let result = Gui.GuiSliderBar(Rectangle { x: 605.0, y: 150.0, width: 150.0, height: 25.0 }, .Some(c"Ellipse Radius Y"), .Some(galleryText([std.text.fmt_f64_fixed_ties_even((ellipseRadiusY).to_f64(), 2)])), mut state0, 0.0, 1.25)
+                ellipseRadiusY = state0[0]
+                result
+            } }
+            let _ = provide { std.mem.Arena } { {
+                let state0: [f32; 1] = [circleStartAngle]
+                let result = Gui.GuiSliderBar(Rectangle { x: 605.0, y: 185.0, width: 150.0, height: 25.0 }, .Some(c"Start Angle"), .Some(galleryText([std.text.fmt_f64_fixed_ties_even((circleStartAngle).to_f64(), 2)])), mut state0, (-360.0), 360.0)
+                circleStartAngle = state0[0]
+                result
+            } }
+            let _ = provide { std.mem.Arena } { {
+                let state0: [f32; 1] = [circleEndAngle]
+                let result = Gui.GuiSliderBar(Rectangle { x: 605.0, y: 220.0, width: 150.0, height: 25.0 }, .Some(c"End Angle"), .Some(galleryText([std.text.fmt_f64_fixed_ties_even((circleEndAngle).to_f64(), 2)])), mut state0, (-360.0), 360.0)
+                circleEndAngle = state0[0]
+                result
+            } }
+            let _ = provide { std.mem.Arena } { {
+                let state0: [f32; 1] = [circleSegments]
+                let result = Gui.GuiSliderBar(Rectangle { x: 605.0, y: 255.0, width: 150.0, height: 25.0 }, .Some(c"Circle Segments"), .Some(galleryText([galleryInt((circleSegments).to_i32())])), mut state0, as_f32_from_i32((-1)), 100.0)
+                circleSegments = state0[0]
+                result
+            } }
+            let _ = provide { std.mem.Arena } { {
+                let state0: [f32; 1] = [ringInnerRadiusScale]
+                let result = Gui.GuiSliderBar(Rectangle { x: 605.0, y: 290.0, width: 150.0, height: 25.0 }, .Some(c"Ring Radius"), .Some(galleryText([std.text.fmt_f64_fixed_ties_even((ringInnerRadiusScale).to_f64(), 2)])), mut state0, (-1.0), 2.0)
+                ringInnerRadiusScale = state0[0]
+                result
+            } }
+            let _ = provide { std.mem.Arena } { {
+                let state0: [f32; 1] = [polygonSides]
+                let result = Gui.GuiSliderBar(Rectangle { x: 605.0, y: 325.0, width: 150.0, height: 25.0 }, .Some(c"Poly Sides"), .Some(galleryText([galleryInt((polygonSides).to_i32())])), mut state0, as_f32_from_i32((-1)), 100.0)
+                polygonSides = state0[0]
+                result
+            } }
+            RL.EndDrawing()
+        }
+        RL.CloseWindow()
+        return
+    }
+}

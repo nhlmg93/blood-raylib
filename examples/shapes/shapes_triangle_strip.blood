@@ -1,0 +1,69 @@
+// Blood adaptation of shapes/shapes_triangle_strip.c, not the original. See RAYLIB-LICENSE.
+// Copyright (c) 2025 Jopestpe (@jopestpe)
+namespace raylib
+
+pub fn main() {
+    provide { RL, Gui } {
+        let screenWidth: i32 = 800
+        let screenHeight: i32 = 450
+        RL.InitWindow(screenWidth, screenHeight, c"raylib [shapes] example - triangle strip")
+        let points: [Vector2; 122] = [Vector2 { x: 0.0, y: 0.0 }; 122]
+        let center: Vector2 = Vector2 { x: (((screenWidth).to_f32() / 2.0) - 125.0), y: ((screenHeight).to_f32() / 2.0) }
+        let segments: f32 = 6.0
+        let insideRadius: f32 = 100.0
+        let outsideRadius: f32 = 150.0
+        let outline: bool = true
+        RL.SetTargetFPS(60)
+        while (!RL.WindowShouldClose()) {
+            let pointCount: i32 = (segments).to_i32()
+            let angleStep: f32 = ((360.0 / (pointCount).to_f32()) * (3.1415927 / 180.0))
+            let i: i32 = 0
+            let i2: i32 = 0
+            while (i < pointCount) {
+                let angle1: f32 = ((i).to_f32() * angleStep)
+                points[i2.to_u64()] = Vector2 { x: (center.x + (std.f32.cos(angle1) * insideRadius)), y: (center.y + (std.f32.sin(angle1) * insideRadius)) }
+                let angle2: f32 = (angle1 + (angleStep / 2.0))
+                points[(i2 + 1).to_u64()] = Vector2 { x: (center.x + (std.f32.cos(angle2) * outsideRadius)), y: (center.y + (std.f32.sin(angle2) * outsideRadius)) }
+                i += 1
+                i2 += 2
+            }
+            points[(pointCount * 2).to_u64()] = points[0]
+            points[((pointCount * 2) + 1).to_u64()] = points[1]
+            RL.BeginDrawing()
+            RL.ClearBackground(RAYWHITE)
+            let i_2: i32 = 0
+            while (i_2 < pointCount) {
+                let a: Vector2 = points[(i_2 * 2).to_u64()]
+                let b: Vector2 = points[((i_2 * 2) + 1).to_u64()]
+                let c: Vector2 = points[((i_2 * 2) + 2).to_u64()]
+                let d: Vector2 = points[((i_2 * 2) + 3).to_u64()]
+                let angle1_2: f32 = ((i_2).to_f32() * angleStep)
+                RL.DrawTriangle(c, b, a, RL.ColorFromHSV((angle1_2 * (180.0 / 3.1415927)), 1.0, 1.0))
+                RL.DrawTriangle(d, b, c, RL.ColorFromHSV(((angle1_2 + (angleStep / 2.0)) * (180.0 / 3.1415927)), 1.0, 1.0))
+                if outline {
+                    RL.DrawTriangleLines(a, b, c, BLACK)
+                    RL.DrawTriangleLines(c, b, d, BLACK)
+                }
+                i_2 += 1
+            }
+            RL.DrawLine(580, 0, 580, RL.GetScreenHeight(), Color { r: 218, g: 218, b: 218, a: 255 })
+            RL.DrawRectangle(580, 0, RL.GetScreenWidth(), RL.GetScreenHeight(), Color { r: 232, g: 232, b: 232, a: 255 })
+            let _ = provide { std.mem.Arena } { {
+                let state0: [f32; 1] = [segments]
+                let result = Gui.GuiSliderBar(Rectangle { x: 640.0, y: 40.0, width: 120.0, height: 20.0 }, .Some(c"Segments"), .Some(galleryText([std.text.fmt_f64_fixed_ties_even((segments).to_f64(), 0)])), mut state0, 6.0, 60.0)
+                segments = state0[0]
+                result
+            } }
+            let _ = {
+                let state0: [bool; 1] = [outline]
+                let result = Gui.GuiCheckBox(Rectangle { x: 640.0, y: 70.0, width: 20.0, height: 20.0 }, c"Outline", mut state0)
+                outline = state0[0]
+                result
+            }
+            RL.DrawFPS(10, 10)
+            RL.EndDrawing()
+        }
+        RL.CloseWindow()
+        return
+    }
+}

@@ -1,0 +1,58 @@
+// Blood adaptation of core/core_highdpi_testbed.c, not the original. See RAYLIB-LICENSE.
+// Copyright (c) 2025 Ramon Santamaria (@raysan5)
+namespace raylib
+
+pub fn main() {
+    provide { RL } {
+        let screenWidth: i32 = 800
+        let screenHeight: i32 = 450
+        RL.SetConfigFlags((FLAG_WINDOW_RESIZABLE | FLAG_WINDOW_HIGHDPI))
+        RL.InitWindow(screenWidth, screenHeight, c"raylib [core] example - highdpi testbed")
+        let scaleDpi: Vector2 = RL.GetWindowScaleDPI()
+        let mousePos: Vector2 = RL.GetMousePosition()
+        let currentMonitor: i32 = RL.GetCurrentMonitor()
+        let windowPos: Vector2 = RL.GetWindowPosition()
+        let gridSpacing: i32 = 40
+        RL.SetTargetFPS(60)
+        while (!RL.WindowShouldClose()) {
+            mousePos = RL.GetMousePosition()
+            currentMonitor = RL.GetCurrentMonitor()
+            scaleDpi = RL.GetWindowScaleDPI()
+            windowPos = RL.GetWindowPosition()
+            if RL.IsKeyPressed(KEY_SPACE) {
+                RL.ToggleBorderlessWindowed()
+            }
+            if RL.IsKeyPressed(KEY_F) {
+                RL.ToggleFullscreen()
+            }
+            RL.BeginDrawing()
+            RL.ClearBackground(RAYWHITE)
+            let h: i32 = 0
+            while (h < ((RL.GetScreenHeight() / gridSpacing) + 1)) {
+                provide { std.mem.Arena } { RL.DrawText(galleryText([galleryPad(galleryInt((h * gridSpacing)), 2, true)]), 4, ((h * gridSpacing) - 4), 10, GRAY) }
+                RL.DrawLine(24, (h * gridSpacing), RL.GetScreenWidth(), (h * gridSpacing), LIGHTGRAY)
+                h += 1
+            }
+            let v: i32 = 0
+            while (v < ((RL.GetScreenWidth() / gridSpacing) + 1)) {
+                provide { std.mem.Arena } { RL.DrawText(galleryText([galleryPad(galleryInt((v * gridSpacing)), 2, true)]), ((v * gridSpacing) - 10), 4, 10, GRAY) }
+                RL.DrawLine((v * gridSpacing), 20, (v * gridSpacing), RL.GetScreenHeight(), LIGHTGRAY)
+                v += 1
+            }
+            provide { std.mem.Arena } { RL.DrawText(galleryText(["CURRENT MONITOR: ", galleryInt((currentMonitor + 1)), "/", galleryInt(RL.GetMonitorCount()), " (", galleryInt(RL.GetMonitorWidth(currentMonitor)), "x", galleryInt(RL.GetMonitorHeight(currentMonitor)), ")"]), 50, 50, 20, DARKGRAY) }
+            provide { std.mem.Arena } { RL.DrawText(galleryText(["WINDOW POSITION: ", galleryInt((windowPos.x).to_i32()), "x", galleryInt((windowPos.y).to_i32())]), 50, 90, 20, DARKGRAY) }
+            provide { std.mem.Arena } { RL.DrawText(galleryText(["SCREEN SIZE: ", galleryInt(RL.GetScreenWidth()), "x", galleryInt(RL.GetScreenHeight())]), 50, 130, 20, DARKGRAY) }
+            provide { std.mem.Arena } { RL.DrawText(galleryText(["RENDER SIZE: ", galleryInt(RL.GetRenderWidth()), "x", galleryInt(RL.GetRenderHeight())]), 50, 170, 20, DARKGRAY) }
+            provide { std.mem.Arena } { RL.DrawText(galleryText(["SCALE FACTOR: ", std.text.fmt_f64_fixed_ties_even((scaleDpi.x).to_f64(), 2), "x", std.text.fmt_f64_fixed_ties_even((scaleDpi.y).to_f64(), 2)]), 50, 210, 20, GRAY) }
+            RL.DrawRectangle(0, 0, 30, 60, RED)
+            RL.DrawRectangle((RL.GetScreenWidth() - 30), (RL.GetScreenHeight() - 60), 30, 60, BLUE)
+            RL.DrawCircleV(RL.GetMousePosition(), 20.0, MAROON)
+            RL.DrawRectangleRec(Rectangle { x: (mousePos.x - 25.0), y: mousePos.y, width: 50.0, height: 2.0 }, BLACK)
+            RL.DrawRectangleRec(Rectangle { x: mousePos.x, y: (mousePos.y - 25.0), width: 2.0, height: 50.0 }, BLACK)
+            provide { std.mem.Arena } { RL.DrawText(galleryText(["[", galleryInt(RL.GetMouseX()), ",", galleryInt(RL.GetMouseY()), "]"]), ((mousePos.x).to_i32() - 44), (if (mousePos.y > ((RL.GetScreenHeight() - 60)).to_f32()) { ((mousePos.y).to_i32() - 46) } else { ((mousePos.y).to_i32() + 30) }), 20, BLACK) }
+            RL.EndDrawing()
+        }
+        RL.CloseWindow()
+        return
+    }
+}

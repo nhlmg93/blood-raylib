@@ -1,0 +1,60 @@
+// Blood adaptation of textures/textures_image_text.c, not the original. See RAYLIB-LICENSE.
+// Copyright (c) 2017-2025 Ramon Santamaria (@raysan5)
+namespace raylib
+
+pub fn main() {
+    provide { RL, std.Unsafe } {
+        let screenWidth: i32 = 800
+        let screenHeight: i32 = 450
+        RL.InitWindow(screenWidth, screenHeight, c"raylib [textures] example - image text")
+        let parrots: Image = RL.LoadImage(c"resources/parrots.png")
+        // KAISG lacks '@', so omit it from the printable ASCII set.
+        let glyphs = c" !\"#$%&'()*+,-./0123456789:;<=>?ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~"
+        let countStorage = RL.MemAlloc(std.mem.size_of<i32>().to_u32())
+        let .Some(countBytes) = countStorage else { assert false; return }
+        let codepoints = RL.LoadCodepoints(glyphs, countStorage)
+        let count = std.ffi.Ptr<i32>.from_raw(countBytes.raw()).read()
+        RL.MemFree(countStorage)
+        let .Some(points) = codepoints else { assert false; return }
+        let font = RL.LoadFontEx(c"resources/KAISG.ttf", 64, .Some(std.ffi.Ptr<u8>.from_raw(points.raw())), count)
+        RL.UnloadCodepoints(codepoints)
+
+        let storage = RL.MemAlloc(std.mem.size_of<Image>().to_u32())
+        let .Some(bytes) = storage else { assert false; return }
+        let image = std.ffi.MutPtr<Image>.from_raw(bytes.raw())
+        image.write(parrots)
+        RL.ImageDrawTextEx(storage, font, c"[Parrots font drawing]", Vector2 { x: 20.0, y: 20.0 }, font.baseSize.to_f32(), 0.0, RED)
+        parrots = image.read()
+        RL.MemFree(storage)
+        let texture: Texture = RL.LoadTextureFromImage(parrots)
+        RL.UnloadImage(parrots)
+        let position: Vector2 = Vector2 { x: (((screenWidth).to_f32() / 2.0) - ((texture.width).to_f32() / 2.0)), y: ((((screenHeight).to_f32() / 2.0) - ((texture.height).to_f32() / 2.0)) - 20.0) }
+        RL.SetTargetFPS(60)
+        while !RL.WindowShouldClose() {
+            let showFont = RL.IsKeyDown(KEY_SPACE)
+            RL.BeginDrawing()
+            RL.ClearBackground(RAYWHITE)
+            if (!showFont) {
+                RL.DrawTextureV(texture, position, WHITE)
+                RL.DrawTextEx(font, c"[Parrots font drawing]", Vector2 { x: (position.x + 20.0), y: ((position.y + 20.0) + 280.0) }, (font.baseSize).to_f32(), 0.0, WHITE)
+            } else {
+                let scale: f32 = 1.0
+                let atlasRatio: f32 = ((font.texture.width).to_f32() / (font.texture.height).to_f32())
+                let screenRatio: f32 = ((screenWidth).to_f32() / (screenHeight).to_f32())
+                if (atlasRatio >= screenRatio) {
+                    scale = ((screenWidth).to_f32() / (font.texture.width).to_f32())
+                } else {
+                    scale = ((screenHeight).to_f32() / (font.texture.height).to_f32())
+                }
+                let width: f32 = ((font.texture.width).to_f32() * scale)
+                let height: f32 = ((font.texture.height).to_f32() * scale)
+                RL.DrawTextureEx(font.texture, Vector2 { x: (((screenWidth).to_f32() - width) / 2.0), y: (((screenHeight).to_f32() - height) / 2.0) }, 0.0, scale, BLACK)
+            }
+            RL.DrawText(c"PRESS SPACE to SHOW FONT ATLAS USED", 290, 420, 10, DARKGRAY)
+            RL.EndDrawing()
+        }
+        RL.UnloadTexture(texture)
+        RL.UnloadFont(font)
+        RL.CloseWindow()
+    }
+}

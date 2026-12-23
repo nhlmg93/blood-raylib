@@ -1,0 +1,66 @@
+// Blood adaptation of shapes/shapes_lines_drawing.c, not the original. See RAYLIB-LICENSE.
+// Copyright (c) 2025 Robin (@RobinsAviary)
+namespace raylib
+
+pub fn main() {
+    provide { RL } {
+        let screenWidth: i32 = 800
+        let screenHeight: i32 = 450
+        RL.InitWindow(screenWidth, screenHeight, c"raylib [shapes] example - lines drawing")
+        let startText: bool = true
+        let mousePositionPrevious: Vector2 = RL.GetMousePosition()
+        let canvas: RenderTexture = RL.LoadRenderTexture(screenWidth, screenHeight)
+        let lineThickness: f32 = 8.0
+        let lineHue: f32 = 0.0
+        RL.BeginTextureMode(canvas)
+        RL.ClearBackground(RAYWHITE)
+        RL.EndTextureMode()
+        RL.SetTargetFPS(60)
+        while (!RL.WindowShouldClose()) {
+            if (RL.IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && startText) {
+                startText = false
+            }
+            if RL.IsMouseButtonPressed(MOUSE_BUTTON_MIDDLE) {
+                RL.BeginTextureMode(canvas)
+                RL.ClearBackground(RAYWHITE)
+                RL.EndTextureMode()
+            }
+            let leftButtonDown: bool = RL.IsMouseButtonDown(MOUSE_BUTTON_LEFT)
+            let rightButtonDown: bool = RL.IsMouseButtonDown(MOUSE_BUTTON_RIGHT)
+            if (leftButtonDown || rightButtonDown) {
+                let drawColor: Color = WHITE
+                if leftButtonDown {
+                    lineHue += (Vector2Distance(mousePositionPrevious, RL.GetMousePosition()) / 3.0)
+                    while (lineHue >= 360.0) {
+                        lineHue -= 360.0
+                    }
+                    drawColor = RL.ColorFromHSV(lineHue, 1.0, 1.0)
+                } else {
+                    if rightButtonDown {
+                        drawColor = RAYWHITE
+                    }
+                }
+                RL.BeginTextureMode(canvas)
+                RL.DrawCircleV(mousePositionPrevious, (lineThickness / 2.0), drawColor)
+                RL.DrawCircleV(RL.GetMousePosition(), (lineThickness / 2.0), drawColor)
+                RL.DrawLineEx(mousePositionPrevious, RL.GetMousePosition(), lineThickness, drawColor)
+                RL.EndTextureMode()
+            }
+            lineThickness += RL.GetMouseWheelMove()
+            lineThickness = Clamp(lineThickness, 1.0, 500.0)
+            mousePositionPrevious = RL.GetMousePosition()
+            RL.BeginDrawing()
+            RL.DrawTextureRec(canvas.texture, Rectangle { x: 0.0, y: 0.0, width: (canvas.texture.width).to_f32(), height: ((-canvas.texture.height)).to_f32() }, Vector2Zero(), WHITE)
+            if (!leftButtonDown) {
+                RL.DrawCircleLinesV(RL.GetMousePosition(), (lineThickness / 2.0), Color { r: 127, g: 127, b: 127, a: 127 })
+            }
+            if startText {
+                RL.DrawText(c"try clicking and dragging!", 275, 215, 20, LIGHTGRAY)
+            }
+            RL.EndDrawing()
+        }
+        RL.UnloadRenderTexture(canvas)
+        RL.CloseWindow()
+        return
+    }
+}

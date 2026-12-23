@@ -1,0 +1,72 @@
+// Blood adaptation of textures/textures_blend_modes.c, not the original. See RAYLIB-LICENSE.
+// Copyright (c) 2020-2025 Karlo Licudine (@accidentalrebel)
+namespace raylib
+
+fn as_u32_from_i32(v: i32) -> u32 { v.to_u32() }
+pub fn main() {
+    provide { RL } {
+        let screenWidth: i32 = 800
+        let screenHeight: i32 = 450
+        RL.InitWindow(screenWidth, screenHeight, c"raylib [textures] example - blend modes")
+        let imBackground: Image = RL.LoadImage(c"resources/cyberpunk_street_background.png")
+        let texBackground: Texture = RL.LoadTextureFromImage(imBackground)
+        let imForeground: Image = RL.LoadImage(c"resources/cyberpunk_street_foreground.png")
+        let texForeground: Texture = RL.LoadTextureFromImage(imForeground)
+        RL.UnloadImage(imBackground)
+        RL.UnloadImage(imForeground)
+        let blendCountMax: i32 = 4
+        let blendMode: i32 = 0
+        RL.SetTargetFPS(60)
+        while (!RL.WindowShouldClose()) {
+            if RL.IsKeyPressed(KEY_SPACE) {
+                if (as_u32_from_i32(blendMode) >= as_u32_from_i32((blendCountMax - 1))) {
+                    blendMode = 0
+                } else {
+                    blendMode += 1
+                }
+            }
+            RL.BeginDrawing()
+            RL.ClearBackground(RAYWHITE)
+            RL.DrawTexture(texBackground, ((screenWidth / 2) - (texBackground.width / 2)), ((screenHeight / 2) - (texBackground.height / 2)), WHITE)
+            RL.BeginBlendMode(blendMode)
+            RL.DrawTexture(texForeground, ((screenWidth / 2) - (texForeground.width / 2)), ((screenHeight / 2) - (texForeground.height / 2)), WHITE)
+            RL.EndBlendMode()
+            RL.DrawText(c"Press SPACE to change blend modes.", 310, 350, 10, GRAY)
+            let key27: i32 = blendMode
+            let fall27 = false
+            while true {
+                if fall27 || key27 == BLEND_ALPHA {
+                    fall27 = true
+                    RL.DrawText(c"Current: BLEND_ALPHA", ((screenWidth / 2) - 60), 370, 10, GRAY)
+                    break
+                }
+                if fall27 || key27 == BLEND_ADDITIVE {
+                    fall27 = true
+                    RL.DrawText(c"Current: BLEND_ADDITIVE", ((screenWidth / 2) - 60), 370, 10, GRAY)
+                    break
+                }
+                if fall27 || key27 == BLEND_MULTIPLIED {
+                    fall27 = true
+                    RL.DrawText(c"Current: BLEND_MULTIPLIED", ((screenWidth / 2) - 60), 370, 10, GRAY)
+                    break
+                }
+                if fall27 || key27 == BLEND_ADD_COLORS {
+                    fall27 = true
+                    RL.DrawText(c"Current: BLEND_ADD_COLORS", ((screenWidth / 2) - 60), 370, 10, GRAY)
+                    break
+                }
+                if fall27 || true {
+                    fall27 = true
+                    break
+                }
+                break
+            }
+            RL.DrawText(c"(c) Cyberpunk Street Environment by Luis Zuno (@ansimuz)", (screenWidth - 330), (screenHeight - 20), 10, GRAY)
+            RL.EndDrawing()
+        }
+        RL.UnloadTexture(texForeground)
+        RL.UnloadTexture(texBackground)
+        RL.CloseWindow()
+        return
+    }
+}

@@ -1,0 +1,296 @@
+// Blood adaptation of text/text_unicode_emojis.c, not the original. See RAYLIB-LICENSE.
+// Copyright (c) 2019-2025 Vlad Adrian (@demizdor) and Ramon Santamaria (@raysan5)
+// Example contributed by Vlad Adrian (@demizdor) and reviewed by Ramon Santamaria (@raysan5)
+namespace raylib
+
+@derive(Copy)
+struct Emoji {
+    index: u64
+    message: u64
+    color: Color
+}
+
+@derive(Copy)
+struct Message {
+    text: std.ffi.CStr
+    language: std.ffi.CStr
+}
+
+fn randomizeEmoji(messageCount: i32) -> Vec<Emoji> needs { RL } {
+    let emojis: Vec<Emoji> = []
+    let start = RL.GetRandomValue(45, 360)
+    let i: i32 = 1
+    while i <= 32 {
+        let index = RL.GetRandomValue(0, 179).to_u64()
+        let color = RL.Fade(RL.ColorFromHSV(((start * i) % 360).to_f32(), 0.6, 0.85), 0.8)
+        let message = RL.GetRandomValue(0, messageCount - 1).to_u64()
+        emojis.push(Emoji { index: index, message: message, color: color })
+        i += 1
+    }
+    emojis
+}
+
+fn drawTextBoxed(font: Font, text: std.ffi.CStr, rec: Rectangle, size: f32, spacing: f32, wrap: bool, tint: Color) needs { RL } {
+    drawTextBoxedSelectable(font, text.to_str() ?? "", rec, size, spacing, wrap, tint, 0, 0, WHITE, WHITE)
+}
+
+// Measure to the next wrap point, then replay the same glyphs to draw the line.
+// Keep byte offsets for wrapping and character indices for selection.
+fn drawTextBoxedSelectable(font: Font, text: str, rec: Rectangle, size: f32, spacing: f32, wrap: bool, tint: Color,
+    selection: i32, selectionLength: i32, selectedTint: Color, selectedBackground: Color) needs { RL } {
+    let scale = size / font.baseSize.to_f32()
+    let lineHeight = 1.5 * font.baseSize.to_f32() * scale
+    let x: f32 = 0.0
+    let y: f32 = 0.0
+    let measuring = wrap
+    let startLine: i32 = -1
+    let endLine: i32 = -1
+    let selectStart = selection
+    let lastK: i32 = -1
+    let i: i32 = 0
+    let k: i32 = 0
+    let length = text.len().to_i32()
+    while i < length {
+        let decoded = std.text.decode_char(text, i.to_u64())
+        let cp = decoded.c.to_i32()
+        let bytes = decoded.len.to_i32()
+        i += bytes - 1
+        let width: f32 = 0.0
+        if cp != 10 {
+            let advance = RL.GetGlyphInfo(font, cp).advanceX
+            width = if advance == 0 { RL.GetGlyphAtlasRec(font, cp).width * scale } else { advance.to_f32() * scale }
+            if i + 1 < length { width += spacing }
+        }
+        if measuring {
+            if cp == 32 || cp == 9 || cp == 10 { endLine = i }
+            if x + width > rec.width {
+                if endLine < 1 { endLine = i }
+                if i == endLine { endLine -= bytes }
+                if startLine + bytes == endLine { endLine = i - bytes }
+                if endLine <= startLine { endLine = i }
+                measuring = false
+            } else if i + 1 == length || cp == 10 {
+                endLine = i
+                measuring = false
+            }
+            if !measuring {
+                x = 0.0
+                i = startLine
+                width = 0.0
+                let tmp = lastK
+                lastK = k - 1
+                k = tmp
+            }
+        } else {
+            if !wrap && (cp == 10 || x + width > rec.width) {
+                y += lineHeight
+                x = 0.0
+            }
+            if cp != 10 {
+                if y + size > rec.height { break }
+                let highlighted = selectStart >= 0 && k >= selectStart && k < selectStart + selectionLength
+                if highlighted {
+                    RL.DrawRectangleRec(Rectangle { x: rec.x + x - 1.0, y: rec.y + y, width: width, height: size }, selectedBackground)
+                }
+                if cp != 32 && cp != 9 {
+                    RL.DrawTextCodepoint(font, cp, Vector2 { x: rec.x + x, y: rec.y + y }, size, if highlighted { selectedTint } else { tint })
+                }
+            }
+            if wrap && i == endLine {
+                y += lineHeight
+                x = 0.0
+                startLine = endLine
+                endLine = -1
+                width = 0.0
+                selectStart += lastK - k
+                k = lastK
+                measuring = true
+            }
+        }
+        x += width
+        i += 1
+        k += 1
+    }
+}
+
+pub fn main() {
+    provide { RL } {
+        let screenWidth: i32 = 800
+        let screenHeight: i32 = 450
+        let glyphs: [std.ffi.CStr; 180] = [
+            c"🌀", c"😀", c"😂", c"🤣", c"😃", c"😆", c"😉", c"😋", c"😎", c"😍",
+            c"😘", c"😗", c"😙", c"😚", c"🙂", c"🤗", c"🤩", c"🤔", c"🤨", c"😐",
+            c"😑", c"😶", c"🙄", c"😏", c"😣", c"😥", c"😮", c"🤐", c"😯", c"😪",
+            c"😫", c"😴", c"😌", c"😛", c"😝", c"🤤", c"😒", c"😕", c"🙃", c"🤑",
+            c"😲", c"🙁", c"😖", c"😞", c"😟", c"😤", c"😢", c"😭", c"😦", c"😩",
+            c"🤯", c"😬", c"😰", c"😱", c"😳", c"🤪", c"😵", c"😡", c"😠", c"🤬",
+            c"😷", c"🤒", c"🤕", c"🤢", c"🤮", c"🤧", c"😇", c"🤠", c"🤫", c"🤭",
+            c"🧐", c"🤓", c"😈", c"👿", c"👹", c"👺", c"💀", c"👻", c"👽", c"👾",
+            c"🤖", c"💩", c"😺", c"😸", c"😹", c"😻", c"😽", c"🙀", c"😿", c"🌾",
+            c"🌿", c"🍀", c"🍃", c"🍇", c"🍓", c"🥝", c"🍅", c"🥥", c"🥑", c"🍆",
+            c"🥔", c"🥕", c"🌽", c"🌶", c"🥒", c"🥦", c"🍄", c"🥜", c"🌰", c"🍞",
+            c"🥐", c"🥖", c"🥨", c"🥞", c"🧀", c"🍖", c"🍗", c"🥩", c"🥓", c"🍔",
+            c"🍟", c"🍕", c"🌭", c"🥪", c"🌮", c"🌯", c"🥙", c"🥚", c"🍳", c"🥘",
+            c"🍲", c"🥣", c"🥗", c"🍿", c"🥫", c"🍱", c"🍘", c"🍝", c"🍠", c"🍢",
+            c"🍥", c"🍡", c"🥟", c"🥡", c"🍦", c"🍪", c"🎂", c"🍰", c"🥧", c"🍫",
+            c"🍯", c"🍼", c"🥛", c"🍵", c"🍶", c"🍾", c"🍷", c"🍻", c"🥂", c"🥃",
+            c"🥤", c"🥢", c"👁", c"👅", c"👄", c"💋", c"💘", c"💓", c"💗", c"💙",
+            c"💛", c"🧡", c"💜", c"🖤", c"💝", c"💟", c"💌", c"💤", c"💢", c"💣"
+        ]
+        let messages: [Message; 47] = [
+            Message { text: c"Falsches Üben von Xylophonmusik quält jeden größeren Zwerg", language: c"German" },
+            Message { text: c"Beiß nicht in die Hand, die dich füttert.", language: c"German" },
+            Message { text: c"Außerordentliche Übel erfordern außerordentliche Mittel.", language: c"German" },
+            Message { text: c"Կրնամ ապակի ուտել և ինծի անհանգիստ չըներ", language: c"Armenian" },
+            Message { text: c"Երբ որ կացինը եկաւ անտառ, ծառերը ասացին... «Կոտը մերոնցից է:»", language: c"Armenian" },
+            Message { text: c"Գառը՝ գարնան, ձիւնը՝ ձմռան", language: c"Armenian" },
+            Message { text: c"Jeżu klątw, spłódź Finom część gry hańb!", language: c"Polish" },
+            Message { text: c"Dobrymi chęciami jest piekło wybrukowane.", language: c"Polish" },
+            Message { text: c"Îți mulțumesc că ai ales raylib.\nȘi sper să ai o zi bună!", language: c"Romanian" },
+            Message { text: c"Эх, чужак, общий съём цен шляп (юфть) вдрызг!", language: c"Russian" },
+            Message { text: c"Я люблю raylib!", language: c"Russian" },
+            Message { text: c"Молчи, скрывайся и таи\nИ чувства и мечты свои –\nПускай в душевной глубине\nИ всходят и зайдут оне\nКак звезды ясные в ночи-\nЛюбуйся ими – и молчи.", language: c"Russian" },
+            Message { text: c"Voix ambiguë d’un cœur qui au zéphyr préfère les jattes de kiwi", language: c"French" },
+            Message { text: c"Benjamín pidió una bebida de kiwi y fresa; Noé, sin vergüenza, la más exquisita champaña del menú.", language: c"Spanish" },
+            Message { text: c"Ταχίστη αλώπηξ βαφής ψημένη γη, δρασκελίζει υπέρ νωθρού κυνός", language: c"Greek" },
+            Message { text: c"Η καλύτερη άμυνα είναι η επίθεση.", language: c"Greek" },
+            Message { text: c"Χρόνια και ζαμάνια!", language: c"Greek" },
+            Message { text: c"Πώς τα πας σήμερα;", language: c"Greek" },
+            Message { text: c"我能吞下玻璃而不伤身体。", language: c"Chinese" },
+            Message { text: c"你吃了吗？", language: c"Chinese" },
+            Message { text: c"不作不死。", language: c"Chinese" },
+            Message { text: c"最近好吗？", language: c"Chinese" },
+            Message { text: c"塞翁失马，焉知非福。", language: c"Chinese" },
+            Message { text: c"千军易得, 一将难求", language: c"Chinese" },
+            Message { text: c"万事开头难。", language: c"Chinese" },
+            Message { text: c"风无常顺，兵无常胜。", language: c"Chinese" },
+            Message { text: c"活到老，学到老。", language: c"Chinese" },
+            Message { text: c"一言既出，驷马难追。", language: c"Chinese" },
+            Message { text: c"路遥知马力，日久见人心", language: c"Chinese" },
+            Message { text: c"有理走遍天下，无理寸步难行。", language: c"Chinese" },
+            Message { text: c"猿も木から落ちる", language: c"Japanese" },
+            Message { text: c"亀の甲より年の功", language: c"Japanese" },
+            Message { text: c"うらやまし  思ひ切る時  猫の恋", language: c"Japanese" },
+            Message { text: c"虎穴に入らずんば虎子を得ず。", language: c"Japanese" },
+            Message { text: c"二兎を追う者は一兎をも得ず。", language: c"Japanese" },
+            Message { text: c"馬鹿は死ななきゃ治らない。", language: c"Japanese" },
+            Message { text: c"枯野路に　影かさなりて　わかれけり", language: c"Japanese" },
+            Message { text: c"繰り返し麦の畝縫ふ胡蝶哉", language: c"Japanese" },
+            Message { text: c"아득한 바다 위에 갈매기 두엇 날아 돈다.\n너훌너훌 시를 쓴다. 모르는 나라 글자다.\n널따란 하늘 복판에 나도 같이 시를 쓴다.", language: c"Korean" },
+            Message { text: c"제 눈에 안경이다", language: c"Korean" },
+            Message { text: c"꿩 먹고 알 먹는다", language: c"Korean" },
+            Message { text: c"로마는 하루아침에 이루어진 것이 아니다", language: c"Korean" },
+            Message { text: c"고생 끝에 낙이 온다", language: c"Korean" },
+            Message { text: c"개천에서 용 난다", language: c"Korean" },
+            Message { text: c"안녕하세요?", language: c"Korean" },
+            Message { text: c"만나서 반갑습니다", language: c"Korean" },
+            Message { text: c"한국말 하실 줄 아세요?", language: c"Korean" }
+        ]
+        RL.SetConfigFlags(FLAG_MSAA_4X_HINT | FLAG_VSYNC_HINT)
+        RL.InitWindow(screenWidth, screenHeight, c"raylib [text] example - unicode emojis")
+        let fontDefault = RL.LoadFont(c"resources/dejavu.fnt")
+        let fontAsian = RL.LoadFont(c"resources/noto_cjk.fnt")
+        let fontEmoji: Font = RL.LoadFont(c"resources/symbola.fnt")
+        let hoveredPos: Vector2 = Vector2 { x: 0.0, y: 0.0 }
+        let selectedPos: Vector2 = Vector2 { x: 0.0, y: 0.0 }
+        let hovered: i32 = -1
+        let selected: i32 = -1
+        let emojis = randomizeEmoji(messages.len().to_i32())
+        RL.SetTargetFPS(60)
+        while (!RL.WindowShouldClose()) {
+            if RL.IsKeyPressed(KEY_SPACE) {
+                hovered = -1
+                selected = -1
+                emojis = randomizeEmoji(messages.len().to_i32())
+            }
+            if ((RL.IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && (hovered != (-1))) && (hovered != selected)) {
+                selected = hovered
+                selectedPos = hoveredPos
+            }
+            let mouse: Vector2 = RL.GetMousePosition()
+            let position: Vector2 = Vector2 { x: 28.8, y: 10.0 }
+            hovered = -1
+            RL.BeginDrawing()
+            RL.ClearBackground(RAYWHITE)
+            let i: i32 = 0
+            while i < emojis.len().to_i32() {
+                let emoji = emojis[i.to_u64()]
+                let txt = glyphs[emoji.index]
+                let emojiRect: Rectangle = Rectangle { x: position.x, y: position.y, width: (fontEmoji.baseSize).to_f32(), height: (fontEmoji.baseSize).to_f32() }
+                if (!RL.CheckCollisionPointRec(mouse, emojiRect)) {
+                    RL.DrawTextEx(fontEmoji, txt, position, (fontEmoji.baseSize).to_f32(), 1.0, (if (selected == i) { emoji.color } else { RL.Fade(LIGHTGRAY, 0.4) }))
+                } else {
+                    RL.DrawTextEx(fontEmoji, txt, position, (fontEmoji.baseSize).to_f32(), 1.0, emoji.color)
+                    hovered = i
+                    hoveredPos = position
+                }
+                if ((i != 0) && ((i % 8) == 0)) {
+                    position.y += ((fontEmoji.baseSize).to_f32() + 24.25)
+                    position.x = 28.8
+                } else {
+                    position.x += ((fontEmoji.baseSize).to_f32() + 28.8)
+                }
+                i += 1
+            }
+            if (selected != (-1)) {
+                let choice = emojis[selected.to_u64()]
+                let message = messages[choice.message]
+                let horizontalPadding: i32 = 20
+                let verticalPadding: i32 = 30
+                let font = fontDefault
+                if ((RL.TextIsEqual(message.language, c"Chinese") || RL.TextIsEqual(message.language, c"Korean")) || RL.TextIsEqual(message.language, c"Japanese")) {
+                    font = fontAsian
+                }
+                let sz: Vector2 = RL.MeasureTextEx(font, message.text, (font.baseSize).to_f32(), 1.0)
+                if (sz.x > 300.0) {
+                    sz.y *= (sz.x / 300.0)
+                    sz.x = 300.0
+                } else {
+                    if (sz.x < 160.0) {
+                        sz.x = 160.0
+                    }
+                }
+                let msgRect: Rectangle = Rectangle { x: (selectedPos.x - 38.8), y: selectedPos.y, width: (((2 * horizontalPadding)).to_f32() + sz.x), height: (((2 * verticalPadding)).to_f32() + sz.y) }
+                msgRect.y -= msgRect.height
+                let a: Vector2 = Vector2 { x: selectedPos.x, y: (msgRect.y + msgRect.height) }
+                let b: Vector2 = Vector2 { x: (a.x + 8.0), y: (a.y + 10.0) }
+                let c: Vector2 = Vector2 { x: (a.x + 10.0), y: a.y }
+                if (msgRect.x < 10.0) {
+                    msgRect.x += 28.0
+                }
+                if (msgRect.y < 10.0) {
+                    msgRect.y = (selectedPos.y + 84.0)
+                    a.y = msgRect.y
+                    c.y = a.y
+                    b.y = (a.y - 10.0)
+                    let tmp: Vector2 = a
+                    a = b
+                    b = tmp
+                }
+                if ((msgRect.x + msgRect.width) > (screenWidth).to_f32()) {
+                    msgRect.x -= (((msgRect.x + msgRect.width) - (screenWidth).to_f32()) + 10.0)
+                }
+                RL.DrawRectangleRec(msgRect, choice.color)
+                RL.DrawTriangle(a, b, c, choice.color)
+                let textRect: Rectangle = Rectangle { x: (msgRect.x + ((horizontalPadding).to_f32() / 2.0)), y: (msgRect.y + ((verticalPadding).to_f32() / 2.0)), width: (msgRect.width - (horizontalPadding).to_f32()), height: msgRect.height }
+                drawTextBoxed(font, message.text, textRect, font.baseSize.to_f32(), 1.0, true, WHITE)
+                let size: i32 = RL.TextLength(message.text).to_i32()
+                let length: i32 = RL.GetCodepointCount(message.text)
+                provide { std.mem.Arena } {
+                    let language = message.language.to_str() ?? ""
+                    let info = std.ffi.CStr.from_str("$language $length characters $size bytes") ?? c""
+                    sz = RL.MeasureTextEx(RL.GetFontDefault(), info, 10.0, 1.0)
+                    RL.DrawText(info, (textRect.x + textRect.width - sz.x).to_i32(), (msgRect.y + msgRect.height - sz.y - 2.0).to_i32(), 10, RAYWHITE)
+                }
+            }
+            RL.DrawText(c"These emojis have something to tell you, click each to find out!", ((screenWidth - 650) / 2), (screenHeight - 40), 20, GRAY)
+            RL.DrawText(c"Each emoji is a unicode character from a font, not a texture... Press [SPACEBAR] to refresh", ((screenWidth - 484) / 2), (screenHeight - 16), 10, GRAY)
+            RL.EndDrawing()
+        }
+        RL.UnloadFont(fontDefault)
+        RL.UnloadFont(fontAsian)
+        RL.UnloadFont(fontEmoji)
+        RL.CloseWindow()
+        return
+    }
+}

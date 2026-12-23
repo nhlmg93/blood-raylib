@@ -1,0 +1,32 @@
+// Blood adaptation of textures/textures_srcrec_dstrec.c, not the original. See RAYLIB-LICENSE.
+// Copyright (c) 2015-2025 Ramon Santamaria (@raysan5)
+namespace raylib
+
+pub fn main() {
+    provide { RL } {
+        let screenWidth: i32 = 800
+        let screenHeight: i32 = 450
+        RL.InitWindow(screenWidth, screenHeight, c"raylib [textures] example - srcrec dstrec")
+        let texture: Texture = RL.LoadTexture(c"resources/scarfy.png")
+        let frameWidth: i32 = (texture.width / 6)
+        let frameHeight: i32 = texture.height
+        let sourceRec: Rectangle = Rectangle { x: 0.0, y: 0.0, width: (frameWidth).to_f32(), height: (frameHeight).to_f32() }
+        let destRec: Rectangle = Rectangle { x: ((screenWidth).to_f32() / 2.0), y: ((screenHeight).to_f32() / 2.0), width: ((frameWidth).to_f32() * 2.0), height: ((frameHeight).to_f32() * 2.0) }
+        let origin: Vector2 = Vector2 { x: (destRec.width / 2.0), y: (destRec.height / 2.0) }
+        let rotation: i32 = 0
+        RL.SetTargetFPS(60)
+        while (!RL.WindowShouldClose()) {
+            rotation += 1
+            RL.BeginDrawing()
+            RL.ClearBackground(RAYWHITE)
+            RL.DrawTexturePro(texture, sourceRec, destRec, origin, (rotation).to_f32(), WHITE)
+            RL.DrawLine((destRec.x).to_i32(), 0, (destRec.x).to_i32(), screenHeight, GRAY)
+            RL.DrawLine(0, (destRec.y).to_i32(), screenWidth, (destRec.y).to_i32(), GRAY)
+            RL.DrawText(c"(c) Scarfy spritesheet by Eiden Marsal", (screenWidth - 220), (screenHeight - 20), 10, GRAY)
+            RL.EndDrawing()
+        }
+        RL.UnloadTexture(texture)
+        RL.CloseWindow()
+        return
+    }
+}

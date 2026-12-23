@@ -1,0 +1,57 @@
+// Blood adaptation of models/models_rotating_cube.c, not the original. See RAYLIB-LICENSE.
+// Copyright (c) 2025 Jopestpe (@jopestpe)
+namespace raylib
+
+fn slot_maps(owner: Material, index: i32) -> std.ffi.MutPtr<MaterialMap> needs { std.Unsafe } {
+    assert index >= 0 && index < 12 && !owner.maps.is_null()
+    std.ffi.MutPtr<MaterialMap>.from_raw(owner.maps.raw()).add(index.to_u64())
+}
+
+fn slot_materials(owner: Model, index: i32) -> std.ffi.MutPtr<Material> needs { std.Unsafe } {
+    assert index >= 0 && index < owner.materialCount && !owner.materials.is_null()
+    std.ffi.MutPtr<Material>.from_raw(owner.materials.raw()).add(index.to_u64())
+}
+
+fn set_MaterialMap_texture(slot: std.ffi.MutPtr<MaterialMap>, next: Texture) needs { std.Unsafe } {
+    let current = slot.read()
+    current.texture = next
+    slot.write(current)
+}
+
+pub fn main() {
+    provide { RL, std.Unsafe } {
+        let screenWidth: i32 = 800
+        let screenHeight: i32 = 450
+        RL.InitWindow(screenWidth, screenHeight, c"raylib [models] example - rotating cube")
+        let camera: Camera3D = Camera3D { position: Vector3 { x: 0.0, y: 0.0, z: 0.0 }, target: Vector3 { x: 0.0, y: 0.0, z: 0.0 }, up: Vector3 { x: 0.0, y: 0.0, z: 0.0 }, fovy: 0.0, projection: 0 }
+        camera.position = Vector3 { x: 0.0, y: 3.0, z: 3.0 }
+        camera.target = Vector3 { x: 0.0, y: 0.0, z: 0.0 }
+        camera.up = Vector3 { x: 0.0, y: 1.0, z: 0.0 }
+        camera.fovy = 45.0
+        camera.projection = CAMERA_PERSPECTIVE
+        let model: Model = RL.LoadModelFromMesh(RL.GenMeshCube(1.0, 1.0, 1.0))
+        let img: Image = RL.LoadImage(c"resources/cubicmap_atlas.png")
+        let crop: Image = RL.ImageFromImage(img, Rectangle { x: 0.0, y: ((img.height).to_f32() / 2.0), width: ((img.width).to_f32() / 2.0), height: ((img.height).to_f32() / 2.0) })
+        let texture: Texture = RL.LoadTextureFromImage(crop)
+        RL.UnloadImage(img)
+        RL.UnloadImage(crop)
+        set_MaterialMap_texture(slot_maps(slot_materials(model, 0).read(), MATERIAL_MAP_ALBEDO), texture)
+        let rotation: f32 = 0.0
+        RL.SetTargetFPS(60)
+        while (!RL.WindowShouldClose()) {
+            rotation += 1.0
+            RL.BeginDrawing()
+            RL.ClearBackground(RAYWHITE)
+            RL.BeginMode3D(camera)
+            RL.DrawModelEx(model, Vector3 { x: 0.0, y: 0.0, z: 0.0 }, Vector3 { x: 0.5, y: 1.0, z: 0.0 }, rotation, Vector3 { x: 1.0, y: 1.0, z: 1.0 }, WHITE)
+            RL.DrawGrid(10, 1.0)
+            RL.EndMode3D()
+            RL.DrawFPS(10, 10)
+            RL.EndDrawing()
+        }
+        RL.UnloadTexture(texture)
+        RL.UnloadModel(model)
+        RL.CloseWindow()
+        return
+    }
+}

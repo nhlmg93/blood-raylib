@@ -1,0 +1,129 @@
+// Blood adaptation of shapes/shapes_easings_testbed.c, not the original. See RAYLIB-LICENSE.
+// Copyright (c) 2019-2025 Juan Miguel López (@flashback-fx) and Ramon Santamaria (@raysan5)
+namespace raylib
+
+// Same ordering as the testbed's easing selector, with None after ElasticInOut.
+priv fn evaluate(index: u64, t: f32, b: f32, c: f32, d: f32) -> f32 {
+    match index {
+        0 => EaseLinearNone(t, b, c, d)
+        1 => EaseLinearIn(t, b, c, d)
+        2 => EaseLinearOut(t, b, c, d)
+        3 => EaseLinearInOut(t, b, c, d)
+        4 => EaseSineIn(t, b, c, d)
+        5 => EaseSineOut(t, b, c, d)
+        6 => EaseSineInOut(t, b, c, d)
+        7 => EaseCircIn(t, b, c, d)
+        8 => EaseCircOut(t, b, c, d)
+        9 => EaseCircInOut(t, b, c, d)
+        10 => EaseCubicIn(t, b, c, d)
+        11 => EaseCubicOut(t, b, c, d)
+        12 => EaseCubicInOut(t, b, c, d)
+        13 => EaseQuadIn(t, b, c, d)
+        14 => EaseQuadOut(t, b, c, d)
+        15 => EaseQuadInOut(t, b, c, d)
+        16 => EaseExpoIn(t, b, c, d)
+        17 => EaseExpoOut(t, b, c, d)
+        18 => EaseExpoInOut(t, b, c, d)
+        19 => EaseBackIn(t, b, c, d)
+        20 => EaseBackOut(t, b, c, d)
+        21 => EaseBackInOut(t, b, c, d)
+        22 => EaseBounceOut(t, b, c, d)
+        23 => EaseBounceIn(t, b, c, d)
+        24 => EaseBounceInOut(t, b, c, d)
+        25 => EaseElasticIn(t, b, c, d)
+        26 => EaseElasticOut(t, b, c, d)
+        27 => EaseElasticInOut(t, b, c, d)
+        _ => b
+    }
+}
+
+priv fn choose(index: u64, count: u64, forward: bool, backward: bool) -> u64 {
+    if forward { return (index + 1) % count }
+    if backward { return (index + count - 1) % count }
+    index
+}
+
+priv fn adjust(d: f32, step: f32, increase: bool, decrease: bool) -> f32 {
+    if increase && d < 10000.0 - step { return d + step }
+    if decrease && d > 1.0 + step { return d - step }
+    d
+}
+
+priv fn label(text: str, y: i32) needs { RL } {
+    provide { std.mem.Arena } {
+        RL.DrawText(std.ffi.CStr.from_str(text) ?? c"", 20, y, 20, LIGHTGRAY)
+    }
+}
+
+pub fn main() {
+    provide { RL } {
+        RL.InitWindow(800, 450, c"raylib [shapes] example - easings testbed")
+        RL.SetTargetFPS(60)
+        let names: Vec<str> = [
+            "EaseLinearNone", "EaseLinearIn", "EaseLinearOut", "EaseLinearInOut",
+            "EaseSineIn", "EaseSineOut", "EaseSineInOut",
+            "EaseCircIn", "EaseCircOut", "EaseCircInOut",
+            "EaseCubicIn", "EaseCubicOut", "EaseCubicInOut",
+            "EaseQuadIn", "EaseQuadOut", "EaseQuadInOut",
+            "EaseExpoIn", "EaseExpoOut", "EaseExpoInOut",
+            "EaseBackIn", "EaseBackOut", "EaseBackInOut",
+            "EaseBounceOut", "EaseBounceIn", "EaseBounceInOut",
+            "EaseElasticIn", "EaseElasticOut", "EaseElasticInOut", "None"
+        ]
+        let x = names.len() - 1
+        let y = names.len() - 1
+        let start = Vector2 { x: 100.0, y: 100.0 }
+        let ball = start
+        let t: f32 = 0.0
+        let d: f32 = 300.0
+        let paused = true
+        let bounded = true
+
+        while !RL.WindowShouldClose() {
+            let toggle = RL.IsKeyPressed(KEY_T)
+            let right = RL.IsKeyPressed(KEY_RIGHT)
+            let left = RL.IsKeyPressed(KEY_LEFT)
+            let down = RL.IsKeyPressed(KEY_DOWN)
+            let up = RL.IsKeyPressed(KEY_UP)
+            let w = RL.IsKeyPressed(KEY_W)
+            let q = RL.IsKeyPressed(KEY_Q)
+            let s = RL.IsKeyDown(KEY_S)
+            let a = RL.IsKeyDown(KEY_A)
+            let enter = RL.IsKeyPressed(KEY_ENTER)
+            if toggle { bounded = !bounded }
+            x = choose(x, names.len(), right, left)
+            y = choose(y, names.len(), down, up)
+            d = adjust(d, 20.0, w, q)
+            d = adjust(d, 2.0, s, a)
+
+            let reset = toggle || right || left || down || up || w || q || s || a
+            if reset || RL.IsKeyPressed(KEY_SPACE) || (enter && bounded && t >= d) {
+                t = 0.0
+                ball = start
+                paused = true
+            }
+            if enter { paused = !paused }
+            if !paused && (!bounded || t < d) {
+                ball.x = evaluate(x, t, start.x, 530.0, d)
+                ball.y = evaluate(y, t, start.y, 230.0, d)
+                t += 1.0
+            }
+
+            RL.BeginDrawing()
+            RL.ClearBackground(RAYWHITE)
+            label("Easing x: ${names[x]}", 20)
+            label("Easing y: ${names[y]}", 40)
+            let mode = if bounded { "b" } else { "u" }
+            // Both clocks always advance in whole frames.
+            label("t ($mode) = ${t.to_i32()}.00 d = ${d.to_i32()}.00", 60)
+            let h = RL.GetScreenHeight()
+            RL.DrawText(c"Use ENTER to play or pause movement, use SPACE to restart", 20, h - 40, 20, LIGHTGRAY)
+            RL.DrawText(c"Use Q and W or A and S keys to change duration", 20, h - 60, 20, LIGHTGRAY)
+            RL.DrawText(c"Use LEFT or RIGHT keys to choose easing for the x axis", 20, h - 80, 20, LIGHTGRAY)
+            RL.DrawText(c"Use UP or DOWN keys to choose easing for the y axis", 20, h - 100, 20, LIGHTGRAY)
+            RL.DrawCircleV(ball, 16.0, MAROON)
+            RL.EndDrawing()
+        }
+        RL.CloseWindow()
+    }
+}

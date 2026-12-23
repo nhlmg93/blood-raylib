@@ -1,0 +1,182 @@
+// Blood adaptation of shapes/shapes_splines_drawing.c, not the original. See RAYLIB-LICENSE.
+// Copyright (c) 2023-2025 Ramon Santamaria (@raysan5)
+namespace raylib
+
+const local_SPLINE_LINEAR_i32: i32 = 0
+const local_SPLINE_BEZIER_i32: i32 = 3
+const local_SPLINE_BASIS_i32: i32 = 1
+const local_SPLINE_CATMULLROM_i32: i32 = 2
+fn as_f32_from_i32(v: i32) -> f32 { v.to_f32() }
+pub fn main() {
+    provide { RL, Gui, Buffer } {
+        let screenWidth: i32 = 800
+        let screenHeight: i32 = 450
+        RL.SetConfigFlags(FLAG_MSAA_4X_HINT)
+        RL.InitWindow(screenWidth, screenHeight, c"raylib [shapes] example - splines drawing")
+        let points = [Vector2 { x: 0.0, y: 0.0 }; 32]
+        points[0] = Vector2 { x: 50.0, y: 400.0 }
+        points[1] = Vector2 { x: 160.0, y: 220.0 }
+        points[2] = Vector2 { x: 340.0, y: 380.0 }
+        points[3] = Vector2 { x: 520.0, y: 60.0 }
+        points[4] = Vector2 { x: 710.0, y: 260.0 }
+        let pointsInterleaved = [Vector2 { x: 0.0, y: 0.0 }; 94]
+        let pointCount: i32 = 5
+        let selectedPoint: i32 = -1
+        let focusedPoint: i32 = -1
+        // Each segment has two handles: start at 2*i, end at 2*i+1.
+        let handles = [Vector2 { x: 0.0, y: 0.0 }; 62]
+        let selectedHandle: i32 = -1
+        let focusedHandle: i32 = -1
+        for i in 0..4 {
+            handles[2*i] = Vector2 { x: points[i].x + 50.0, y: points[i].y }
+            handles[2*i + 1] = Vector2 { x: points[i+1].x - 50.0, y: points[i+1].y }
+        }
+        let splineThickness: f32 = 8.0
+        let splineTypeActive: i32 = local_SPLINE_LINEAR_i32
+        let splineTypeEditMode: bool = false
+        let splineHelpersActive: bool = true
+        RL.SetTargetFPS(60)
+        while (!RL.WindowShouldClose()) {
+            if (RL.IsMouseButtonPressed(MOUSE_BUTTON_RIGHT) && (pointCount < 32)) {
+                points[pointCount.to_u64()] = RL.GetMousePosition()
+                let i = (pointCount - 1).to_u64()
+                handles[2*i] = Vector2 { x: points[i].x + 50.0, y: points[i].y }
+                handles[2*i + 1] = Vector2 { x: points[i+1].x - 50.0, y: points[i+1].y }
+                pointCount += 1
+            }
+            if ((selectedPoint == (-1)) && ((splineTypeActive != local_SPLINE_BEZIER_i32) || selectedHandle < 0)) {
+                focusedPoint = (-1)
+                let i_3: i32 = 0
+                while (i_3 < pointCount) {
+                    if RL.CheckCollisionPointCircle(RL.GetMousePosition(), points[i_3.to_u64()], 8.0) {
+                        focusedPoint = i_3
+                        break
+                    }
+                    i_3 += 1
+                }
+                if RL.IsMouseButtonPressed(MOUSE_BUTTON_LEFT) {
+                    selectedPoint = focusedPoint
+                }
+            }
+            if (selectedPoint >= 0) {
+                points[selectedPoint.to_u64()] = RL.GetMousePosition()
+                if RL.IsMouseButtonReleased(MOUSE_BUTTON_LEFT) {
+                    selectedPoint = (-1)
+                }
+            }
+            if ((splineTypeActive == local_SPLINE_BEZIER_i32) && (focusedPoint == (-1))) {
+                if selectedHandle < 0 {
+                    focusedHandle = -1
+                    for i in 0..(2*(pointCount - 1)).to_u64() {
+                        if RL.CheckCollisionPointCircle(RL.GetMousePosition(), handles[i], 6.0) {
+                            focusedHandle = i.to_i32()
+                            break
+                        }
+                    }
+                    if RL.IsMouseButtonPressed(MOUSE_BUTTON_LEFT) { selectedHandle = focusedHandle }
+                }
+                if selectedHandle >= 0 {
+                    handles[selectedHandle.to_u64()] = RL.GetMousePosition()
+                    if RL.IsMouseButtonReleased(MOUSE_BUTTON_LEFT) { selectedHandle = -1 }
+                }
+            }
+            if RL.IsKeyPressed(KEY_ONE) {
+                splineTypeActive = 0
+            } else {
+                if RL.IsKeyPressed(KEY_TWO) {
+                    splineTypeActive = 1
+                } else {
+                    if RL.IsKeyPressed(KEY_THREE) {
+                        splineTypeActive = 2
+                    } else {
+                        if RL.IsKeyPressed(KEY_FOUR) {
+                            splineTypeActive = 3
+                        }
+                    }
+                }
+            }
+            if ((RL.IsKeyPressed(KEY_ONE) || RL.IsKeyPressed(KEY_TWO)) || RL.IsKeyPressed(KEY_THREE)) {
+                selectedHandle = -1
+            }
+            RL.BeginDrawing()
+            RL.ClearBackground(RAYWHITE)
+            if (splineTypeActive == local_SPLINE_LINEAR_i32) {
+                Buffer.DrawSplineLinear(points, pointCount, splineThickness, RED)
+            } else {
+                if (splineTypeActive == local_SPLINE_BASIS_i32) {
+                    Buffer.DrawSplineBasis(points, pointCount, splineThickness, RED)
+                } else {
+                    if (splineTypeActive == local_SPLINE_CATMULLROM_i32) {
+                        Buffer.DrawSplineCatmullRom(points, pointCount, splineThickness, RED)
+                    } else {
+                        if (splineTypeActive == local_SPLINE_BEZIER_i32) {
+                            let segments = (pointCount - 1).to_u64()
+                            for i in 0..segments {
+                                pointsInterleaved[3*i] = points[i]
+                                pointsInterleaved[3*i + 1] = handles[2*i]
+                                pointsInterleaved[3*i + 2] = handles[2*i + 1]
+                            }
+                            pointsInterleaved[3*segments] = points[segments]
+                            Buffer.DrawSplineBezierCubic(pointsInterleaved, 3*(pointCount - 1) + 1, splineThickness, RED)
+                            for i in 0..segments {
+                                let a = handles[2*i]
+                                let b = handles[2*i + 1]
+                                RL.DrawCircleV(a, 6.0, GOLD)
+                                RL.DrawCircleV(b, 6.0, GOLD)
+                                if focusedHandle == (2*i).to_i32() { RL.DrawCircleV(a, 8.0, GREEN) }
+                                if focusedHandle == (2*i + 1).to_i32() { RL.DrawCircleV(b, 8.0, GREEN) }
+                                RL.DrawLineEx(points[i], a, 1.0, LIGHTGRAY)
+                                RL.DrawLineEx(points[i+1], b, 1.0, LIGHTGRAY)
+                                RL.DrawLineV(points[i], a, GRAY)
+                                RL.DrawLineV(b, points[i+1], GRAY)
+                            }
+                        }
+                    }
+                }
+            }
+            if splineHelpersActive {
+                let i_7: i32 = 0
+                while (i_7 < pointCount) {
+                    RL.DrawCircleLinesV(points[i_7.to_u64()], (if (focusedPoint == i_7) { 12.0 } else { 8.0 }), (if (focusedPoint == i_7) { BLUE } else { DARKBLUE }))
+                    if (((splineTypeActive != local_SPLINE_LINEAR_i32) && (splineTypeActive != local_SPLINE_BEZIER_i32)) && (i_7 < (pointCount - 1))) {
+                        RL.DrawLineV(points[i_7.to_u64()], points[(i_7 + 1).to_u64()], GRAY)
+                    }
+                    provide { std.mem.Arena } { RL.DrawText(galleryText(["[", std.text.fmt_f64_fixed_ties_even((points[i_7.to_u64()].x).to_f64(), 0), ", ", std.text.fmt_f64_fixed_ties_even((points[i_7.to_u64()].y).to_f64(), 0), "]"]), (points[i_7.to_u64()].x).to_i32(), ((points[i_7.to_u64()].y).to_i32() + 10), 10, BLACK) }
+                    i_7 += 1
+                }
+            }
+            if ((splineTypeEditMode || (selectedPoint != (-1))) || selectedHandle >= 0) {
+                Gui.GuiLock()
+            }
+            let _ = provide { std.mem.Arena } { Gui.GuiLabel(Rectangle { x: 12.0, y: 62.0, width: 140.0, height: 24.0 }, galleryText(["Spline thickness: ", galleryInt((splineThickness).to_i32())])) }
+            let _ = {
+                let state0: [f32; 1] = [splineThickness]
+                let result = Gui.GuiSliderBar(Rectangle { x: 12.0, y: as_f32_from_i32((60 + 24)), width: 140.0, height: 16.0 }, .None, .None, mut state0, 1.0, 40.0)
+                splineThickness = state0[0]
+                result
+            }
+            let _ = {
+                let state0: [bool; 1] = [splineHelpersActive]
+                let result = Gui.GuiCheckBox(Rectangle { x: 12.0, y: 110.0, width: 20.0, height: 20.0 }, c"Show point helpers", mut state0)
+                splineHelpersActive = state0[0]
+                result
+            }
+            if splineTypeEditMode {
+                Gui.GuiUnlock()
+            }
+            let _ = Gui.GuiLabel(Rectangle { x: 12.0, y: 10.0, width: 140.0, height: 24.0 }, c"Spline type:")
+            if ({
+                let state0: [i32; 1] = [splineTypeActive]
+                let result = Gui.GuiDropdownBox(Rectangle { x: 12.0, y: as_f32_from_i32((8 + 24)), width: 140.0, height: 28.0 }, c"LINEAR;BSPLINE;CATMULLROM;BEZIER", mut state0, splineTypeEditMode)
+                splineTypeActive = state0[0]
+                result
+            } != 0) {
+                splineTypeEditMode = (!splineTypeEditMode)
+            }
+            Gui.GuiUnlock()
+            RL.EndDrawing()
+        }
+        RL.CloseWindow()
+        return
+    }
+}

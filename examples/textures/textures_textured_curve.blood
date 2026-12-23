@@ -1,0 +1,121 @@
+// Blood adaptation of textures/textures_textured_curve.c, not the original. See RAYLIB-LICENSE.
+// Copyright (c) 2022-2025 Jeffery Myers (@JeffM2501) and Ramon Santamaria (@raysan5)
+namespace raylib
+
+priv fn drawTexturedCurve(road: Texture, points: [Vector2; 4], width: f32, segments: i32) needs { RL } {
+    let step: f32 = 1.0 / segments.to_f32()
+    let previous = points[0]
+    let previousNormal = Vector2 { x: 0.0, y: 0.0 }
+    let previousV: f32 = 0.0
+    let i: i32 = 1
+    while i <= segments {
+        let t = step * i.to_f32()
+        let a = std.f32.pow(1.0 - t, 3.0)
+        let b: f32 = 3.0 * std.f32.pow(1.0 - t, 2.0) * t
+        let c: f32 = 3.0 * (1.0 - t) * std.f32.pow(t, 2.0)
+        let d = std.f32.pow(t, 3.0)
+        let current = Vector2 {
+            x: a*points[0].x + b*points[1].x + c*points[3].x + d*points[2].x,
+            y: a*points[0].y + b*points[1].y + c*points[3].y + d*points[2].y
+        }
+        let delta = Vector2Subtract(current, previous)
+        let normal = Vector2Normalize(Vector2 { x: -delta.y, y: delta.x })
+        let v = previousV + Vector2Length(delta)/(road.height * 2).to_f32()
+        // Share each segment's end edge with the next to avoid cracks.
+        if i == 1 { previousNormal = normal }
+        let prevPos = Vector2Add(previous, Vector2Scale(previousNormal, width))
+        let prevNeg = Vector2Add(previous, Vector2Scale(previousNormal, -width))
+        let currPos = Vector2Add(current, Vector2Scale(normal, width))
+        let currNeg = Vector2Add(current, Vector2Scale(normal, -width))
+        RL.rlSetTexture(road.id)
+        RL.rlBegin(RL_QUADS)
+        RL.rlColor4ub(255, 255, 255, 255)
+        RL.rlNormal3f(0.0, 0.0, 1.0)
+        RL.rlTexCoord2f(0.0, previousV)
+        RL.rlVertex2f(prevNeg.x, prevNeg.y)
+        RL.rlTexCoord2f(1.0, previousV)
+        RL.rlVertex2f(prevPos.x, prevPos.y)
+        RL.rlTexCoord2f(1.0, v)
+        RL.rlVertex2f(currPos.x, currPos.y)
+        RL.rlTexCoord2f(0.0, v)
+        RL.rlVertex2f(currNeg.x, currNeg.y)
+        RL.rlEnd()
+        previous = current
+        previousNormal = normal
+        previousV = v
+        i += 1
+    }
+}
+
+pub fn main() {
+    provide { RL } {
+        let screenWidth: i32 = 800
+        let screenHeight: i32 = 450
+        RL.SetConfigFlags(FLAG_VSYNC_HINT | FLAG_MSAA_4X_HINT)
+        RL.InitWindow(screenWidth, screenHeight, c"raylib [textures] example - textured curve")
+        let road = RL.LoadTexture(c"resources/road.png")
+        RL.SetTextureFilter(road, TEXTURE_FILTER_BILINEAR)
+        let points = [
+            Vector2 { x: 80.0, y: 100.0 }, Vector2 { x: 100.0, y: 300.0 },
+            Vector2 { x: 700.0, y: 350.0 }, Vector2 { x: 600.0, y: 100.0 }
+        ]
+        let selected: Option<u64> = .None
+        let showCurve = false
+        let curveWidth: f32 = 50.0
+        let segments: i32 = 24
+        RL.SetTargetFPS(60)
+        while !RL.WindowShouldClose() {
+            if RL.IsKeyPressed(KEY_SPACE) { showCurve = !showCurve }
+            if RL.IsKeyPressed(KEY_EQUAL) { curveWidth += 2.0 }
+            if RL.IsKeyPressed(KEY_MINUS) { curveWidth -= 2.0 }
+            if curveWidth < 2.0 { curveWidth = 2.0 }
+            if RL.IsKeyPressed(KEY_LEFT) { segments -= 2 }
+            if RL.IsKeyPressed(KEY_RIGHT) { segments += 2 }
+            if segments < 2 { segments = 2 }
+            if !RL.IsMouseButtonDown(MOUSE_BUTTON_LEFT) { selected = .None }
+            if selected is .Some(i) {
+                let moved = Vector2Add(points[i], RL.GetMouseDelta())
+                points[i] = moved
+            }
+            let mouse = RL.GetMousePosition()
+            for i in 0..4 {
+                if RL.CheckCollisionPointCircle(mouse, points[i], 6.0) {
+                    selected = .Some(i)
+                    break
+                }
+            }
+            RL.BeginDrawing()
+            RL.ClearBackground(RAYWHITE)
+            drawTexturedCurve(road, points, curveWidth, segments)
+            if showCurve {
+                RL.DrawSplineSegmentBezierCubic(points[0], points[2], points[1], points[3], 2.0, BLUE)
+            }
+            RL.DrawLineV(points[0], points[1], SKYBLUE)
+            RL.DrawLineV(points[1], points[3], RL.Fade(LIGHTGRAY, 0.4))
+            RL.DrawLineV(points[2], points[3], PURPLE)
+            if RL.CheckCollisionPointCircle(mouse, points[0], 6.0) {
+                RL.DrawCircleV(points[0], 7.0, YELLOW)
+            }
+            RL.DrawCircleV(points[0], 5.0, RED)
+            if RL.CheckCollisionPointCircle(mouse, points[1], 6.0) {
+                RL.DrawCircleV(points[1], 7.0, YELLOW)
+            }
+            RL.DrawCircleV(points[1], 5.0, MAROON)
+            if RL.CheckCollisionPointCircle(mouse, points[2], 6.0) {
+                RL.DrawCircleV(points[2], 7.0, YELLOW)
+            }
+            RL.DrawCircleV(points[2], 5.0, GREEN)
+            if RL.CheckCollisionPointCircle(mouse, points[3], 6.0) {
+                RL.DrawCircleV(points[3], 7.0, YELLOW)
+            }
+            RL.DrawCircleV(points[3], 5.0, DARKGREEN)
+            RL.DrawText(c"Drag points to move curve, press SPACE to show/hide base curve", 10, 10, 10, DARKGRAY)
+            provide { std.mem.Arena } { RL.DrawText(galleryText(["Curve width: ", galleryPad(std.text.fmt_f64_fixed_ties_even((curveWidth).to_f64(), 0), 2, false), " (Use + and - to adjust)"]), 10, 30, 10, DARKGRAY) }
+            provide { std.mem.Arena } { RL.DrawText(galleryText(["Curve segments: ", galleryInt(segments), " (Use LEFT and RIGHT to adjust)"]), 10, 50, 10, DARKGRAY) }
+            RL.EndDrawing()
+        }
+        RL.UnloadTexture(road)
+        RL.CloseWindow()
+        return
+    }
+}

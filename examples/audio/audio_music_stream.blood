@@ -1,0 +1,91 @@
+// Blood adaptation of audio/audio_music_stream.c, not the original. See RAYLIB-LICENSE.
+// Copyright (c) 2015-2025 Ramon Santamaria (@raysan5)
+namespace raylib
+
+pub fn main() {
+    provide { RL } {
+        let screenWidth: i32 = 800
+        let screenHeight: i32 = 450
+        RL.InitWindow(screenWidth, screenHeight, c"raylib [audio] example - music stream")
+        RL.InitAudioDevice()
+        let music: Music = RL.LoadMusicStream(c"resources/country.mp3")
+        RL.PlayMusicStream(music)
+        let timePlayed: f32 = 0.0
+        let pause: bool = false
+        let pan: f32 = 0.0
+        RL.SetMusicPan(music, pan)
+        let volume: f32 = 0.8
+        RL.SetMusicVolume(music, volume)
+        RL.SetTargetFPS(30)
+        while (!RL.WindowShouldClose()) {
+            RL.UpdateMusicStream(music)
+            if RL.IsKeyPressed(KEY_SPACE) {
+                RL.StopMusicStream(music)
+                RL.PlayMusicStream(music)
+            }
+            if RL.IsKeyPressed(KEY_P) {
+                pause = (!pause)
+                if pause {
+                    RL.PauseMusicStream(music)
+                } else {
+                    RL.ResumeMusicStream(music)
+                }
+            }
+            if RL.IsKeyDown(KEY_LEFT) {
+                pan -= 0.05
+                if (pan < (-1.0)) {
+                    pan = (-1.0)
+                }
+                RL.SetMusicPan(music, pan)
+            } else {
+                if RL.IsKeyDown(KEY_RIGHT) {
+                    pan += 0.05
+                    if (pan > 1.0) {
+                        pan = 1.0
+                    }
+                    RL.SetMusicPan(music, pan)
+                }
+            }
+            if RL.IsKeyDown(KEY_DOWN) {
+                volume -= 0.05
+                if (volume < 0.0) {
+                    volume = 0.0
+                }
+                RL.SetMusicVolume(music, volume)
+            } else {
+                if RL.IsKeyDown(KEY_UP) {
+                    volume += 0.05
+                    if (volume > 1.0) {
+                        volume = 1.0
+                    }
+                    RL.SetMusicVolume(music, volume)
+                }
+            }
+            timePlayed = (RL.GetMusicTimePlayed(music) / RL.GetMusicTimeLength(music))
+            if (timePlayed > 1.0) {
+                timePlayed = 1.0
+            }
+            RL.BeginDrawing()
+            RL.ClearBackground(RAYWHITE)
+            RL.DrawText(c"MUSIC SHOULD BE PLAYING!", 255, 150, 20, LIGHTGRAY)
+            RL.DrawText(c"LEFT-RIGHT for PAN CONTROL", 320, 74, 10, DARKBLUE)
+            RL.DrawRectangle(300, 100, 200, 12, LIGHTGRAY)
+            RL.DrawRectangleLines(300, 100, 200, 12, GRAY)
+            RL.DrawRectangle((((300.0 + (((pan + 1.0) / 2.0) * 200.0)) - 5.0)).to_i32(), 92, 10, 28, DARKGRAY)
+            RL.DrawRectangle(200, 200, 400, 12, LIGHTGRAY)
+            RL.DrawRectangle(200, 200, ((timePlayed * 400.0)).to_i32(), 12, MAROON)
+            RL.DrawRectangleLines(200, 200, 400, 12, GRAY)
+            RL.DrawText(c"PRESS SPACE TO RESTART MUSIC", 215, 250, 20, LIGHTGRAY)
+            RL.DrawText(c"PRESS P TO PAUSE/RESUME MUSIC", 208, 280, 20, LIGHTGRAY)
+            RL.DrawText(c"UP-DOWN for VOLUME CONTROL", 320, 334, 10, DARKGREEN)
+            RL.DrawRectangle(300, 360, 200, 12, LIGHTGRAY)
+            RL.DrawRectangleLines(300, 360, 200, 12, GRAY)
+            RL.DrawRectangle((((300.0 + (volume * 200.0)) - 5.0)).to_i32(), 352, 10, 28, DARKGRAY)
+            RL.EndDrawing()
+        }
+        RL.UnloadMusicStream(music)
+        RL.CloseAudioDevice()
+        RL.CloseWindow()
+        return
+    }
+}

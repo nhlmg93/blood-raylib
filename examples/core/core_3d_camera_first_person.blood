@@ -1,0 +1,114 @@
+// Blood adaptation of core/core_3d_camera_first_person.c, not the original. See RAYLIB-LICENSE.
+// Copyright (c) 2015-2025 Ramon Santamaria (@raysan5)
+namespace raylib
+
+fn as_f32_from_i32(v: i32) -> f32 { v.to_f32() }
+pub fn main() {
+    provide { RL, Buffer } {
+        let screenWidth: i32 = 800
+        let screenHeight: i32 = 450
+        RL.InitWindow(screenWidth, screenHeight, c"raylib [core] example - 3d camera first person")
+        let camera: Camera3D = Camera3D { position: Vector3 { x: 0.0, y: 0.0, z: 0.0 }, target: Vector3 { x: 0.0, y: 0.0, z: 0.0 }, up: Vector3 { x: 0.0, y: 0.0, z: 0.0 }, fovy: 0.0, projection: 0 }
+        camera.position = Vector3 { x: 0.0, y: 2.0, z: 4.0 }
+        camera.target = Vector3 { x: 0.0, y: 2.0, z: 0.0 }
+        camera.up = Vector3 { x: 0.0, y: 1.0, z: 0.0 }
+        camera.fovy = 60.0
+        camera.projection = CAMERA_PERSPECTIVE
+        let cameraMode: i32 = CAMERA_FIRST_PERSON
+        let heights: [f32; 20] = [0.0; 20]
+        let positions: [Vector3; 20] = [Vector3 { x: 0.0, y: 0.0, z: 0.0 }; 20]
+        let colors: [Color; 20] = [Color { r: 0, g: 0, b: 0, a: 0 }; 20]
+        let i: i32 = 0
+        while (i < 20) {
+            heights[i.to_u64()] = (RL.GetRandomValue(1, 12)).to_f32()
+            positions[i.to_u64()] = Vector3 { x: (RL.GetRandomValue((-15), 15)).to_f32(), y: (heights[i.to_u64()] / 2.0), z: (RL.GetRandomValue((-15), 15)).to_f32() }
+            colors[i.to_u64()] = Color { r: (RL.GetRandomValue(20, 255)).to_u8(), g: (RL.GetRandomValue(10, 55)).to_u8(), b: 30, a: 255 }
+            i += 1
+        }
+        RL.DisableCursor()
+        RL.SetTargetFPS(60)
+        while (!RL.WindowShouldClose()) {
+            if RL.IsKeyPressed(KEY_ONE) {
+                cameraMode = CAMERA_FREE
+                camera.up = Vector3 { x: 0.0, y: 1.0, z: 0.0 }
+            }
+            if RL.IsKeyPressed(KEY_TWO) {
+                cameraMode = CAMERA_FIRST_PERSON
+                camera.up = Vector3 { x: 0.0, y: 1.0, z: 0.0 }
+            }
+            if RL.IsKeyPressed(KEY_THREE) {
+                cameraMode = CAMERA_THIRD_PERSON
+                camera.up = Vector3 { x: 0.0, y: 1.0, z: 0.0 }
+            }
+            if RL.IsKeyPressed(KEY_FOUR) {
+                cameraMode = CAMERA_ORBITAL
+                camera.up = Vector3 { x: 0.0, y: 1.0, z: 0.0 }
+            }
+            if RL.IsKeyPressed(KEY_P) {
+                if (camera.projection == CAMERA_PERSPECTIVE) {
+                    cameraMode = CAMERA_THIRD_PERSON
+                    camera.position = Vector3 { x: 0.0, y: 2.0, z: (-100.0) }
+                    camera.target = Vector3 { x: 0.0, y: 2.0, z: 0.0 }
+                    camera.up = Vector3 { x: 0.0, y: 1.0, z: 0.0 }
+                    camera.projection = CAMERA_ORTHOGRAPHIC
+                    camera.fovy = 20.0
+                    let cameras_47 = [camera]
+                    Buffer.CameraYaw(mut cameras_47, (as_f32_from_i32((-135)) * (3.1415927 / 180.0)), true)
+                    camera = cameras_47[0]
+                    let cameras_50 = [camera]
+                    Buffer.CameraPitch(mut cameras_50, (as_f32_from_i32((-45)) * (3.1415927 / 180.0)), true, true, false)
+                    camera = cameras_50[0]
+                } else {
+                    if (camera.projection == CAMERA_ORTHOGRAPHIC) {
+                        cameraMode = CAMERA_THIRD_PERSON
+                        camera.position = Vector3 { x: 0.0, y: 2.0, z: 10.0 }
+                        camera.target = Vector3 { x: 0.0, y: 2.0, z: 0.0 }
+                        camera.up = Vector3 { x: 0.0, y: 1.0, z: 0.0 }
+                        camera.projection = CAMERA_PERSPECTIVE
+                        camera.fovy = 60.0
+                    }
+                }
+            }
+            let cameras_64 = [camera]
+            Buffer.UpdateCamera(mut cameras_64, cameraMode)
+            camera = cameras_64[0]
+            RL.BeginDrawing()
+            RL.ClearBackground(RAYWHITE)
+            RL.BeginMode3D(camera)
+            RL.DrawPlane(Vector3 { x: 0.0, y: 0.0, z: 0.0 }, Vector2 { x: 32.0, y: 32.0 }, LIGHTGRAY)
+            RL.DrawCube(Vector3 { x: (-16.0), y: 2.5, z: 0.0 }, 1.0, 5.0, 32.0, BLUE)
+            RL.DrawCube(Vector3 { x: 16.0, y: 2.5, z: 0.0 }, 1.0, 5.0, 32.0, LIME)
+            RL.DrawCube(Vector3 { x: 0.0, y: 2.5, z: 16.0 }, 32.0, 5.0, 1.0, GOLD)
+            let i_2: i32 = 0
+            while (i_2 < 20) {
+                RL.DrawCube(positions[i_2.to_u64()], 2.0, heights[i_2.to_u64()], 2.0, colors[i_2.to_u64()])
+                RL.DrawCubeWires(positions[i_2.to_u64()], 2.0, heights[i_2.to_u64()], 2.0, MAROON)
+                i_2 += 1
+            }
+            if (cameraMode == CAMERA_THIRD_PERSON) {
+                RL.DrawCube(camera.target, 0.5, 0.5, 0.5, PURPLE)
+                RL.DrawCubeWires(camera.target, 0.5, 0.5, 0.5, DARKPURPLE)
+            }
+            RL.EndMode3D()
+            RL.DrawRectangle(5, 5, 330, 100, RL.Fade(SKYBLUE, 0.5))
+            RL.DrawRectangleLines(5, 5, 330, 100, BLUE)
+            RL.DrawText(c"Camera controls:", 15, 15, 10, BLACK)
+            RL.DrawText(c"- Move keys: W, A, S, D, Space, Left-Ctrl", 15, 30, 10, BLACK)
+            RL.DrawText(c"- Look around: arrow keys or mouse", 15, 45, 10, BLACK)
+            RL.DrawText(c"- Camera mode keys: 1, 2, 3, 4", 15, 60, 10, BLACK)
+            RL.DrawText(c"- Zoom keys: num-plus, num-minus or mouse scroll", 15, 75, 10, BLACK)
+            RL.DrawText(c"- Camera projection key: P", 15, 90, 10, BLACK)
+            RL.DrawRectangle(600, 5, 195, 100, RL.Fade(SKYBLUE, 0.5))
+            RL.DrawRectangleLines(600, 5, 195, 100, BLUE)
+            RL.DrawText(c"Camera status:", 610, 15, 10, BLACK)
+            provide { std.mem.Arena } { RL.DrawText(galleryText(["- Mode: ", (if (cameraMode == CAMERA_FREE) { "FREE" } else { (if (cameraMode == CAMERA_FIRST_PERSON) { "FIRST_PERSON" } else { (if (cameraMode == CAMERA_THIRD_PERSON) { "THIRD_PERSON" } else { (if (cameraMode == CAMERA_ORBITAL) { "ORBITAL" } else { "CUSTOM" }) }) }) })]), 610, 30, 10, BLACK) }
+            provide { std.mem.Arena } { RL.DrawText(galleryText(["- Projection: ", (if (camera.projection == CAMERA_PERSPECTIVE) { "PERSPECTIVE" } else { (if (camera.projection == CAMERA_ORTHOGRAPHIC) { "ORTHOGRAPHIC" } else { "CUSTOM" }) })]), 610, 45, 10, BLACK) }
+            provide { std.mem.Arena } { RL.DrawText(galleryText(["- Position: (", galleryPad(std.text.fmt_f64_fixed_ties_even((camera.position.x).to_f64(), 3), 6, true), ", ", galleryPad(std.text.fmt_f64_fixed_ties_even((camera.position.y).to_f64(), 3), 6, true), ", ", galleryPad(std.text.fmt_f64_fixed_ties_even((camera.position.z).to_f64(), 3), 6, true), ")"]), 610, 60, 10, BLACK) }
+            provide { std.mem.Arena } { RL.DrawText(galleryText(["- Target: (", galleryPad(std.text.fmt_f64_fixed_ties_even((camera.target.x).to_f64(), 3), 6, true), ", ", galleryPad(std.text.fmt_f64_fixed_ties_even((camera.target.y).to_f64(), 3), 6, true), ", ", galleryPad(std.text.fmt_f64_fixed_ties_even((camera.target.z).to_f64(), 3), 6, true), ")"]), 610, 75, 10, BLACK) }
+            provide { std.mem.Arena } { RL.DrawText(galleryText(["- Up: (", galleryPad(std.text.fmt_f64_fixed_ties_even((camera.up.x).to_f64(), 3), 6, true), ", ", galleryPad(std.text.fmt_f64_fixed_ties_even((camera.up.y).to_f64(), 3), 6, true), ", ", galleryPad(std.text.fmt_f64_fixed_ties_even((camera.up.z).to_f64(), 3), 6, true), ")"]), 610, 90, 10, BLACK) }
+            RL.EndDrawing()
+        }
+        RL.CloseWindow()
+        return
+    }
+}

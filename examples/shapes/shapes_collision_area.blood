@@ -1,0 +1,65 @@
+// Blood adaptation of shapes/shapes_collision_area.c, not the original. See RAYLIB-LICENSE.
+// Copyright (c) 2013-2025 Ramon Santamaria (@raysan5)
+namespace raylib
+
+pub fn main() {
+    provide { RL } {
+        let screenWidth: i32 = 800
+        let screenHeight: i32 = 450
+        RL.InitWindow(screenWidth, screenHeight, c"raylib [shapes] example - collision area")
+        let boxA: Rectangle = Rectangle { x: 10.0, y: (((RL.GetScreenHeight()).to_f32() / 2.0) - 50.0), width: 200.0, height: 100.0 }
+        let boxASpeedX: i32 = 4
+        let boxB: Rectangle = Rectangle { x: (((RL.GetScreenWidth()).to_f32() / 2.0) - 30.0), y: (((RL.GetScreenHeight()).to_f32() / 2.0) - 30.0), width: 60.0, height: 60.0 }
+        let boxCollision: Rectangle = Rectangle { x: 0.0, y: 0.0, width: 0.0, height: 0.0 }
+        let screenUpperLimit: i32 = 40
+        let pause: bool = false
+        let collision: bool = false
+        RL.SetTargetFPS(60)
+        while (!RL.WindowShouldClose()) {
+            if (!pause) {
+                boxA.x += (boxASpeedX).to_f32()
+            }
+            if (((boxA.x + boxA.width) >= (RL.GetScreenWidth()).to_f32()) || (boxA.x <= 0.0)) {
+                boxASpeedX *= (-1)
+            }
+            boxB.x = ((RL.GetMouseX()).to_f32() - (boxB.width / 2.0))
+            boxB.y = ((RL.GetMouseY()).to_f32() - (boxB.height / 2.0))
+            if ((boxB.x + boxB.width) >= (RL.GetScreenWidth()).to_f32()) {
+                boxB.x = ((RL.GetScreenWidth()).to_f32() - boxB.width)
+            } else {
+                if (boxB.x <= 0.0) {
+                    boxB.x = 0.0
+                }
+            }
+            if ((boxB.y + boxB.height) >= (RL.GetScreenHeight()).to_f32()) {
+                boxB.y = ((RL.GetScreenHeight()).to_f32() - boxB.height)
+            } else {
+                if (boxB.y <= (screenUpperLimit).to_f32()) {
+                    boxB.y = (screenUpperLimit).to_f32()
+                }
+            }
+            collision = RL.CheckCollisionRecs(boxA, boxB)
+            if collision {
+                boxCollision = RL.GetCollisionRec(boxA, boxB)
+            }
+            if RL.IsKeyPressed(KEY_SPACE) {
+                pause = (!pause)
+            }
+            RL.BeginDrawing()
+            RL.ClearBackground(RAYWHITE)
+            RL.DrawRectangle(0, 0, screenWidth, screenUpperLimit, (if collision { RED } else { BLACK }))
+            RL.DrawRectangleRec(boxA, GOLD)
+            RL.DrawRectangleRec(boxB, BLUE)
+            if collision {
+                RL.DrawRectangleRec(boxCollision, LIME)
+                RL.DrawText(c"COLLISION!", ((RL.GetScreenWidth() / 2) - (RL.MeasureText(c"COLLISION!", 20) / 2)), ((screenUpperLimit / 2) - 10), 20, BLACK)
+                provide { std.mem.Arena } { RL.DrawText(galleryText(["Collision Area: ", galleryInt(((boxCollision.width).to_i32() * (boxCollision.height).to_i32()))]), ((RL.GetScreenWidth() / 2) - 100), (screenUpperLimit + 10), 20, BLACK) }
+            }
+            RL.DrawText(c"Press SPACE to PAUSE/RESUME", 20, (screenHeight - 35), 20, LIGHTGRAY)
+            RL.DrawFPS(10, 10)
+            RL.EndDrawing()
+        }
+        RL.CloseWindow()
+        return
+    }
+}

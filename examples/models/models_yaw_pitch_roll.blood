@@ -1,0 +1,106 @@
+// Blood adaptation of models/models_yaw_pitch_roll.c, not the original. See RAYLIB-LICENSE.
+// Copyright (c) 2017-2025 Berni (@Berni8k) and Ramon Santamaria (@raysan5)
+namespace raylib
+
+fn slot_maps(owner: Material, index: i32) -> std.ffi.MutPtr<MaterialMap> needs { std.Unsafe } {
+    assert index >= 0 && index < 12 && !owner.maps.is_null()
+    std.ffi.MutPtr<MaterialMap>.from_raw(owner.maps.raw()).add(index.to_u64())
+}
+
+fn slot_materials(owner: Model, index: i32) -> std.ffi.MutPtr<Material> needs { std.Unsafe } {
+    assert index >= 0 && index < owner.materialCount && !owner.materials.is_null()
+    std.ffi.MutPtr<Material>.from_raw(owner.materials.raw()).add(index.to_u64())
+}
+
+fn set_MaterialMap_texture(slot: std.ffi.MutPtr<MaterialMap>, next: Texture) needs { std.Unsafe } {
+    let current = slot.read()
+    current.texture = next
+    slot.write(current)
+}
+
+pub fn main() {
+    provide { RL, std.Unsafe } {
+        let screenWidth: i32 = 800
+        let screenHeight: i32 = 450
+        RL.InitWindow(screenWidth, screenHeight, c"raylib [models] example - yaw pitch roll")
+        let camera: Camera3D = Camera3D { position: Vector3 { x: 0.0, y: 0.0, z: 0.0 }, target: Vector3 { x: 0.0, y: 0.0, z: 0.0 }, up: Vector3 { x: 0.0, y: 0.0, z: 0.0 }, fovy: 0.0, projection: 0 }
+        camera.position = Vector3 { x: 0.0, y: 50.0, z: (-120.0) }
+        camera.target = Vector3 { x: 0.0, y: 0.0, z: 0.0 }
+        camera.up = Vector3 { x: 0.0, y: 1.0, z: 0.0 }
+        camera.fovy = 30.0
+        camera.projection = CAMERA_PERSPECTIVE
+        let model: Model = RL.LoadModel(c"resources/models/obj/plane.obj")
+        let texture: Texture = RL.LoadTexture(c"resources/models/obj/plane_diffuse.png")
+        RL.SetTextureWrap(texture, TEXTURE_WRAP_REPEAT)
+        set_MaterialMap_texture(slot_maps(slot_materials(model, 0).read(), MATERIAL_MAP_ALBEDO), texture)
+        let pitch: f32 = 0.0
+        let roll: f32 = 0.0
+        let yaw: f32 = 0.0
+        RL.SetTargetFPS(60)
+        while (!RL.WindowShouldClose()) {
+            if RL.IsKeyDown(KEY_DOWN) {
+                pitch += 0.6
+            } else {
+                if RL.IsKeyDown(KEY_UP) {
+                    pitch -= 0.6
+                } else {
+                    if (pitch > 0.3) {
+                        pitch -= 0.3
+                    } else {
+                        if (pitch < (-0.3)) {
+                            pitch += 0.3
+                        }
+                    }
+                }
+            }
+            if RL.IsKeyDown(KEY_S) {
+                yaw -= 1.0
+            } else {
+                if RL.IsKeyDown(KEY_A) {
+                    yaw += 1.0
+                } else {
+                    if (yaw > 0.0) {
+                        yaw -= 0.5
+                    } else {
+                        if (yaw < 0.0) {
+                            yaw += 0.5
+                        }
+                    }
+                }
+            }
+            if RL.IsKeyDown(KEY_LEFT) {
+                roll -= 1.0
+            } else {
+                if RL.IsKeyDown(KEY_RIGHT) {
+                    roll += 1.0
+                } else {
+                    if (roll > 0.0) {
+                        roll -= 0.5
+                    } else {
+                        if (roll < 0.0) {
+                            roll += 0.5
+                        }
+                    }
+                }
+            }
+            model.transform = MatrixRotateXYZ(Vector3 { x: ((3.1415927 / 180.0) * pitch), y: ((3.1415927 / 180.0) * yaw), z: ((3.1415927 / 180.0) * roll) })
+            RL.BeginDrawing()
+            RL.ClearBackground(RAYWHITE)
+            RL.BeginMode3D(camera)
+            RL.DrawModel(model, Vector3 { x: 0.0, y: (-8.0), z: 0.0 }, 1.0, WHITE)
+            RL.DrawGrid(10, 10.0)
+            RL.EndMode3D()
+            RL.DrawRectangle(30, 370, 260, 70, RL.Fade(GREEN, 0.5))
+            RL.DrawRectangleLines(30, 370, 260, 70, RL.Fade(DARKGREEN, 0.5))
+            RL.DrawText(c"Pitch controlled with: KEY_UP / KEY_DOWN", 40, 380, 10, DARKGRAY)
+            RL.DrawText(c"Roll controlled with: KEY_LEFT / KEY_RIGHT", 40, 400, 10, DARKGRAY)
+            RL.DrawText(c"Yaw controlled with: KEY_A / KEY_S", 40, 420, 10, DARKGRAY)
+            RL.DrawText(c"(c) WWI Plane Model created by GiaHanLam", (screenWidth - 240), (screenHeight - 20), 10, DARKGRAY)
+            RL.EndDrawing()
+        }
+        RL.UnloadModel(model)
+        RL.UnloadTexture(texture)
+        RL.CloseWindow()
+        return
+    }
+}

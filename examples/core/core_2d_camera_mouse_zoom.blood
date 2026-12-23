@@ -1,0 +1,73 @@
+// Blood adaptation of core/core_2d_camera_mouse_zoom.c, not the original. See RAYLIB-LICENSE.
+// Copyright (c) 2022-2025 Jeffery Myers (@JeffM2501)
+namespace raylib
+
+fn as_f32_from_i32(v: i32) -> f32 { v.to_f32() }
+pub fn main() {
+    provide { RL } {
+        let screenWidth: i32 = 800
+        let screenHeight: i32 = 450
+        RL.InitWindow(screenWidth, screenHeight, c"raylib [core] example - 2d camera mouse zoom")
+        let camera: Camera2D = Camera2D { offset: Vector2 { x: 0.0, y: 0.0 }, target: Vector2 { x: 0.0, y: 0.0 }, rotation: 0.0, zoom: 0.0 }
+        camera.zoom = 1.0
+        let zoomMode: i32 = 0
+        RL.SetTargetFPS(60)
+        while (!RL.WindowShouldClose()) {
+            if RL.IsKeyPressed(KEY_ONE) {
+                zoomMode = 0
+            } else {
+                if RL.IsKeyPressed(KEY_TWO) {
+                    zoomMode = 1
+                }
+            }
+            if RL.IsMouseButtonDown(MOUSE_BUTTON_LEFT) {
+                let delta: Vector2 = RL.GetMouseDelta()
+                delta = Vector2Scale(delta, ((-1.0) / camera.zoom))
+                camera.target = Vector2Add(camera.target, delta)
+            }
+            let renderScale: Vector2 = Vector2 { x: ((RL.GetRenderWidth()).to_f32() / (RL.GetScreenWidth()).to_f32()), y: ((RL.GetRenderHeight()).to_f32() / (RL.GetScreenHeight()).to_f32()) }
+            if (zoomMode == 0) {
+                let wheel: f32 = RL.GetMouseWheelMove()
+                if (wheel != 0.0) {
+                    let mouseWorldPos: Vector2 = RL.GetScreenToWorld2D(RL.GetMousePosition(), camera)
+                    camera.offset = Vector2Multiply(RL.GetMousePosition(), renderScale)
+                    camera.target = mouseWorldPos
+                    let scale: f32 = (0.2 * wheel)
+                    camera.zoom = Clamp(std.f32.exp((std.f32.ln(camera.zoom) + scale)), 0.125, 64.0)
+                }
+            } else {
+                if RL.IsMouseButtonPressed(MOUSE_BUTTON_RIGHT) {
+                    let mouseWorldPos_2: Vector2 = RL.GetScreenToWorld2D(RL.GetMousePosition(), camera)
+                    camera.offset = Vector2Multiply(RL.GetMousePosition(), renderScale)
+                    camera.target = mouseWorldPos_2
+                }
+                if RL.IsMouseButtonDown(MOUSE_BUTTON_RIGHT) {
+                    let deltaX: f32 = RL.GetMouseDelta().x
+                    let scale_2: f32 = (0.005 * deltaX)
+                    camera.zoom = Clamp(std.f32.exp((std.f32.ln(camera.zoom) + scale_2)), 0.125, 64.0)
+                }
+            }
+            RL.BeginDrawing()
+            RL.ClearBackground(RAYWHITE)
+            RL.BeginMode2D(camera)
+            RL.rlPushMatrix()
+            RL.rlTranslatef(0.0, as_f32_from_i32((25 * 50)), 0.0)
+            RL.rlRotatef(90.0, 1.0, 0.0, 0.0)
+            RL.DrawGrid(100, 50.0)
+            RL.rlPopMatrix()
+            RL.DrawCircle((RL.GetScreenWidth() / 2), (RL.GetScreenHeight() / 2), 50.0, MAROON)
+            RL.EndMode2D()
+            RL.DrawCircleV(RL.GetMousePosition(), 4.0, DARKGRAY)
+            provide { std.mem.Arena } { RL.DrawTextEx(RL.GetFontDefault(), galleryText(["[", galleryInt(RL.GetMouseX()), ", ", galleryInt(RL.GetMouseY()), "]"]), Vector2Add(RL.GetMousePosition(), Vector2 { x: as_f32_from_i32((-44)), y: as_f32_from_i32((-24)) }), 20.0, 2.0, BLACK) }
+            RL.DrawText(c"[1][2] Select mouse zoom mode (Wheel or Move)", 20, 20, 20, DARKGRAY)
+            if (zoomMode == 0) {
+                RL.DrawText(c"Mouse left button drag to move, mouse wheel to zoom", 20, 50, 20, DARKGRAY)
+            } else {
+                RL.DrawText(c"Mouse left button drag to move, mouse press and move to zoom", 20, 50, 20, DARKGRAY)
+            }
+            RL.EndDrawing()
+        }
+        RL.CloseWindow()
+        return
+    }
+}

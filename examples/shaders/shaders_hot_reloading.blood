@@ -1,0 +1,84 @@
+// Blood adaptation of shaders/shaders_hot_reloading.c, not the original. See RAYLIB-LICENSE.
+// Copyright (c) 2020-2025 Ramon Santamaria (@raysan5)
+// Licensed under the unmodified zlib/libpng license.
+namespace raylib
+
+extern service Fragment {
+    fn LoadShader(vertex: Option<std.ffi.Ptr<u8>>, fragment: std.ffi.CStr) -> Shader = "LoadShader"
+}
+
+// Use the host's timezone and date format, as in the original example.
+extern service Calendar {
+    fn localtime(@ptr seconds: [i64]) -> Option<std.ffi.Ptr<u8>> = "localtime"
+    fn asctime(local: std.ffi.Ptr<u8>) -> std.ffi.CStr = "asctime"
+}
+
+fn modifiedTime(seconds: i64) -> str needs { Calendar } {
+    let .Some(local) = Calendar.localtime([seconds]) else { return "" }
+    Calendar.asctime(local).to_str() ?? ""
+}
+
+extern service ArrayUniform {
+    fn SetShaderValue(move shader: Shader, location: i32, @ptr data: [f32], kind: i32) = "SetShaderValue"
+}
+
+extern service Uniform {
+    fn set_f32(move shader: Shader, location: i32, @ptr data: [f32], kind: i32) = "SetShaderValue"
+}
+
+pub fn main() {
+    provide { RL, ArrayUniform, Uniform, Fragment, Calendar } {
+        let screenWidth: i32 = 800
+        let screenHeight: i32 = 450
+        RL.InitWindow(screenWidth, screenHeight, c"raylib [shaders] example - hot reloading")
+        let path = c"resources/shaders/glsl330/reload.fs"
+        let modified = RL.GetFileModTime(path)
+        let shader: Shader = Fragment.LoadShader(.None, path)
+        let resolutionLoc: i32 = RL.GetShaderLocation(shader, c"resolution")
+        let mouseLoc: i32 = RL.GetShaderLocation(shader, c"mouse")
+        let timeLoc: i32 = RL.GetShaderLocation(shader, c"time")
+        let resolution: [f32; 2] = [(screenWidth).to_f32(), (screenHeight).to_f32()]
+        ArrayUniform.SetShaderValue(shader, resolutionLoc, resolution, SHADER_UNIFORM_VEC2)
+        let totalTime: f32 = 0.0
+        let shaderAutoReloading: bool = false
+        RL.SetTargetFPS(60)
+        while !RL.WindowShouldClose() {
+            totalTime += RL.GetFrameTime()
+            let mouse: Vector2 = RL.GetMousePosition()
+            let mousePos: [f32; 2] = [mouse.x, mouse.y]
+            Uniform.set_f32(shader, timeLoc, [totalTime], SHADER_UNIFORM_FLOAT)
+            ArrayUniform.SetShaderValue(shader, mouseLoc, mousePos, SHADER_UNIFORM_VEC2)
+            if (shaderAutoReloading || RL.IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) {
+                let currentFragShaderModTime: i64 = RL.GetFileModTime(path)
+                if currentFragShaderModTime != modified {
+                    let updatedShader: Shader = Fragment.LoadShader(.None, path)
+                    if (updatedShader.id != RL.rlGetShaderIdDefault()) {
+                        RL.UnloadShader(shader)
+                        shader = updatedShader
+                        resolutionLoc = RL.GetShaderLocation(shader, c"resolution")
+                        mouseLoc = RL.GetShaderLocation(shader, c"mouse")
+                        timeLoc = RL.GetShaderLocation(shader, c"time")
+                        ArrayUniform.SetShaderValue(shader, resolutionLoc, resolution, SHADER_UNIFORM_VEC2)
+                    }
+                    modified = currentFragShaderModTime
+                }
+            }
+            if RL.IsKeyPressed(KEY_A) {
+                shaderAutoReloading = (!shaderAutoReloading)
+            }
+            RL.BeginDrawing()
+            RL.ClearBackground(RAYWHITE)
+            RL.BeginShaderMode(shader)
+            RL.DrawRectangle(0, 0, screenWidth, screenHeight, WHITE)
+            RL.EndShaderMode()
+            provide { std.mem.Arena } { RL.DrawText(galleryText(["PRESS [A] to TOGGLE SHADER AUTOLOADING: ", (if shaderAutoReloading { "AUTO" } else { "MANUAL" })]), 10, 10, 10, (if shaderAutoReloading { RED } else { BLACK })) }
+            if (!shaderAutoReloading) {
+                RL.DrawText(c"MOUSE CLICK to SHADER RE-LOADING", 10, 30, 10, BLACK)
+            }
+            provide { std.mem.Arena } { RL.DrawText(galleryText(["Shader last modification: ", modifiedTime(modified)]), 10, 430, 10, BLACK) }
+            RL.EndDrawing()
+        }
+        RL.UnloadShader(shader)
+        RL.CloseWindow()
+    }
+}

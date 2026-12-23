@@ -1,0 +1,99 @@
+// Blood adaptation of models/models_first_person_maze.c, not the original. See RAYLIB-LICENSE.
+// Copyright (c) 2019-2025 Ramon Santamaria (@raysan5)
+namespace raylib
+
+fn slot_maps(owner: Material, index: i32) -> std.ffi.MutPtr<MaterialMap> needs { std.Unsafe } {
+    assert index >= 0 && index < 12 && !owner.maps.is_null()
+    std.ffi.MutPtr<MaterialMap>.from_raw(owner.maps.raw()).add(index.to_u64())
+}
+
+fn slot_materials(owner: Model, index: i32) -> std.ffi.MutPtr<Material> needs { std.Unsafe } {
+    assert index >= 0 && index < owner.materialCount && !owner.materials.is_null()
+    std.ffi.MutPtr<Material>.from_raw(owner.materials.raw()).add(index.to_u64())
+}
+
+fn set_MaterialMap_texture(slot: std.ffi.MutPtr<MaterialMap>, next: Texture) needs { std.Unsafe } {
+    let current = slot.read()
+    current.texture = next
+    slot.write(current)
+}
+
+pub fn main() {
+    provide { RL, std.Unsafe, Buffer } {
+        let screenWidth: i32 = 800
+        let screenHeight: i32 = 450
+        RL.InitWindow(screenWidth, screenHeight, c"raylib [models] example - first person maze")
+        let camera: Camera3D = Camera3D { position: Vector3 { x: 0.0, y: 0.0, z: 0.0 }, target: Vector3 { x: 0.0, y: 0.0, z: 0.0 }, up: Vector3 { x: 0.0, y: 0.0, z: 0.0 }, fovy: 0.0, projection: 0 }
+        camera.position = Vector3 { x: 0.2, y: 0.4, z: 0.2 }
+        camera.target = Vector3 { x: 0.185, y: 0.4, z: 0.0 }
+        camera.up = Vector3 { x: 0.0, y: 1.0, z: 0.0 }
+        camera.fovy = 45.0
+        camera.projection = CAMERA_PERSPECTIVE
+        let imCubicmap: Image = RL.LoadImage(c"resources/cubicmap.png")
+        let texCubicmap: Texture = RL.LoadTextureFromImage(imCubicmap)
+        let mesh: Mesh = RL.GenMeshCubicmap(imCubicmap, Vector3 { x: 1.0, y: 1.0, z: 1.0 })
+        let model: Model = RL.LoadModelFromMesh(mesh)
+        let texAtlas: Texture = RL.LoadTexture(c"resources/cubicmap_atlas.png")
+        set_MaterialMap_texture(slot_maps(slot_materials(model, 0).read(), MATERIAL_MAP_ALBEDO), texAtlas)
+        let colors = RL.LoadImageColors(imCubicmap)
+        let .Some(data) = colors else { assert false; return }
+        let mapPixels = std.ffi.Ptr<Color>.from_raw(data.raw())
+        RL.UnloadImage(imCubicmap)
+        let mapPosition: Vector3 = Vector3 { x: (-16.0), y: 0.0, z: (-8.0) }
+        RL.DisableCursor()
+        RL.SetTargetFPS(60)
+        while (!RL.WindowShouldClose()) {
+            let oldCamPos: Vector3 = camera.position
+            let cameras_22 = [camera]
+            Buffer.UpdateCamera(mut cameras_22, CAMERA_FIRST_PERSON)
+            camera = cameras_22[0]
+            let playerPos: Vector2 = Vector2 { x: camera.position.x, y: camera.position.z }
+            let playerRadius: f32 = 0.1
+            let playerCellX: i32 = (((playerPos.x - mapPosition.x) + 0.5)).to_i32()
+            let playerCellY: i32 = (((playerPos.y - mapPosition.z) + 0.5)).to_i32()
+            if (playerCellX < 0) {
+                playerCellX = 0
+            } else {
+                if (playerCellX >= texCubicmap.width) {
+                    playerCellX = (texCubicmap.width - 1)
+                }
+            }
+            if (playerCellY < 0) {
+                playerCellY = 0
+            } else {
+                if (playerCellY >= texCubicmap.height) {
+                    playerCellY = (texCubicmap.height - 1)
+                }
+            }
+            let y: i32 = (playerCellY - 1)
+            while (y <= (playerCellY + 1)) {
+                if ((y >= 0) && (y < texCubicmap.height)) {
+                    let x: i32 = (playerCellX - 1)
+                    while (x <= (playerCellX + 1)) {
+                        if ((((x >= 0) && (x < texCubicmap.width)) && ((mapPixels.read_at((y*texCubicmap.width + x).to_u64()).r).to_i32() == 255)) && RL.CheckCollisionCircleRec(playerPos, playerRadius, Rectangle { x: ((mapPosition.x - 0.5) + ((x).to_f32() * 1.0)), y: ((mapPosition.z - 0.5) + ((y).to_f32() * 1.0)), width: 1.0, height: 1.0 })) {
+                            camera.position = oldCamPos
+                        }
+                        x += 1
+                    }
+                }
+                y += 1
+            }
+            RL.BeginDrawing()
+            RL.ClearBackground(RAYWHITE)
+            RL.BeginMode3D(camera)
+            RL.DrawModel(model, mapPosition, 1.0, WHITE)
+            RL.EndMode3D()
+            RL.DrawTextureEx(texCubicmap, Vector2 { x: (((RL.GetScreenWidth()).to_f32() - ((texCubicmap.width).to_f32() * 4.0)) - 20.0), y: 20.0 }, 0.0, 4.0, WHITE)
+            RL.DrawRectangleLines(((RL.GetScreenWidth() - (texCubicmap.width * 4)) - 20), 20, (texCubicmap.width * 4), (texCubicmap.height * 4), GREEN)
+            RL.DrawRectangle((((RL.GetScreenWidth() - (texCubicmap.width * 4)) - 20) + (playerCellX * 4)), (20 + (playerCellY * 4)), 4, 4, RED)
+            RL.DrawFPS(10, 10)
+            RL.EndDrawing()
+        }
+        RL.UnloadImageColors(colors)
+        RL.UnloadTexture(texCubicmap)
+        RL.UnloadTexture(texAtlas)
+        RL.UnloadModel(model)
+        RL.CloseWindow()
+        return
+    }
+}

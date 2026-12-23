@@ -1,0 +1,113 @@
+// Blood adaptation of models/models_bone_socket.c, not the original. See RAYLIB-LICENSE.
+// Copyright (c) 2024-2025 iP (@ipzaur)
+namespace raylib
+
+pub fn main() {
+    provide { RL, Buffer, std.Unsafe } {
+        let screenWidth: i32 = 800
+        let screenHeight: i32 = 450
+        RL.InitWindow(screenWidth, screenHeight, c"raylib [models] example - bone socket")
+        let camera: Camera3D = Camera3D { position: Vector3 { x: 0.0, y: 0.0, z: 0.0 }, target: Vector3 { x: 0.0, y: 0.0, z: 0.0 }, up: Vector3 { x: 0.0, y: 0.0, z: 0.0 }, fovy: 0.0, projection: 0 }
+        camera.position = Vector3 { x: 5.0, y: 5.0, z: 5.0 }
+        camera.target = Vector3 { x: 0.0, y: 2.0, z: 0.0 }
+        camera.up = Vector3 { x: 0.0, y: 1.0, z: 0.0 }
+        camera.fovy = 45.0
+        camera.projection = CAMERA_PERSPECTIVE
+        defer { RL.CloseWindow() }
+        let model = RL.LoadModel(c"resources/models/gltf/greenman.glb")
+        let equip = [
+            RL.LoadModel(c"resources/models/gltf/greenman_hat.glb"),
+            RL.LoadModel(c"resources/models/gltf/greenman_sword.glb"),
+            RL.LoadModel(c"resources/models/gltf/greenman_shield.glb")
+        ]
+        defer {
+            RL.UnloadModel(model)
+            for i in 0..3 { RL.UnloadModel(equip[i]) }
+        }
+        let visible = [true, true, true]
+        let .Some(count) = RL.MemAlloc(4) else { return }
+        let data = RL.LoadModelAnimations(c"resources/models/gltf/greenman.glb", .Some(count))
+        let animCount = std.ffi.MutPtr<i32>.from_raw(count.raw()).read()
+        RL.MemFree(.Some(count))
+        let .Some(raw) = data else { return }
+        defer { RL.UnloadModelAnimations(data, animCount) }
+        if animCount == 0 { return }
+        let anims = std.ffi.MutPtr<ModelAnimation>.from_raw(raw.raw())
+        let socketNames = ["socket_hat", "socket_hand_R", "socket_hand_L"]
+        let sockets: [i32; 3] = [-1, -1, -1]
+        let bones = std.ffi.MutPtr<BoneInfo>.from_raw(model.skeleton.bones.raw())
+        let bind = std.ffi.MutPtr<Transform>.from_raw(model.skeleton.bindPose.raw())
+        for i in 0..model.skeleton.boneCount.to_u64() {
+            let name = nameOf(bones.add(i).read().name)
+            for j in 0..3 {
+                if name == socketNames[j] { sockets[j] = i.to_i32() }
+            }
+        }
+        let angle: i32 = 0
+        let index: i32 = 0
+        let frame: i32 = 0
+        let keys = [KEY_ONE, KEY_TWO, KEY_THREE]
+        RL.DisableCursor()
+        RL.SetTargetFPS(60)
+        while !RL.WindowShouldClose() {
+            let cameras = [camera]
+            Buffer.UpdateCamera(mut cameras, CAMERA_THIRD_PERSON)
+            camera = cameras[0]
+            if RL.IsKeyDown(KEY_F) { angle = (angle + 1) % 360 }
+            else if RL.IsKeyDown(KEY_H) { angle = (angle + 359) % 360 }
+            if RL.IsKeyPressed(KEY_T) { index = (index + 1) % animCount }
+            else if RL.IsKeyPressed(KEY_G) { index = (index + animCount - 1) % animCount }
+            for i in 0..3 {
+                if RL.IsKeyPressed(keys[i]) { visible[i] = !visible[i] }
+            }
+            let anim = anims.add(index.to_u64()).read()
+            frame = (frame + 1) % anim.keyframeCount
+            RL.UpdateModelAnimation(model, anim, frame.to_f32())
+            RL.BeginDrawing()
+            RL.ClearBackground(RAYWHITE)
+            RL.BeginMode3D(camera)
+            let rotation = QuaternionFromAxisAngle(Vector3 { x: 0.0, y: 1.0, z: 0.0 }, angle.to_f32() * DEG2RAD)
+            model.transform = MatrixMultiply(QuaternionToMatrix(rotation), MatrixTranslate(0.0, 0.0, 0.0))
+            RL.UpdateModelAnimation(model, anim, frame.to_f32())
+            drawPart(model, model.transform)
+            let transforms = pose(anim, frame)
+            for i in 0..3 {
+                if !visible[i] || sockets[i] < 0 { continue }
+                let socket = sockets[i].to_u64()
+                let current = transforms.add(socket).read()
+                let rest = bind.add(socket).read()
+                let delta = QuaternionMultiply(current.rotation, QuaternionInvert(rest.rotation))
+                let p = current.translation
+                let local = MatrixMultiply(QuaternionToMatrix(delta), MatrixTranslate(p.x, p.y, p.z))
+                drawPart(equip[i], MatrixMultiply(local, model.transform))
+            }
+            RL.DrawGrid(10, 1.0)
+            RL.EndMode3D()
+            RL.DrawText(c"Use the T/G to switch animation", 10, 10, 20, GRAY)
+            RL.DrawText(c"Use the F/H to rotate character left/right", 10, 35, 20, GRAY)
+            RL.DrawText(c"Use the 1,2,3 to toggle shown of hat, sword and shield", 10, 60, 20, GRAY)
+            RL.EndDrawing()
+        }
+    }
+}
+
+fn drawPart(model: Model, transform: Matrix) needs { std.Unsafe, RL } {
+    if model.meshCount == 0 || model.materialCount < 2 { return }
+    let mesh = std.ffi.MutPtr<Mesh>.from_raw(model.meshes.raw()).read()
+    let material = std.ffi.MutPtr<Material>.from_raw(model.materials.raw()).add(1).read()
+    RL.DrawMesh(mesh, material, transform)
+}
+
+fn nameOf(name: [i8; 32]) -> str {
+    let bytes = std.bytes.Bytes.new()
+    for i in 0..32 {
+        if name[i] == 0 { break }
+        bytes.push_byte((name[i].to_i32() & 255).to_u8())
+    }
+    bytes.to_str() ?? ""
+}
+
+fn pose(anim: ModelAnimation, frame: i32) -> std.ffi.MutPtr<Transform> needs { std.Unsafe } {
+    let index = std.num.clamp(frame, 0, anim.keyframeCount - 1)
+    std.ffi.MutPtr<std.ffi.MutPtr<Transform>>.from_raw(anim.keyframePoses.raw()).add(index.to_u64()).read()
+}

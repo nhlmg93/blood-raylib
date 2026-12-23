@@ -1,0 +1,168 @@
+namespace showcase
+
+// Finite adaptations of the raylib examples (zlib/libpng, attribution in EXAMPLES.md).
+// Copyright (c) 2013-2026 Ramon Santamaria (@raysan5)
+// 
+// This software is provided "as-is", without any express or implied warranty. In no event
+// will the authors be held liable for any damages arising from the use of this software.
+// 
+// Permission is granted to anyone to use this software for any purpose, including commercial
+// applications, and to alter it and redistribute it freely, subject to the following restrictions:
+// 
+//   1. The origin of this software must not be misrepresented; you must not claim that you
+//   wrote the original software. If you use this software in a product, an acknowledgment
+//   in the product documentation would be appreciated but is not required.
+// 
+//   2. Altered source versions must be plainly marked as such, and must not be misrepresented
+//   as being the original software.
+// 
+//   3. This notice may not be removed or altered from any source distribution.
+
+// Flush pending geometry before the readback, not after the buffer swap.
+fn finishFrame(path: std.ffi.CStr) needs { raylib.RL } {
+    raylib.RL.BeginScissorMode(0, 0, 800, 450)
+    raylib.RL.EndScissorMode()
+    raylib.RL.TakeScreenshot(path)
+    raylib.RL.EndDrawing()
+}
+
+fn basicWindow() needs { raylib.RL } {
+    raylib.RL.InitWindow(800, 450, c"raylib [core] example - basic window")
+    raylib.RL.BeginDrawing()
+    raylib.RL.ClearBackground(raylib.RAYWHITE)
+    raylib.RL.DrawText(c"Congrats! You created your first window!", 190, 200, 20, raylib.LIGHTGRAY)
+    finishFrame(c"core_basic_window.png")
+    raylib.RL.CloseWindow()
+}
+
+// The pinned rcore.c's AutomationEventType: 1 = INPUT_KEY_UP, 2 = INPUT_KEY_DOWN.
+fn replayKey(kind: u32, key: i32) needs { raylib.RL } {
+    raylib.RL.PlayAutomationEvent(raylib.AutomationEvent { frame: 0, r#type: kind, params: [key, 0, 0, 0] })
+}
+
+fn inputKeys() needs { raylib.RL } {
+    raylib.RL.InitWindow(800, 450, c"raylib [core] example - input keys")
+    let ball = raylib.Vector2 { x: 400.0, y: 225.0 }
+    let frame: i32 = 0
+    while frame < 12 {
+        if frame == 0 { replayKey(2, raylib.KEY_RIGHT) }
+        if frame == 4 { replayKey(2, raylib.KEY_UP) }
+        if frame == 8 { replayKey(1, raylib.KEY_RIGHT) }
+        if frame == 11 { replayKey(1, raylib.KEY_UP) }
+        if raylib.RL.IsKeyDown(raylib.KEY_RIGHT) { ball.x = ball.x + 2.0 }
+        if raylib.RL.IsKeyDown(raylib.KEY_LEFT) { ball.x = ball.x - 2.0 }
+        if raylib.RL.IsKeyDown(raylib.KEY_UP) { ball.y = ball.y - 2.0 }
+        if raylib.RL.IsKeyDown(raylib.KEY_DOWN) { ball.y = ball.y + 2.0 }
+        raylib.RL.BeginDrawing()
+        raylib.RL.ClearBackground(raylib.RAYWHITE)
+        raylib.RL.DrawText(c"move the ball with arrow keys", 10, 10, 20, raylib.DARKGRAY)
+        raylib.RL.DrawCircleV(ball, 50.0, raylib.MAROON)
+        if frame == 11 { finishFrame(c"core_input_keys.png") } else { raylib.RL.EndDrawing() }
+        frame = frame + 1
+    }
+    assert ball.x == 416.0
+    assert ball.y == 211.0
+    raylib.RL.CloseWindow()
+}
+
+fn cameraMode() needs { raylib.RL } {
+    raylib.RL.InitWindow(800, 450, c"raylib [core] example - 3d camera mode")
+    let cube = raylib.Vector3 { x: 0.0, y: 0.0, z: 0.0 }
+    let camera = raylib.Camera3D {
+        position: raylib.Vector3 { x: 0.0, y: 10.0, z: 10.0 }, target: cube,
+        up: raylib.Vector3 { x: 0.0, y: 1.0, z: 0.0 }, fovy: 45.0, projection: raylib.CAMERA_PERSPECTIVE
+    }
+    raylib.RL.BeginDrawing()
+    raylib.RL.ClearBackground(raylib.RAYWHITE)
+    raylib.RL.BeginMode3D(camera)
+    raylib.RL.DrawCube(cube, 2.0, 2.0, 2.0, raylib.RED)
+    raylib.RL.DrawCubeWires(cube, 2.0, 2.0, 2.0, raylib.MAROON)
+    raylib.RL.DrawGrid(10, 1.0)
+    raylib.RL.EndMode3D()
+    raylib.RL.DrawText(c"Welcome to the third dimension!", 10, 40, 20, raylib.DARKGRAY)
+    finishFrame(c"core_3d_camera_mode.png")
+    raylib.RL.CloseWindow()
+}
+
+fn textureLogo() needs { raylib.RL } {
+    raylib.RL.InitWindow(800, 450, c"raylib [textures] example - logo raylib")
+    let texture = raylib.RL.LoadTexture(c".deps/raylib/examples/textures/resources/raylib_logo.png")
+    assert raylib.RL.IsTextureValid(texture)
+    raylib.RL.BeginDrawing()
+    raylib.RL.ClearBackground(raylib.RAYWHITE)
+    raylib.RL.DrawTexture(texture, 400 - texture.width/2, 225 - texture.height/2, raylib.WHITE)
+    raylib.RL.DrawText(c"this IS a texture!", 360, 370, 10, raylib.GRAY)
+    finishFrame(c"textures_logo_raylib.png")
+    raylib.RL.UnloadTexture(texture)
+    raylib.RL.CloseWindow()
+}
+
+fn shaderShapes() needs { raylib.RL } {
+    raylib.RL.InitWindow(800, 450, c"raylib [shaders] example - shapes textures")
+    let texture = raylib.RL.LoadTexture(c".deps/raylib/examples/shaders/resources/fudesumi.png")
+    assert raylib.RL.IsTextureValid(texture)
+    let shader = raylib.RL.LoadShader(c".deps/raylib/examples/shaders/resources/shaders/glsl330/base.vs",
+                               c".deps/raylib/examples/shaders/resources/shaders/glsl330/grayscale.fs")
+    assert raylib.RL.IsShaderValid(shader)
+    raylib.RL.BeginDrawing()
+    raylib.RL.ClearBackground(raylib.RAYWHITE)
+    raylib.RL.DrawText(c"USING DEFAULT SHADER", 20, 40, 10, raylib.RED)
+    raylib.RL.DrawCircle(80, 120, 35.0, raylib.DARKBLUE)
+    raylib.RL.DrawCircleGradient(raylib.Vector2 { x: 80.0, y: 220.0 }, 60.0, raylib.GREEN, raylib.SKYBLUE)
+    raylib.RL.DrawCircleLines(80, 340, 80.0, raylib.DARKBLUE)
+    raylib.RL.BeginShaderMode(shader)
+    raylib.RL.DrawText(c"USING CUSTOM SHADER", 190, 40, 10, raylib.RED)
+    raylib.RL.DrawRectangle(190, 90, 120, 60, raylib.RED)
+    raylib.RL.DrawRectangleGradientH(160, 170, 180, 130, raylib.MAROON, raylib.GOLD)
+    raylib.RL.DrawRectangleLines(210, 320, 80, 60, raylib.ORANGE)
+    raylib.RL.EndShaderMode()
+    raylib.RL.DrawText(c"USING DEFAULT SHADER", 370, 40, 10, raylib.RED)
+    raylib.RL.DrawTriangle(raylib.Vector2 { x: 430.0, y: 80.0 }, raylib.Vector2 { x: 370.0, y: 150.0 }, raylib.Vector2 { x: 490.0, y: 150.0 }, raylib.VIOLET)
+    raylib.RL.DrawTriangleLines(raylib.Vector2 { x: 430.0, y: 160.0 }, raylib.Vector2 { x: 410.0, y: 230.0 }, raylib.Vector2 { x: 450.0, y: 230.0 }, raylib.DARKBLUE)
+    raylib.RL.DrawPoly(raylib.Vector2 { x: 430.0, y: 320.0 }, 6, 80.0, 0.0, raylib.BROWN)
+    raylib.RL.BeginShaderMode(shader)
+    raylib.RL.DrawTexture(texture, 500, -30, raylib.WHITE)
+    raylib.RL.EndShaderMode()
+    raylib.RL.DrawText(c"(c) Fudesumi sprite by Eiden Marsal", 380, 430, 10, raylib.GRAY)
+    finishFrame(c"shaders_shapes_textures.png")
+    raylib.RL.UnloadShader(shader)
+    raylib.RL.UnloadTexture(texture)
+    raylib.RL.CloseWindow()
+}
+
+fn soundLoading() needs { raylib.RL } {
+    raylib.RL.InitWindow(800, 450, c"raylib [audio] example - sound loading")
+    raylib.RL.InitAudioDevice()
+    assert raylib.RL.IsAudioDeviceReady()
+    raylib.RL.SetMasterVolume(0.0)
+    let wav = raylib.RL.LoadSound(c".deps/raylib/examples/audio/resources/sound.wav")
+    let ogg = raylib.RL.LoadSound(c".deps/raylib/examples/audio/resources/target.ogg")
+    assert raylib.RL.IsSoundValid(wav)
+    assert raylib.RL.IsSoundValid(ogg)
+    replayKey(2, raylib.KEY_SPACE)
+    replayKey(2, raylib.KEY_ENTER)
+    if raylib.RL.IsKeyPressed(raylib.KEY_SPACE) { raylib.RL.PlaySound(wav) }
+    if raylib.RL.IsKeyPressed(raylib.KEY_ENTER) { raylib.RL.PlaySound(ogg) }
+    assert raylib.RL.IsSoundPlaying(wav)
+    assert raylib.RL.IsSoundPlaying(ogg)
+    replayKey(1, raylib.KEY_SPACE)
+    replayKey(1, raylib.KEY_ENTER)
+    raylib.RL.BeginDrawing()
+    raylib.RL.ClearBackground(raylib.RAYWHITE)
+    raylib.RL.DrawText(c"Press SPACE to PLAY the WAV sound!", 200, 180, 20, raylib.LIGHTGRAY)
+    raylib.RL.DrawText(c"Press ENTER to PLAY the OGG sound!", 200, 220, 20, raylib.LIGHTGRAY)
+    finishFrame(c"audio_sound_loading.png")
+    raylib.RL.UnloadSound(wav)
+    raylib.RL.UnloadSound(ogg)
+    raylib.RL.CloseAudioDevice()
+    raylib.RL.CloseWindow()
+}
+
+pub fn showcase() needs { raylib.RL } {
+    basicWindow()
+    inputKeys()
+    cameraMode()
+    textureLogo()
+    shaderShapes()
+    soundLoading()
+}

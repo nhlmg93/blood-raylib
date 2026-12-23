@@ -1,0 +1,94 @@
+// Blood adaptation of shapes/shapes_rlgl_triangle.c, not the original. See RAYLIB-LICENSE.
+// Copyright (c) 2025 Robin (@RobinsAviary)
+namespace raylib
+
+pub fn main() {
+    provide { RL } {
+        let screenWidth: i32 = 800
+        let screenHeight: i32 = 450
+        RL.SetConfigFlags(FLAG_MSAA_4X_HINT)
+        RL.InitWindow(screenWidth, screenHeight, c"raylib [shapes] example - rlgl triangle")
+        let initial = [Vector2 { x: 400.0, y: 150.0 }, Vector2 { x: 300.0, y: 300.0 }, Vector2 { x: 500.0, y: 300.0 }]
+        let points = initial
+        let triangleIndex: i32 = (-1)
+        let linesMode: bool = false
+        let handleRadius: f32 = 8.0
+        RL.SetTargetFPS(60)
+        while (!RL.WindowShouldClose()) {
+            if RL.IsKeyPressed(KEY_SPACE) {
+                linesMode = (!linesMode)
+            }
+            let i: u32 = 0
+            while (i < 3) {
+                if (RL.CheckCollisionPointCircle(RL.GetMousePosition(), points[i.to_u64()], handleRadius) && RL.IsMouseButtonDown(MOUSE_BUTTON_LEFT)) {
+                    triangleIndex = i.to_i32()
+                    break
+                }
+                i += 1
+            }
+            if (triangleIndex != (-1)) {
+                let delta = RL.GetMouseDelta()
+                points[triangleIndex.to_u64()].x += delta.x
+                points[triangleIndex.to_u64()].y += delta.y
+            }
+            if RL.IsMouseButtonReleased(MOUSE_BUTTON_LEFT) {
+                triangleIndex = (-1)
+            }
+            if RL.IsKeyPressed(KEY_LEFT) {
+                RL.rlEnableBackfaceCulling()
+            }
+            if RL.IsKeyPressed(KEY_RIGHT) {
+                RL.rlDisableBackfaceCulling()
+            }
+            if RL.IsKeyPressed(KEY_R) {
+                points = initial
+                RL.rlEnableBackfaceCulling()
+            }
+            RL.BeginDrawing()
+            RL.ClearBackground(RAYWHITE)
+            if linesMode {
+                RL.rlBegin(1)
+                RL.rlColor4ub(255, 0, 0, 255)
+                RL.rlVertex2f(points[0].x, points[0].y)
+                RL.rlColor4ub(0, 255, 0, 255)
+                RL.rlVertex2f(points[1].x, points[1].y)
+                RL.rlColor4ub(0, 255, 0, 255)
+                RL.rlVertex2f(points[1].x, points[1].y)
+                RL.rlColor4ub(0, 0, 255, 255)
+                RL.rlVertex2f(points[2].x, points[2].y)
+                RL.rlColor4ub(0, 0, 255, 255)
+                RL.rlVertex2f(points[2].x, points[2].y)
+                RL.rlColor4ub(255, 0, 0, 255)
+                RL.rlVertex2f(points[0].x, points[0].y)
+                RL.rlEnd()
+            } else {
+                RL.rlBegin(4)
+                RL.rlColor4ub(255, 0, 0, 255)
+                RL.rlVertex2f(points[0].x, points[0].y)
+                RL.rlColor4ub(0, 255, 0, 255)
+                RL.rlVertex2f(points[1].x, points[1].y)
+                RL.rlColor4ub(0, 0, 255, 255)
+                RL.rlVertex2f(points[2].x, points[2].y)
+                RL.rlEnd()
+            }
+            let i_2: u32 = 0
+            while (i_2 < 3) {
+                if RL.CheckCollisionPointCircle(RL.GetMousePosition(), points[i_2.to_u64()], handleRadius) {
+                    RL.DrawCircleV(points[i_2.to_u64()], handleRadius, RL.ColorAlpha(DARKGRAY, 0.5))
+                }
+                if (i_2.to_i32() == triangleIndex) {
+                    RL.DrawCircleV(points[i_2.to_u64()], handleRadius, DARKGRAY)
+                }
+                RL.DrawCircleLinesV(points[i_2.to_u64()], handleRadius, BLACK)
+                i_2 += 1
+            }
+            RL.DrawText(c"SPACE: Toggle lines mode", 10, 10, 20, DARKGRAY)
+            RL.DrawText(c"LEFT-RIGHT: Toggle backface culling", 10, 40, 20, DARKGRAY)
+            RL.DrawText(c"MOUSE: Click and drag vertex points", 10, 70, 20, DARKGRAY)
+            RL.DrawText(c"R: Reset triangle to start positions", 10, 100, 20, DARKGRAY)
+            RL.EndDrawing()
+        }
+        RL.CloseWindow()
+        return
+    }
+}

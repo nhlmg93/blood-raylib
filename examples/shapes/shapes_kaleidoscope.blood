@@ -1,0 +1,81 @@
+// Blood adaptation of shapes/shapes_kaleidoscope.c, not the original. See RAYLIB-LICENSE.
+// Copyright (c) 2025 Hugo ARNAL (@hugoarnal) and Ramon Santamaria (@raysan5)
+namespace raylib
+
+@derive(Copy)
+priv struct Line {
+    start: Vector2
+    end: Vector2
+}
+
+pub fn main() {
+    provide { RL, Gui } {
+        RL.InitWindow(800, 450, c"raylib [shapes] example - kaleidoscope")
+        let symmetry: u64 = 6
+        let angle: f32 = (360.0 / symmetry.to_f32()) * DEG2RAD
+        let resetButton = Rectangle { x: 745.0, y: 5.0, width: 50.0, height: 25.0 }
+        let backButton = Rectangle { x: 745.0, y: 420.0, width: 25.0, height: 25.0 }
+        let nextButton = Rectangle { x: 770.0, y: 420.0, width: 25.0, height: 25.0 }
+        let zero = Vector2 { x: 0.0, y: 0.0 }
+        let mouse = zero
+        let mirror = Vector2 { x: 1.0, y: -1.0 }
+        let offset = Vector2 { x: RL.GetRenderWidth().to_f32() / 2.0, y: RL.GetRenderHeight().to_f32() / 2.0 }
+        let camera = Camera2D { offset: offset, target: zero, rotation: 0.0, zoom: 1.0 }
+        // Keep the full drawing on the heap; current only moves the playback cursor.
+        let lines: Vec<Line> = Vec.with_capacity(8192)
+        let current: u64 = 0
+        let reset = false
+        let back = false
+        let next = false
+        RL.SetTargetFPS(20)
+        while !RL.WindowShouldClose() {
+            let previous = mouse
+            mouse = RL.GetMousePosition()
+            let start = Vector2Subtract(mouse, offset)
+            let end = Vector2Subtract(previous, offset)
+            if RL.IsMouseButtonDown(MOUSE_BUTTON_LEFT) && !RL.CheckCollisionPointRec(mouse, resetButton) && !RL.CheckCollisionPointRec(mouse, backButton) && !RL.CheckCollisionPointRec(mouse, nextButton) {
+                for _ in 0..symmetry {
+                    if lines.len() >= 8191 { break }
+                    start = Vector2Rotate(start, angle)
+                    end = Vector2Rotate(end, angle)
+                    lines.push(Line { start: start, end: end })
+                    lines.push(Line { start: Vector2Multiply(start, mirror), end: Vector2Multiply(end, mirror) })
+                    current = lines.len()
+                }
+            }
+            if reset {
+                lines.clear()
+                current = 0
+            }
+            if back && current > 0 { current -= 1 }
+            if next && current < lines.len() { current += 1 }
+
+            RL.BeginDrawing()
+            RL.ClearBackground(RAYWHITE)
+            RL.BeginMode2D(camera)
+            // The original redraws every pair once per sector, even at an odd cursor.
+            for _ in 0..symmetry {
+                let i: u64 = 0
+                while i < current {
+                    RL.DrawLineEx(lines[i].start, lines[i].end, 3.0, BLACK)
+                    RL.DrawLineEx(lines[i + 1].start, lines[i + 1].end, 3.0, BLACK)
+                    i += 2
+                }
+            }
+            RL.EndMode2D()
+            if current == 0 { Gui.GuiDisable() }
+            back = Gui.GuiButton(backButton, c"<") != 0
+            Gui.GuiEnable()
+            if current == lines.len() { Gui.GuiDisable() }
+            next = Gui.GuiButton(nextButton, c">") != 0
+            Gui.GuiEnable()
+            reset = Gui.GuiButton(resetButton, c"Reset") != 0
+            provide { std.mem.Arena } {
+                RL.DrawText(std.ffi.CStr.from_str("LINES: $current/8192") ?? c"", 10, 420, 20, MAROON)
+            }
+            RL.DrawFPS(10, 10)
+            RL.EndDrawing()
+        }
+        RL.CloseWindow()
+    }
+}

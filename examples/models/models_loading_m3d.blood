@@ -1,0 +1,106 @@
+// Blood adaptation of models/models_loading_m3d.c, not the original. See RAYLIB-LICENSE.
+// Example contributed by bzt (@bztsrc) and reviewed by Ramon Santamaria (@raysan5)
+// Copyright (c) 2022-2025 bzt (@bztsrc)
+namespace raylib
+
+// Raylib fills a single count and owns the returned array until UnloadModelAnimations.
+extern service AnimationLoader {
+    fn LoadModelAnimations(path: std.ffi.CStr, @ptr mut count: [i32]) -> Option<std.ffi.MutPtr<u8>> = "LoadModelAnimations"
+}
+
+fn animationName(animation: ModelAnimation) -> str {
+    let bytes: Vec<u8> = []
+    for i in 0..32 {
+        let ch = animation.name[i]
+        if ch == 0 { break }
+        bytes.push(((ch.to_i32() + 256) % 256).to_u8())
+    }
+    std.text.from_utf8(bytes) ?? ""
+}
+
+fn drawModelSkeleton(skeleton: ModelSkeleton, anim: ModelAnimation, frame: i32, scale: f32, color: Color) needs { RL, std.Unsafe } {
+    assert frame >= 0 && frame < anim.keyframeCount
+    assert skeleton.boneCount == anim.boneCount
+    let frames = std.ffi.MutPtr<std.ffi.MutPtr<Transform>>.from_raw(anim.keyframePoses.raw())
+    let pose = frames.add(frame.to_u64()).read()
+    let bones = std.ffi.MutPtr<BoneInfo>.from_raw(skeleton.bones.raw())
+    let size = scale * 0.05
+    // M3D appends a special "no bone" entry at the origin.
+    let i: u64 = 0
+    while i + 1 < skeleton.boneCount.to_u64() {
+        let position = pose.add(i).read().translation
+        RL.DrawCube(position, size, size, size, color)
+        let parent = bones.add(i).read().parent
+        if parent >= 0 && parent.to_u32() < skeleton.boneCount {
+            RL.DrawLine3D(position, pose.add(parent.to_u64()).read().translation, color)
+        }
+        i += 1
+    }
+}
+
+pub fn main() {
+    provide { RL, AnimationLoader, std.Unsafe, Buffer } {
+        let screenWidth: i32 = 800
+        let screenHeight: i32 = 450
+        RL.InitWindow(screenWidth, screenHeight, c"raylib [models] example - loading m3d")
+        let camera: Camera3D = Camera3D { position: Vector3 { x: 0.0, y: 0.0, z: 0.0 }, target: Vector3 { x: 0.0, y: 0.0, z: 0.0 }, up: Vector3 { x: 0.0, y: 0.0, z: 0.0 }, fovy: 0.0, projection: 0 }
+        camera.position = Vector3 { x: 1.5, y: 1.5, z: 1.5 }
+        camera.target = Vector3 { x: 0.0, y: 0.4, z: 0.0 }
+        camera.up = Vector3 { x: 0.0, y: 1.0, z: 0.0 }
+        camera.fovy = 45.0
+        camera.projection = CAMERA_PERSPECTIVE
+        let model: Model = RL.LoadModel(c"resources/models/m3d/cesium_man.m3d")
+        let position: Vector3 = Vector3 { x: 0.0, y: 0.0, z: 0.0 }
+        let count: [i32; 1] = [0]
+        let .Some(storage) = AnimationLoader.LoadModelAnimations(c"resources/models/m3d/cesium_man.m3d", mut count) else {
+            RL.UnloadModel(model)
+            RL.CloseWindow()
+            return
+        }
+        let animCount = count[0]
+        let animations = std.ffi.MutPtr<ModelAnimation>.from_raw(storage.raw())
+        let anims: Vec<ModelAnimation> = []
+        for iAnim in 0..animCount.to_u64() {
+            anims.push(animations.add(iAnim).read())
+        }
+        let animIndex: i32 = 0
+        let animCurrentFrame: f32 = 0.0
+        RL.SetTargetFPS(60)
+        while (!RL.WindowShouldClose()) {
+            let cameras = [camera]
+            Buffer.UpdateCamera(mut cameras, CAMERA_ORBITAL)
+            camera = cameras[0]
+            if RL.IsKeyPressed(KEY_RIGHT) {
+                animIndex = (animIndex + 1) % animCount
+            } else {
+                if RL.IsKeyPressed(KEY_LEFT) {
+                    animIndex = (animIndex + animCount - 1) % animCount
+                }
+            }
+            let anim = anims[animIndex.to_u64()]
+            animCurrentFrame += 1.0
+            if (animCurrentFrame >= (anim.keyframeCount).to_f32()) {
+                animCurrentFrame = 0.0
+            }
+            RL.UpdateModelAnimation(model, anim, animCurrentFrame)
+            RL.BeginDrawing()
+            RL.ClearBackground(RAYWHITE)
+            RL.BeginMode3D(camera)
+            if (!RL.IsKeyDown(KEY_SPACE)) {
+                RL.DrawModel(model, position, 1.0, WHITE)
+            } else {
+                drawModelSkeleton(model.skeleton, anim, animCurrentFrame.to_i32(), 1.0, RED)
+            }
+            RL.DrawGrid(10, 1.0)
+            RL.EndMode3D()
+            provide { std.mem.Arena } { RL.DrawText(galleryText(["Current animation: ", animationName(anim)]), 10, 10, 20, LIGHTGRAY) }
+            RL.DrawText(c"Press SPACE to draw skeleton", 10, 40, 20, MAROON)
+            RL.DrawText(c"(c) CesiumMan model by KhronosGroup", (RL.GetScreenWidth() - 210), (RL.GetScreenHeight() - 20), 10, GRAY)
+            RL.EndDrawing()
+        }
+        RL.UnloadModelAnimations(.Some(storage), animCount)
+        RL.UnloadModel(model)
+        RL.CloseWindow()
+        return
+    }
+}

@@ -1,0 +1,109 @@
+// Blood adaptation of textures/textures_fog_of_war.c, not the original. See RAYLIB-LICENSE.
+// Copyright (c) 2018-2025 Ramon Santamaria (@raysan5)
+namespace raylib
+
+pub fn main() {
+    provide { RL } {
+        let screenWidth: i32 = 800
+        let screenHeight: i32 = 450
+        RL.InitWindow(screenWidth, screenHeight, c"raylib [textures] example - fog of war")
+        let tilesX: u32 = 25
+        let tilesY: u32 = 15
+        let tileIds: [u8; 375] = [0; 375]
+        let tileFog: [u8; 375] = [0; 375]
+        for i in 0..tileIds.len() { tileIds[i] = RL.GetRandomValue(0, 1).to_u8() }
+        let playerPosition: Vector2 = Vector2 { x: 180.0, y: 130.0 }
+        let playerTileX: i32 = 0
+        let playerTileY: i32 = 0
+        let rtFogOfWar: RenderTexture = RL.LoadRenderTexture((tilesX).to_i32(), (tilesY).to_i32())
+        RL.SetTextureFilter(rtFogOfWar.texture, TEXTURE_FILTER_BILINEAR)
+        RL.SetTextureWrap(rtFogOfWar.texture, TEXTURE_WRAP_CLAMP)
+        RL.SetTargetFPS(60)
+        while (!RL.WindowShouldClose()) {
+            if RL.IsKeyDown(KEY_RIGHT) {
+                playerPosition.x += 5.0
+            }
+            if RL.IsKeyDown(KEY_LEFT) {
+                playerPosition.x -= 5.0
+            }
+            if RL.IsKeyDown(KEY_DOWN) {
+                playerPosition.y += 5.0
+            }
+            if RL.IsKeyDown(KEY_UP) {
+                playerPosition.y -= 5.0
+            }
+            if (playerPosition.x < 0.0) {
+                playerPosition.x = 0.0
+            } else {
+                if ((playerPosition.x + 16.0) > ((tilesX * 32)).to_f32()) {
+                    playerPosition.x = (((tilesX).to_f32() * 32.0) - 16.0)
+                }
+            }
+            if (playerPosition.y < 0.0) {
+                playerPosition.y = 0.0
+            } else {
+                if ((playerPosition.y + 16.0) > ((tilesY * 32)).to_f32()) {
+                    playerPosition.y = (((tilesY).to_f32() * 32.0) - 16.0)
+                }
+            }
+            let i_2: u32 = 0
+            while (i_2 < (tilesX * tilesY)) {
+                if ((tileFog[i_2.to_u64()]).to_i32() == 1) {
+                    tileFog[i_2.to_u64()] = 2
+                }
+                i_2 += 1
+            }
+            playerTileX = (((playerPosition.x + (32.0 / 2.0)) / 32.0)).to_i32()
+            playerTileY = (((playerPosition.y + (32.0 / 2.0)) / 32.0)).to_i32()
+            let y: i32 = (playerTileY - 2)
+            while (y < (playerTileY + 2)) {
+                let x: i32 = (playerTileX - 2)
+                while (x < (playerTileX + 2)) {
+                    if ((((x >= 0) && (x < (tilesX).to_i32())) && (y >= 0)) && (y < (tilesY).to_i32())) {
+                        tileFog[(y * tilesX.to_i32() + x).to_u64()] = 1
+                    }
+                    x += 1
+                }
+                y += 1
+            }
+            RL.BeginTextureMode(rtFogOfWar)
+            RL.ClearBackground(BLANK)
+            let y_2: u32 = 0
+            while (y_2 < tilesY) {
+                let x_2: u32 = 0
+                while (x_2 < tilesX) {
+                    if ((tileFog[(y_2 * tilesX + x_2).to_u64()]).to_i32() == 0) {
+                        RL.DrawRectangle((x_2).to_i32(), (y_2).to_i32(), 1, 1, BLACK)
+                    } else {
+                        if ((tileFog[(y_2 * tilesX + x_2).to_u64()]).to_i32() == 2) {
+                            RL.DrawRectangle((x_2).to_i32(), (y_2).to_i32(), 1, 1, RL.Fade(BLACK, 0.8))
+                        }
+                    }
+                    x_2 += 1
+                }
+                y_2 += 1
+            }
+            RL.EndTextureMode()
+            RL.BeginDrawing()
+            RL.ClearBackground(RAYWHITE)
+            let y_3: u32 = 0
+            while (y_3 < tilesY) {
+                let x_3: u32 = 0
+                while (x_3 < tilesX) {
+                    RL.DrawRectangle(((x_3 * 32)).to_i32(), ((y_3 * 32)).to_i32(), 32, 32, (if ((tileIds[(y_3 * tilesX + x_3).to_u64()]).to_i32() == 0) { BLUE } else { RL.Fade(BLUE, 0.9) }))
+                    RL.DrawRectangleLines(((x_3 * 32)).to_i32(), ((y_3 * 32)).to_i32(), 32, 32, RL.Fade(DARKBLUE, 0.5))
+                    x_3 += 1
+                }
+                y_3 += 1
+            }
+            RL.DrawRectangleV(playerPosition, Vector2 { x: 16.0, y: 16.0 }, RED)
+            RL.DrawTexturePro(rtFogOfWar.texture, Rectangle { x: 0.0, y: 0.0, width: (rtFogOfWar.texture.width).to_f32(), height: ((-rtFogOfWar.texture.height)).to_f32() }, Rectangle { x: 0.0, y: 0.0, width: ((tilesX).to_f32() * 32.0), height: ((tilesY).to_f32() * 32.0) }, Vector2 { x: 0.0, y: 0.0 }, 0.0, WHITE)
+            provide { std.mem.Arena } { RL.DrawText(galleryText(["Current tile: [", galleryInt(playerTileX), ",", galleryInt(playerTileY), "]"]), 10, 10, 20, RAYWHITE) }
+            RL.DrawText(c"ARROW KEYS to move", 10, (screenHeight - 25), 20, RAYWHITE)
+            RL.EndDrawing()
+        }
+        RL.UnloadRenderTexture(rtFogOfWar)
+        RL.CloseWindow()
+        return
+    }
+}

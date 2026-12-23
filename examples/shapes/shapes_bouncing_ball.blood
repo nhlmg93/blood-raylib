@@ -1,0 +1,59 @@
+// Blood adaptation of shapes/shapes_bouncing_ball.c, not the original. See RAYLIB-LICENSE.
+// Copyright (c) 2013-2025 Ramon Santamaria (@raysan5)
+namespace raylib
+
+pub fn main() {
+    provide { RL } {
+        let screenWidth: i32 = 800
+        let screenHeight: i32 = 450
+        RL.SetConfigFlags(FLAG_MSAA_4X_HINT)
+        RL.InitWindow(screenWidth, screenHeight, c"raylib [shapes] example - bouncing ball")
+        let ballPosition: Vector2 = Vector2 { x: ((RL.GetScreenWidth()).to_f32() / 2.0), y: ((RL.GetScreenHeight()).to_f32() / 2.0) }
+        let ballSpeed: Vector2 = Vector2 { x: 5.0, y: 4.0 }
+        let ballRadius: i32 = 20
+        let gravity: f32 = 0.2
+        let useGravity: bool = true
+        let pause: bool = false
+        let framesCounter: i32 = 0
+        RL.SetTargetFPS(60)
+        while (!RL.WindowShouldClose()) {
+            if RL.IsKeyPressed(KEY_G) {
+                useGravity = (!useGravity)
+            }
+            if RL.IsKeyPressed(KEY_SPACE) {
+                pause = (!pause)
+            }
+            if (!pause) {
+                ballPosition.x += ballSpeed.x
+                ballPosition.y += ballSpeed.y
+                if useGravity {
+                    ballSpeed.y += gravity
+                }
+                if ((ballPosition.x >= ((RL.GetScreenWidth() - ballRadius)).to_f32()) || (ballPosition.x <= (ballRadius).to_f32())) {
+                    ballSpeed.x *= (-1.0)
+                }
+                if ((ballPosition.y >= ((RL.GetScreenHeight() - ballRadius)).to_f32()) || (ballPosition.y <= (ballRadius).to_f32())) {
+                    ballSpeed.y *= (-0.95)
+                }
+            } else {
+                framesCounter += 1
+            }
+            RL.BeginDrawing()
+            RL.ClearBackground(RAYWHITE)
+            RL.DrawCircleV(ballPosition, (ballRadius).to_f32(), MAROON)
+            RL.DrawText(c"PRESS SPACE to PAUSE BALL MOVEMENT", 10, (RL.GetScreenHeight() - 25), 20, LIGHTGRAY)
+            if useGravity {
+                RL.DrawText(c"GRAVITY: ON (Press G to disable)", 10, (RL.GetScreenHeight() - 50), 20, DARKGREEN)
+            } else {
+                RL.DrawText(c"GRAVITY: OFF (Press G to enable)", 10, (RL.GetScreenHeight() - 50), 20, RED)
+            }
+            if (pause && (((framesCounter / 30) % 2) != 0)) {
+                RL.DrawText(c"PAUSED", 350, 200, 30, GRAY)
+            }
+            RL.DrawFPS(10, 10)
+            RL.EndDrawing()
+        }
+        RL.CloseWindow()
+        return
+    }
+}

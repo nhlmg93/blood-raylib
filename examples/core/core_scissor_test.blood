@@ -1,0 +1,36 @@
+// Blood adaptation of core/core_scissor_test.c, not the original. See RAYLIB-LICENSE.
+// Copyright (c) 2019-2025 Chris Dill (@MysteriousSpace)
+namespace raylib
+
+pub fn main() {
+    provide { RL } {
+        let screenWidth: i32 = 800
+        let screenHeight: i32 = 450
+        RL.InitWindow(screenWidth, screenHeight, c"raylib [core] example - scissor test")
+        let scissorArea: Rectangle = Rectangle { x: 0.0, y: 0.0, width: 300.0, height: 300.0 }
+        let scissorMode: bool = true
+        RL.SetTargetFPS(60)
+        while (!RL.WindowShouldClose()) {
+            if RL.IsKeyPressed(KEY_S) {
+                scissorMode = (!scissorMode)
+            }
+            scissorArea.x = ((RL.GetMouseX()).to_f32() - (scissorArea.width / 2.0))
+            scissorArea.y = ((RL.GetMouseY()).to_f32() - (scissorArea.height / 2.0))
+            RL.BeginDrawing()
+            RL.ClearBackground(RAYWHITE)
+            if scissorMode {
+                RL.BeginScissorMode((scissorArea.x).to_i32(), (scissorArea.y).to_i32(), (scissorArea.width).to_i32(), (scissorArea.height).to_i32())
+            }
+            RL.DrawRectangle(0, 0, RL.GetScreenWidth(), RL.GetScreenHeight(), RED)
+            RL.DrawText(c"Move the mouse around to reveal this text!", 190, 200, 20, LIGHTGRAY)
+            if scissorMode {
+                RL.EndScissorMode()
+            }
+            RL.DrawRectangleLinesEx(scissorArea, 1.0, BLACK)
+            RL.DrawText(c"Press S to toggle scissor test", 10, 10, 20, BLACK)
+            RL.EndDrawing()
+        }
+        RL.CloseWindow()
+        return
+    }
+}

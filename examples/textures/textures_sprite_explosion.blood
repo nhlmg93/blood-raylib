@@ -1,0 +1,60 @@
+// Blood adaptation of textures/textures_sprite_explosion.c, not the original. See RAYLIB-LICENSE.
+// Copyright (c) 2019-2025 Ramon Santamaria (@raysan5)
+namespace raylib
+
+pub fn main() {
+    provide { RL } {
+        let screenWidth: i32 = 800
+        let screenHeight: i32 = 450
+        RL.InitWindow(screenWidth, screenHeight, c"raylib [textures] example - sprite explosion")
+        RL.InitAudioDevice()
+        let fxBoom: Sound = RL.LoadSound(c"resources/boom.wav")
+        let texExplosion: Texture = RL.LoadTexture(c"resources/explosion.png")
+        let frameWidth: f32 = ((texExplosion.width).to_f32() / 5.0)
+        let frameHeight: f32 = ((texExplosion.height).to_f32() / 5.0)
+        let currentFrame: i32 = 0
+        let currentLine: i32 = 0
+        let frameRec: Rectangle = Rectangle { x: 0.0, y: 0.0, width: frameWidth, height: frameHeight }
+        let position: Vector2 = Vector2 { x: 0.0, y: 0.0 }
+        let active: bool = false
+        let framesCounter: i32 = 0
+        RL.SetTargetFPS(60)
+        while (!RL.WindowShouldClose()) {
+            if (RL.IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && (!active)) {
+                position = RL.GetMousePosition()
+                active = true
+                position.x -= (frameWidth / 2.0)
+                position.y -= (frameHeight / 2.0)
+                RL.PlaySound(fxBoom)
+            }
+            if active {
+                framesCounter += 1
+                if (framesCounter > 2) {
+                    currentFrame += 1
+                    if (currentFrame >= 5) {
+                        currentFrame = 0
+                        currentLine += 1
+                        if (currentLine >= 5) {
+                            currentLine = 0
+                            active = false
+                        }
+                    }
+                    framesCounter = 0
+                }
+            }
+            frameRec.x = (frameWidth * (currentFrame).to_f32())
+            frameRec.y = (frameHeight * (currentLine).to_f32())
+            RL.BeginDrawing()
+            RL.ClearBackground(RAYWHITE)
+            if active {
+                RL.DrawTextureRec(texExplosion, frameRec, position, WHITE)
+            }
+            RL.EndDrawing()
+        }
+        RL.UnloadTexture(texExplosion)
+        RL.UnloadSound(fxBoom)
+        RL.CloseAudioDevice()
+        RL.CloseWindow()
+        return
+    }
+}

@@ -1,0 +1,86 @@
+// Blood adaptation of raylib_opengl_interop.c (zlib/libpng).
+// Copyright (c) 2021-2025 Stephan Soller and Ramon Santamaria.
+namespace raylib
+
+// Desktop GL 3.3 (Linux libGL dispatch). Keep the vertex data in a contiguous
+// array of x, y, period triples. glBufferData copies it during the call.
+extern service GL {
+    fn genVertexArrays(count: i32, mut id: u32) = "glGenVertexArrays"
+    fn bindVertexArray(id: u32) = "glBindVertexArray"
+    fn genBuffers(count: i32, mut id: u32) = "glGenBuffers"
+    fn bindBuffer(target: u32, id: u32) = "glBindBuffer"
+    fn bufferData(target: u32, size: i64, @ptr data: [f32], usage: u32) = "glBufferData"
+    fn vertexAttribPointer(loc: u32, count: i32, format: u32, normalized: u8, stride: i32, offset: Option<std.ffi.Ptr<u8>>) = "glVertexAttribPointer"
+    fn enableVertexAttribArray(loc: u32) = "glEnableVertexAttribArray"
+    fn enable(cap: u32) = "glEnable"
+    fn useProgram(id: u32) = "glUseProgram"
+    fn uniform1f(loc: i32, value: f32) = "glUniform1f"
+    fn uniform4fv(loc: i32, count: i32, @ptr values: [f32]) = "glUniform4fv"
+    fn uniformMatrix4fv(loc: i32, count: i32, transpose: u8, @ptr values: [f32]) = "glUniformMatrix4fv"
+    fn drawArrays(mode: u32, first: i32, count: i32) = "glDrawArrays"
+    fn deleteBuffers(count: i32, @ptr ids: [u32]) = "glDeleteBuffers"
+    fn deleteVertexArrays(count: i32, @ptr ids: [u32]) = "glDeleteVertexArrays"
+}
+
+priv const ARRAY_BUFFER: u32 = 34962
+priv const STATIC_DRAW: u32 = 35044
+priv const FLOAT_FORMAT: u32 = 5126
+priv const PROGRAM_POINT_SIZE: u32 = 34370
+priv const POINTS: u32 = 0
+
+pub fn main() {
+    provide { RL, GL } {
+        RL.InitWindow(800, 450, c"raylib [others] example - OpenGL interoperatibility")
+        let shader = RL.LoadShader(c"resources/shaders/glsl330/point_particle.vs", c"resources/shaders/glsl330/point_particle.fs")
+        let timeLoc = RL.GetShaderLocation(shader, c"currentTime")
+        let colorLoc = RL.GetShaderLocation(shader, c"color")
+        let matrixLoc = RL.GetShaderLocation(shader, c"mvp")
+        let positionLoc = RL.GetShaderLocationAttrib(shader, c"vertexPosition").to_u32()
+
+        let particles: [f32; 3000] = [0.0; 3000]
+        for i in 0..1000 {
+            particles[3*i] = RL.GetRandomValue(20, 780).to_f32()
+            particles[3*i + 1] = RL.GetRandomValue(50, 430).to_f32()
+            particles[3*i + 2] = RL.GetRandomValue(10, 30).to_f32()/10.0
+        }
+        let vao: u32 = 0
+        let vbo: u32 = 0
+        GL.genVertexArrays(1, mut vao)
+        GL.bindVertexArray(vao)
+        GL.genBuffers(1, mut vbo)
+        GL.bindBuffer(ARRAY_BUFFER, vbo)
+        GL.bufferData(ARRAY_BUFFER, 12000, particles, STATIC_DRAW)
+        GL.vertexAttribPointer(positionLoc, 3, FLOAT_FORMAT, 0, 0, .None)
+        GL.enableVertexAttribArray(positionLoc)
+        GL.bindBuffer(ARRAY_BUFFER, 0)
+        GL.bindVertexArray(0)
+        GL.enable(PROGRAM_POINT_SIZE)
+        RL.SetTargetFPS(60)
+        while !RL.WindowShouldClose() {
+            RL.BeginDrawing()
+            RL.ClearBackground(WHITE)
+            RL.DrawRectangle(10, 10, 210, 30, MAROON)
+            RL.DrawText(c"1000 particles in one vertex buffer", 20, 20, 10, RAYWHITE)
+            RL.rlDrawRenderBatchActive()
+
+            GL.useProgram(shader.id)
+            GL.uniform1f(timeLoc, RL.GetTime().to_f32())
+            let tint = RL.ColorNormalize(Color { r: 255, g: 0, b: 0, a: 128 })
+            GL.uniform4fv(colorLoc, 1, [tint.x, tint.y, tint.z, tint.w])
+            let mvp = MatrixMultiply(RL.rlGetMatrixModelview(), RL.rlGetMatrixProjection())
+            let packed = MatrixToFloatV(mvp)
+            GL.uniformMatrix4fv(matrixLoc, 1, 0, packed.v)
+            GL.bindVertexArray(vao)
+            GL.drawArrays(POINTS, 0, 1000)
+            GL.bindVertexArray(0)
+            GL.useProgram(0)
+
+            RL.DrawFPS(700, 10)
+            RL.EndDrawing()
+        }
+        GL.deleteBuffers(1, [vbo])
+        GL.deleteVertexArrays(1, [vao])
+        RL.UnloadShader(shader)
+        RL.CloseWindow()
+    }
+}

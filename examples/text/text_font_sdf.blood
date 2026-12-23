@@ -1,0 +1,96 @@
+// Blood adaptation of text/text_font_sdf.c, not the original. See RAYLIB-LICENSE.
+// Copyright (c) 2015-2025 Ramon Santamaria (@raysan5)
+namespace raylib
+
+// Bind raylib's output parameters as writable one-element buffers.
+extern service Atlas {
+    fn LoadFontData(data: std.ffi.MutPtr<u8>, size: i32, fontSize: i32, codepoints: Option<std.ffi.Ptr<u8>>, count: i32, kind: i32, @ptr mut glyphCount: [i32]) -> Option<std.ffi.MutPtr<u8>> = "LoadFontData"
+    fn GenImageFontAtlas(glyphs: std.ffi.MutPtr<u8>, @ptr mut recs: [u64], count: i32, fontSize: i32, padding: i32, packMethod: i32) -> Image = "GenImageFontAtlas"
+    fn LoadShader(vertex: Option<std.ffi.Ptr<u8>>, fragment: std.ffi.CStr) -> Shader = "LoadShader"
+}
+
+fn makeFont(data: std.ffi.MutPtr<u8>, size: i32, kind: i32) -> Option<Font> needs { RL, Atlas, std.Unsafe } {
+    let sdf = kind == FONT_SDF
+    let count: [i32; 1] = [95]
+    let .Some(glyphs) = Atlas.LoadFontData(data, size, 16, .None, if sdf { 0 } else { 95 }, kind, mut count) else { return .None }
+    // The SDF atlas uses skyline packing and needs no extra padding.
+    // Rectangle ** receives one pointer (64 bits on the gallery target).
+    let rectangles: [u64; 1] = [0]
+    let image = Atlas.GenImageFontAtlas(glyphs, mut rectangles, 95, 16, if sdf { 0 } else { 4 }, if sdf { 1 } else { 0 })
+    if rectangles[0] == 0 {
+        RL.UnloadImage(image)
+        RL.UnloadFontData(.Some(glyphs), count[0])
+        return .None
+    }
+    let recs = std.ffi.MutPtr<u8>.from_raw(rectangles[0])
+    let texture = RL.LoadTextureFromImage(image)
+    RL.UnloadImage(image)
+    .Some(Font { baseSize: 16, glyphCount: count[0], glyphPadding: 0, texture: texture, recs: recs, glyphs: glyphs })
+}
+
+pub fn main() {
+    provide { RL, Buffer, Atlas, std.Unsafe } {
+        let screenWidth: i32 = 800
+        let screenHeight: i32 = 450
+        RL.InitWindow(screenWidth, screenHeight, c"raylib [text] example - font sdf")
+        let msg: std.ffi.CStr = c"Signed Distance Fields"
+        let size: [i32; 1] = [0]
+        let .Some(data) = Buffer.LoadFileData(c"resources/anonymous_pro_bold.ttf", mut size) else {
+            RL.CloseWindow()
+            return
+        }
+        let .Some(fontDefault) = makeFont(data, size[0], FONT_DEFAULT) else {
+            RL.UnloadFileData(.Some(data))
+            RL.CloseWindow()
+            return
+        }
+        let sdf = makeFont(data, size[0], FONT_SDF)
+        RL.UnloadFileData(.Some(data))
+        let .Some(fontSDF) = sdf else {
+            RL.UnloadFont(fontDefault)
+            RL.CloseWindow()
+            return
+        }
+        let shader: Shader = Atlas.LoadShader(.None, c"resources/shaders/glsl330/sdf.fs")
+        RL.SetTextureFilter(fontSDF.texture, TEXTURE_FILTER_BILINEAR)
+        let fontSize: f32 = 16.0
+        RL.SetTargetFPS(60)
+        while (!RL.WindowShouldClose()) {
+            fontSize += (RL.GetMouseWheelMove() * 8.0)
+            if (fontSize < 6.0) {
+                fontSize = 6.0
+            }
+            let useSdf = RL.IsKeyDown(KEY_SPACE)
+            let font = if useSdf { fontSDF } else { fontDefault }
+            let textSize = RL.MeasureTextEx(font, msg, fontSize, 0.0)
+            let fontPosition = Vector2 {
+                x: RL.GetScreenWidth().to_f32() / 2.0 - textSize.x / 2.0,
+                y: RL.GetScreenHeight().to_f32() / 2.0 - textSize.y / 2.0 + 80.0
+            }
+            RL.BeginDrawing()
+            RL.ClearBackground(RAYWHITE)
+            if useSdf { RL.BeginShaderMode(shader) }
+            RL.DrawTextEx(font, msg, fontPosition, fontSize, 0.0, BLACK)
+            if useSdf { RL.EndShaderMode() }
+            RL.DrawTexture(font.texture, 10, 10, BLACK)
+            if useSdf {
+                RL.DrawText(c"SDF!", 320, 20, 80, RED)
+            } else {
+                RL.DrawText(c"default font", 315, 40, 30, GRAY)
+            }
+            RL.DrawText(c"FONT SIZE: 16.0", (RL.GetScreenWidth() - 240), 20, 20, DARKGRAY)
+            provide { std.mem.Arena } {
+                let renderSize = std.text.fmt_f64_fixed_ties_even(fontSize.to_f64(), 2)
+                RL.DrawText(galleryText(["RENDER SIZE: ", renderSize]), RL.GetScreenWidth() - 240, 50, 20, DARKGRAY)
+            }
+            RL.DrawText(c"Use MOUSE WHEEL to SCALE TEXT!", (RL.GetScreenWidth() - 240), 90, 10, DARKGRAY)
+            RL.DrawText(c"HOLD SPACE to USE SDF FONT VERSION!", 340, (RL.GetScreenHeight() - 30), 20, MAROON)
+            RL.EndDrawing()
+        }
+        RL.UnloadFont(fontDefault)
+        RL.UnloadFont(fontSDF)
+        RL.UnloadShader(shader)
+        RL.CloseWindow()
+        return
+    }
+}

@@ -1,0 +1,96 @@
+// Blood adaptation of models/models_loading_iqm.c, not the original. See RAYLIB-LICENSE.
+// Example contributed by Culacant (@culacant) and reviewed by Ramon Santamaria (@raysan5)
+// Copyright (c) 2019-2025 Culacant (@culacant) and Ramon Santamaria (@raysan5)
+namespace raylib
+
+// Raylib fills a single count and owns the returned array until UnloadModelAnimations.
+extern service AnimationLoader {
+    fn LoadModelAnimations(path: std.ffi.CStr, @ptr mut count: [i32]) -> Option<std.ffi.MutPtr<u8>> = "LoadModelAnimations"
+}
+
+fn animationName(animation: ModelAnimation) -> str {
+    let bytes: Vec<u8> = []
+    for i in 0..32 {
+        let ch = animation.name[i]
+        if ch == 0 { break }
+        bytes.push(((ch.to_i32() + 256) % 256).to_u8())
+    }
+    std.text.from_utf8(bytes) ?? ""
+}
+
+pub fn main() {
+    provide { RL, AnimationLoader, std.Unsafe, Buffer } {
+        let screenWidth: i32 = 800
+        let screenHeight: i32 = 450
+        RL.InitWindow(screenWidth, screenHeight, c"raylib [models] example - loading iqm")
+        let camera: Camera3D = Camera3D { position: Vector3 { x: 0.0, y: 0.0, z: 0.0 }, target: Vector3 { x: 0.0, y: 0.0, z: 0.0 }, up: Vector3 { x: 0.0, y: 0.0, z: 0.0 }, fovy: 0.0, projection: 0 }
+        camera.position = Vector3 { x: 10.0, y: 10.0, z: 10.0 }
+        camera.target = Vector3 { x: 0.0, y: 4.0, z: 0.0 }
+        camera.up = Vector3 { x: 0.0, y: 1.0, z: 0.0 }
+        camera.fovy = 45.0
+        camera.projection = CAMERA_PERSPECTIVE
+        let model = RL.LoadModel(c"resources/models/iqm/guy.iqm")
+        let texture: Texture = RL.LoadTexture(c"resources/models/iqm/guytex.png")
+        RL.SetMaterialTexture(.Some(model.materials), MATERIAL_MAP_ALBEDO, texture)
+        let position: Vector3 = Vector3 { x: 0.0, y: 0.0, z: 0.0 }
+        let count: [i32; 1] = [0]
+        let .Some(storage) = AnimationLoader.LoadModelAnimations(c"resources/models/iqm/guyanim.iqm", mut count) else {
+            RL.UnloadTexture(texture)
+            RL.UnloadModel(model)
+            RL.CloseWindow()
+            return
+        }
+        let animCount = count[0]
+        let animations = std.ffi.MutPtr<ModelAnimation>.from_raw(storage.raw())
+        let anims: Vec<ModelAnimation> = []
+        for iAnim in 0..animCount.to_u64() {
+            anims.push(animations.add(iAnim).read())
+        }
+        let animIndex: i32 = 0
+        let animCurrentFrame: f32 = 0.0
+        let animSpeed: f32 = 1.0
+        RL.SetTargetFPS(60)
+        while (!RL.WindowShouldClose()) {
+            let cameras = [camera]
+            Buffer.UpdateCamera(mut cameras, CAMERA_ORBITAL)
+            camera = cameras[0]
+            if RL.IsKeyPressed(KEY_RIGHT) {
+                animIndex = (animIndex + 1) % animCount
+                animCurrentFrame = 0.0
+            }
+            if RL.IsKeyPressed(KEY_LEFT) {
+                animIndex = (animIndex + animCount - 1) % animCount
+                animCurrentFrame = 0.0
+            }
+            if RL.IsKeyPressed(KEY_UP) {
+                animSpeed = std.f32.min(5.0, (animSpeed + 0.1))
+            }
+            if RL.IsKeyPressed(KEY_DOWN) {
+                animSpeed = std.f32.max(0.0, (animSpeed - 0.1))
+            }
+            let anim = anims[animIndex.to_u64()]
+            animCurrentFrame += animSpeed
+            RL.UpdateModelAnimation(model, anim, animCurrentFrame)
+            if (animCurrentFrame >= (anim.keyframeCount).to_f32()) {
+                animCurrentFrame = 0.0
+            }
+            RL.BeginDrawing()
+            RL.ClearBackground(RAYWHITE)
+            RL.BeginMode3D(camera)
+            RL.DrawModelEx(model, position, Vector3 { x: 1.0, y: 0.0, z: 0.0 }, (-90.0), Vector3 { x: 1.0, y: 1.0, z: 1.0 }, WHITE)
+            RL.DrawGrid(10, 1.0)
+            RL.EndMode3D()
+            provide { std.mem.Arena } { RL.DrawText(galleryText(["Current animation: ", animationName(anim)]), 10, 10, 20, MAROON) }
+            provide { std.mem.Arena } { RL.DrawText(galleryText(["Animation speed: ", std.text.fmt_f64_fixed_ties_even((animSpeed).to_f64(), 2)]), 10, 40, 20, MAROON) }
+            RL.DrawText(c"Use left and right arrow keys to change current animation", 10, (screenHeight - 34), 10, BLACK)
+            RL.DrawText(c"Use up and down arrow keys to change animation speed", 10, (screenHeight - 20), 10, BLACK)
+            RL.DrawText(c"(c) Guy IQM 3D model by @culacant", (screenWidth - 200), (screenHeight - 20), 10, GRAY)
+            RL.EndDrawing()
+        }
+        RL.UnloadTexture(texture)
+        RL.UnloadModelAnimations(.Some(storage), animCount)
+        RL.UnloadModel(model)
+        RL.CloseWindow()
+        return
+    }
+}

@@ -1,0 +1,237 @@
+// Blood adaptation of text/text_strings_management.c, not the original. See RAYLIB-LICENSE.
+// Copyright (c) 2025 David Buzatto (@davidbuzatto)
+// Example contributed by David Buzatto (@davidbuzatto) and reviewed by Ramon Santamaria (@raysan5)
+namespace raylib
+
+const FONT_SIZE: i32 = 30
+const PADDING: f32 = 5.0
+const BORDER: f32 = 5.0
+const FRICTION: f32 = 0.99
+const ELASTICITY: f32 = 0.9
+
+struct TextParticle {
+    text: str
+    rect: Rectangle
+    velocity: Vector2
+    previous: Vector2
+    color: Color
+    grabbed: bool
+}
+
+// The case-conversion functions return borrowed, static, NUL-terminated buffers.
+fn copyConverted(buffer: Option<std.ffi.MutPtr<u8>>) -> str needs { std.Unsafe } {
+    let .Some(p) = buffer else { return "" }
+    let bytes = std.bytes.Bytes.new()
+    while true {
+        let ch = p.add(bytes.len()).read()
+        if ch == 0 { break }
+        bytes.push_byte(ch)
+    }
+    bytes.to_str() ?? ""
+}
+
+fn randomColor() -> Color needs { RL } {
+    Color { r: RL.GetRandomValue(0, 255).to_u8(), g: RL.GetRandomValue(0, 255).to_u8(), b: RL.GetRandomValue(0, 255).to_u8(), a: 255 }
+}
+
+fn randomVelocity(speed: i32) -> Vector2 needs { RL } {
+    Vector2 { x: RL.GetRandomValue(-speed, speed).to_f32(), y: RL.GetRandomValue(-speed, speed).to_f32() }
+}
+
+fn createTextParticle(text: str, x: f32, y: f32, color: Color) -> TextParticle needs { RL } {
+    let width = provide { std.mem.Arena } {
+        RL.MeasureText(std.ffi.CStr.from_str(text) ?? c"", FONT_SIZE).to_f32()
+    }
+    TextParticle {
+        text: text.clone(),
+        rect: Rectangle { x: x, y: y, width: width + PADDING * 2.0, height: FONT_SIZE.to_f32() + PADDING * 2.0 },
+        velocity: randomVelocity(200), previous: Vector2 { x: 0.0, y: 0.0 }, color: color, grabbed: false
+    }
+}
+
+fn prepareFirstTextParticle(text: str) -> Vec<TextParticle> needs { RL } {
+    [createTextParticle(text, RL.GetScreenWidth().to_f32() / 2.0, RL.GetScreenHeight().to_f32() / 2.0, RAYWHITE)]
+}
+
+fn removeParticle(mut particles: Vec<TextParticle>, index: u64) {
+    for i in index..(particles.len() - 1) {
+        let next = particles[i + 1].clone()
+        particles[i] = next
+    }
+    let _ = particles.pop() catch { NotFound { .. } => { return } }
+}
+
+fn sliceTextParticle(mut particles: Vec<TextParticle>, index: u64, step: u64) needs { RL } {
+    let text = particles[index].text.clone()
+    let rect = particles[index].rect
+    if text.len() <= 1 || particles.len() + text.len() >= 100 { return }
+    let i: u64 = 0
+    while i < text.len() {
+        let part = text[i..std.num.min(i + step, text.len())].clone()
+        let x = rect.x + i.to_f32() * rect.width / text.len().to_f32()
+        particles.push(createTextParticle(part, x, rect.y, randomColor()))
+        i += step
+    }
+    removeParticle(mut particles, index)
+}
+
+fn shatterTextParticle(mut particles: Vec<TextParticle>, index: u64) needs { RL } {
+    sliceTextParticle(mut particles, index, 1)
+}
+
+fn sliceByChar(mut particles: Vec<TextParticle>, delimiter: str) needs { RL } {
+    let tokens = particles[0].text.split(delimiter)
+    if tokens.len() < 2 { return }
+    let rect = particles[0].rect
+    for _ in 1..tokens.len() {
+        particles.push(createTextParticle(delimiter, rect.x, rect.y, randomColor()))
+    }
+    for i in 0..tokens.len() {
+        // Empty tokens are still particles, but avoid dividing by zero.
+        let length = std.num.max(tokens[i].len(), 1)
+        let x = rect.x + i.to_f32() * rect.width / length.to_f32()
+        particles.push(createTextParticle(tokens[i], x, rect.y, randomColor()))
+    }
+    removeParticle(mut particles, 0)
+}
+
+fn glueTextParticles(mut particles: Vec<TextParticle>, held: u64, target: u64) needs { RL } {
+    let text = particles[held].text.clone()
+    text.push(particles[target].text)
+    let rect = particles[held].rect
+    let combined = createTextParticle(text, rect.x, rect.y, RAYWHITE)
+    combined.grabbed = true
+    removeParticle(mut particles, std.num.max(held, target))
+    removeParticle(mut particles, std.num.min(held, target))
+    particles.push(combined)
+}
+
+fn topParticle(particles: Vec<TextParticle>, mouse: Vector2) -> Option<u64> needs { RL } {
+    let i = particles.len()
+    while i > 0 {
+        i -= 1
+        if RL.CheckCollisionPointRec(mouse, particles[i].rect) { return .Some(i) }
+    }
+    .None
+}
+
+fn bounce(mut p: TextParticle, delta: f32, width: f32, height: f32) {
+    p.rect.x += p.velocity.x * delta
+    p.rect.y += p.velocity.y * delta
+    if p.rect.x + p.rect.width >= width {
+        p.rect.x = width - p.rect.width
+        p.velocity.x = -p.velocity.x * ELASTICITY
+    } else if p.rect.x <= 0.0 {
+        p.rect.x = 0.0
+        p.velocity.x = -p.velocity.x * ELASTICITY
+    }
+    if p.rect.y + p.rect.height >= height {
+        p.rect.y = height - p.rect.height
+        p.velocity.y = -p.velocity.y * ELASTICITY
+    } else if p.rect.y <= 0.0 {
+        p.rect.y = 0.0
+        p.velocity.y = -p.velocity.y * ELASTICITY
+    }
+    p.velocity.x *= FRICTION
+    p.velocity.y *= FRICTION
+}
+
+pub fn main() {
+    provide { RL, std.Unsafe } {
+        let screenWidth: i32 = 800
+        let screenHeight: i32 = 450
+        RL.InitWindow(screenWidth, screenHeight, c"raylib [text] example - strings management")
+        let original = c"raylib => fun videogames programming!"
+        let snake = c"raylib_fun_videogames_programming"
+        let particles = prepareFirstTextParticle(original.to_str() ?? "")
+        let pressOffset = Vector2 { x: 0.0, y: 0.0 }
+        RL.SetTargetFPS(60)
+        while !RL.WindowShouldClose() {
+            let delta = RL.GetFrameTime()
+            let mouse = RL.GetMousePosition()
+            if RL.IsMouseButtonPressed(MOUSE_BUTTON_LEFT) {
+                if topParticle(particles, mouse) is .Some(index) {
+                    let rect = particles[index].rect
+                    pressOffset = Vector2 { x: mouse.x - rect.x, y: mouse.y - rect.y }
+                    particles[index].grabbed = true
+                }
+            }
+            if RL.IsMouseButtonReleased(MOUSE_BUTTON_LEFT) {
+                for p in mut particles { p.grabbed = false }
+            }
+            if RL.IsMouseButtonPressed(MOUSE_BUTTON_RIGHT) {
+                if topParticle(particles, mouse) is .Some(index) {
+                    if RL.IsKeyDown(KEY_LEFT_SHIFT) {
+                        shatterTextParticle(mut particles, index)
+                    } else {
+                        let step = particles[index].text.len() / 2
+                        sliceTextParticle(mut particles, index, step)
+                    }
+                }
+            }
+            if RL.IsMouseButtonPressed(MOUSE_BUTTON_MIDDLE) {
+                for p in mut particles {
+                    if !p.grabbed { p.velocity = randomVelocity(2000) }
+                }
+            }
+            if RL.IsKeyPressed(KEY_ONE) { particles = prepareFirstTextParticle(original.to_str() ?? "") }
+            if RL.IsKeyPressed(KEY_TWO) { particles = prepareFirstTextParticle(copyConverted(RL.TextToUpper(original))) }
+            if RL.IsKeyPressed(KEY_THREE) { particles = prepareFirstTextParticle(copyConverted(RL.TextToLower(original))) }
+            if RL.IsKeyPressed(KEY_FOUR) { particles = prepareFirstTextParticle(copyConverted(RL.TextToPascal(snake))) }
+            if RL.IsKeyPressed(KEY_FIVE) { particles = prepareFirstTextParticle(copyConverted(RL.TextToSnake(c"RaylibFunVideogamesProgramming"))) }
+            if RL.IsKeyPressed(KEY_SIX) { particles = prepareFirstTextParticle(copyConverted(RL.TextToCamel(snake))) }
+            let ch = RL.GetCharPressed()
+            if ch >= 65 && ch <= 122 && particles.len() == 1 {
+                sliceByChar(mut particles, galleryChar(ch))
+            }
+            let i: u64 = 0
+            while i < particles.len() {
+                if !particles[i].grabbed {
+                    bounce(mut particles[i], delta, screenWidth.to_f32(), screenHeight.to_f32())
+                } else {
+                    let previous = particles[i].previous
+                    let pos = Vector2 { x: mouse.x - pressOffset.x, y: mouse.y - pressOffset.y }
+                    particles[i].rect.x = pos.x
+                    particles[i].rect.y = pos.y
+                    if delta > 0.0 {
+                        particles[i].velocity = Vector2 { x: (pos.x - previous.x) / delta, y: (pos.y - previous.y) / delta }
+                    }
+                    particles[i].previous = pos
+                    if RL.IsKeyDown(KEY_LEFT_CONTROL) {
+                        let held = i
+                        let j: u64 = 0
+                        while j < particles.len() {
+                            if held != j && RL.CheckCollisionRecs(particles[held].rect, particles[j].rect) {
+                                glueTextParticles(mut particles, held, j)
+                                held = particles.len() - 1
+                            }
+                            j += 1
+                        }
+                    }
+                }
+                i += 1
+            }
+            RL.BeginDrawing()
+            RL.ClearBackground(RAYWHITE)
+            for j in 0..particles.len() {
+                let r = particles[j].rect
+                RL.DrawRectangleRec(Rectangle { x: r.x - BORDER, y: r.y - BORDER, width: r.width + BORDER * 2.0, height: r.height + BORDER * 2.0 }, BLACK)
+                RL.DrawRectangleRec(r, particles[j].color)
+                provide { std.mem.Arena } {
+                    let text = std.ffi.CStr.from_str(particles[j].text) ?? c""
+                    RL.DrawText(text, (r.x + PADDING).to_i32(), (r.y + PADDING).to_i32(), FONT_SIZE, BLACK)
+                }
+            }
+            RL.DrawText(c"grab a text particle by pressing with the mouse and throw it by releasing", 10, 10, 10, DARKGRAY)
+            RL.DrawText(c"slice a text particle by pressing it with the mouse right button", 10, 30, 10, DARKGRAY)
+            RL.DrawText(c"shatter a text particle keeping left shift pressed and pressing it with the mouse right button", 10, 50, 10, DARKGRAY)
+            RL.DrawText(c"glue text particles by grabbing than and keeping left control pressed", 10, 70, 10, DARKGRAY)
+            RL.DrawText(c"1 to 6 to reset", 10, 90, 10, DARKGRAY)
+            RL.DrawText(c"when you have only one text particle, you can slice it by pressing a char", 10, 110, 10, DARKGRAY)
+            provide { std.mem.Arena } { RL.DrawText(galleryText(["TEXT PARTICLE COUNT: ", galleryInt(particles.len().to_i32())]), 10, (RL.GetScreenHeight() - 30), 20, BLACK) }
+            RL.EndDrawing()
+        }
+        RL.CloseWindow()
+        return
+    }
+}

@@ -1,0 +1,67 @@
+// Blood adaptation of core/core_3d_picking.c, not the original. See RAYLIB-LICENSE.
+// Copyright (c) 2015-2025 Ramon Santamaria (@raysan5)
+namespace raylib
+
+pub fn main() {
+    provide { RL, Buffer } {
+        let screenWidth: i32 = 800
+        let screenHeight: i32 = 450
+        RL.InitWindow(screenWidth, screenHeight, c"raylib [core] example - 3d picking")
+        let camera: Camera3D = Camera3D { position: Vector3 { x: 0.0, y: 0.0, z: 0.0 }, target: Vector3 { x: 0.0, y: 0.0, z: 0.0 }, up: Vector3 { x: 0.0, y: 0.0, z: 0.0 }, fovy: 0.0, projection: 0 }
+        camera.position = Vector3 { x: 10.0, y: 10.0, z: 10.0 }
+        camera.target = Vector3 { x: 0.0, y: 0.0, z: 0.0 }
+        camera.up = Vector3 { x: 0.0, y: 1.0, z: 0.0 }
+        camera.fovy = 45.0
+        camera.projection = CAMERA_PERSPECTIVE
+        let cubePosition: Vector3 = Vector3 { x: 0.0, y: 1.0, z: 0.0 }
+        let cubeSize: Vector3 = Vector3 { x: 2.0, y: 2.0, z: 2.0 }
+        let ray: Ray = Ray { position: Vector3 { x: 0.0, y: 0.0, z: 0.0 }, direction: Vector3 { x: 0.0, y: 0.0, z: 0.0 } }
+        let collision: RayCollision = RayCollision { hit: false, distance: 0.0, point: Vector3 { x: 0.0, y: 0.0, z: 0.0 }, normal: Vector3 { x: 0.0, y: 0.0, z: 0.0 } }
+        RL.SetTargetFPS(60)
+        while (!RL.WindowShouldClose()) {
+            if RL.IsCursorHidden() {
+                let cameras_16 = [camera]
+                Buffer.UpdateCamera(mut cameras_16, CAMERA_FIRST_PERSON)
+                camera = cameras_16[0]
+            }
+            if RL.IsMouseButtonPressed(MOUSE_BUTTON_RIGHT) {
+                if RL.IsCursorHidden() {
+                    RL.EnableCursor()
+                } else {
+                    RL.DisableCursor()
+                }
+            }
+            if RL.IsMouseButtonPressed(MOUSE_BUTTON_LEFT) {
+                if (!collision.hit) {
+                    ray = RL.GetScreenToWorldRay(RL.GetMousePosition(), camera)
+                    collision = RL.GetRayCollisionBox(ray, BoundingBox { min: Vector3 { x: (cubePosition.x - (cubeSize.x / 2.0)), y: (cubePosition.y - (cubeSize.y / 2.0)), z: (cubePosition.z - (cubeSize.z / 2.0)) }, max: Vector3 { x: (cubePosition.x + (cubeSize.x / 2.0)), y: (cubePosition.y + (cubeSize.y / 2.0)), z: (cubePosition.z + (cubeSize.z / 2.0)) } })
+                } else {
+                    collision.hit = false
+                }
+            }
+            RL.BeginDrawing()
+            RL.ClearBackground(RAYWHITE)
+            RL.BeginMode3D(camera)
+            if collision.hit {
+                RL.DrawCube(cubePosition, cubeSize.x, cubeSize.y, cubeSize.z, RED)
+                RL.DrawCubeWires(cubePosition, cubeSize.x, cubeSize.y, cubeSize.z, MAROON)
+                RL.DrawCubeWires(cubePosition, (cubeSize.x + 0.2), (cubeSize.y + 0.2), (cubeSize.z + 0.2), GREEN)
+            } else {
+                RL.DrawCube(cubePosition, cubeSize.x, cubeSize.y, cubeSize.z, GRAY)
+                RL.DrawCubeWires(cubePosition, cubeSize.x, cubeSize.y, cubeSize.z, DARKGRAY)
+            }
+            RL.DrawRay(ray, MAROON)
+            RL.DrawGrid(10, 1.0)
+            RL.EndMode3D()
+            RL.DrawText(c"Try clicking on the box with your mouse!", 240, 10, 20, DARKGRAY)
+            if collision.hit {
+                RL.DrawText(c"BOX SELECTED", ((screenWidth - RL.MeasureText(c"BOX SELECTED", 30)) / 2), (((screenHeight).to_f32() * 0.1)).to_i32(), 30, GREEN)
+            }
+            RL.DrawText(c"Right click mouse to toggle camera controls", 10, 430, 10, GRAY)
+            RL.DrawFPS(10, 10)
+            RL.EndDrawing()
+        }
+        RL.CloseWindow()
+        return
+    }
+}

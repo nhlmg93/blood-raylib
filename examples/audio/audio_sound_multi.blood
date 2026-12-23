@@ -1,0 +1,35 @@
+// Blood adaptation of audio/audio_sound_multi.c, not the original. See RAYLIB-LICENSE.
+// Copyright (c) 2023-2025 Jeffery Myers (@JeffM2501)
+namespace raylib
+
+pub fn main() {
+    provide { RL } {
+        let screenWidth: i32 = 800
+        let screenHeight: i32 = 450
+        RL.InitWindow(screenWidth, screenHeight, c"raylib [audio] example - sound multi")
+        RL.InitAudioDevice()
+        let source = RL.LoadSound(c"resources/sound.wav")
+        let sounds: Vec<Sound> = [source]
+        for _ in 1..10 { sounds.push(RL.LoadSoundAlias(source)) }
+        let currentSound: u64 = 0
+        RL.SetTargetFPS(60)
+        while (!RL.WindowShouldClose()) {
+            if RL.IsKeyPressed(KEY_SPACE) {
+                RL.PlaySound(sounds[currentSound])
+                currentSound += 1
+                if (currentSound >= 10) {
+                    currentSound = 0
+                }
+            }
+            RL.BeginDrawing()
+            RL.ClearBackground(RAYWHITE)
+            RL.DrawText(c"Press SPACE to PLAY a WAV sound!", 200, 180, 20, LIGHTGRAY)
+            RL.EndDrawing()
+        }
+        for i in 1..10 { RL.UnloadSoundAlias(sounds[i]) }
+        RL.UnloadSound(source)
+        RL.CloseAudioDevice()
+        RL.CloseWindow()
+        return
+    }
+}

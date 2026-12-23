@@ -1,0 +1,110 @@
+// Blood adaptation of models/models_animation_timing.c, not the original. See RAYLIB-LICENSE.
+// Copyright (c) 2026 Ramon Santamaria (@raysan5)
+namespace raylib
+
+// Raylib fills a single count and owns the returned array until UnloadModelAnimations.
+extern service AnimationLoader {
+    fn LoadModelAnimations(path: std.ffi.CStr, @ptr mut count: [i32]) -> Option<std.ffi.MutPtr<u8>> = "LoadModelAnimations"
+}
+
+fn animationName(animation: ModelAnimation) -> str {
+    let bytes: Vec<u8> = []
+    for i in 0..32 {
+        let ch = animation.name[i]
+        if ch == 0 { break }
+        bytes.push(((ch.to_i32() + 256) % 256).to_u8())
+    }
+    std.text.from_utf8(bytes) ?? ""
+}
+
+pub fn main() {
+    provide { RL, Gui, AnimationLoader, std.Unsafe, Buffer } {
+        let screenWidth: i32 = 800
+        let screenHeight: i32 = 450
+        RL.InitWindow(screenWidth, screenHeight, c"raylib [models] example - animation timing")
+        let camera: Camera3D = Camera3D { position: Vector3 { x: 0.0, y: 0.0, z: 0.0 }, target: Vector3 { x: 0.0, y: 0.0, z: 0.0 }, up: Vector3 { x: 0.0, y: 0.0, z: 0.0 }, fovy: 0.0, projection: 0 }
+        camera.position = Vector3 { x: 6.0, y: 6.0, z: 6.0 }
+        camera.target = Vector3 { x: 0.0, y: 2.0, z: 0.0 }
+        camera.up = Vector3 { x: 0.0, y: 1.0, z: 0.0 }
+        camera.fovy = 45.0
+        camera.projection = CAMERA_PERSPECTIVE
+        let model: Model = RL.LoadModel(c"resources/models/gltf/robot.glb")
+        let position: Vector3 = Vector3 { x: 0.0, y: 0.0, z: 0.0 }
+        let count: [i32; 1] = [0]
+        let .Some(storage) = AnimationLoader.LoadModelAnimations(c"resources/models/gltf/robot.glb", mut count) else {
+            RL.UnloadModel(model)
+            RL.CloseWindow()
+            return
+        }
+        let animCount = count[0]
+        let animations = std.ffi.MutPtr<ModelAnimation>.from_raw(storage.raw())
+        let anims: Vec<ModelAnimation> = []
+        for iAnim in 0..animCount.to_u64() {
+            anims.push(animations.add(iAnim).read())
+        }
+        let animIndex: i32 = 10
+        let animCurrentFrame: f32 = 0.0
+        let animFrameSpeed: f32 = 0.5
+        let animPause: bool = false
+        let names: Vec<str> = []
+        for index in 0..anims.len() { names.push(animationName(anims[index])) }
+        let choices = std.text.join(names, ";")
+        let dropdownEditMode: bool = false
+        let animFrameProgress: f32 = 0.0
+        RL.SetTargetFPS(60)
+        while (!RL.WindowShouldClose()) {
+            let cameras = [camera]
+            Buffer.UpdateCamera(mut cameras, CAMERA_ORBITAL)
+            camera = cameras[0]
+            if RL.IsKeyPressed(KEY_P) {
+                animPause = (!animPause)
+            }
+            if ((!animPause) && (animIndex < animCount)) {
+                animCurrentFrame += animFrameSpeed
+                if (animCurrentFrame >= (anims[animIndex.to_u64()].keyframeCount).to_f32()) {
+                    animCurrentFrame = 0.0
+                }
+                RL.UpdateModelAnimation(model, anims[animIndex.to_u64()], animCurrentFrame)
+            }
+            animFrameProgress = animCurrentFrame
+            RL.BeginDrawing()
+            RL.ClearBackground(RAYWHITE)
+            RL.BeginMode3D(camera)
+            RL.DrawModel(model, position, 1.0, WHITE)
+            RL.DrawGrid(10, 1.0)
+            RL.EndMode3D()
+            Gui.GuiSetStyle(GUI_DROPDOWNBOX, GUI_DROPDOWN_ITEMS_SPACING, 1)
+            if ({
+                let state0: [i32; 1] = [animIndex]
+                let result = provide { std.mem.Arena } { Gui.GuiDropdownBox(Rectangle { x: 10.0, y: 10.0, width: 140.0, height: 24.0 }, galleryText([choices.clone()]), mut state0, dropdownEditMode) }
+                animIndex = state0[0]
+                result
+            } != 0) {
+                dropdownEditMode = (!dropdownEditMode)
+            }
+            let _ = provide { std.mem.Arena } { {
+                let state0: [f32; 1] = [animFrameSpeed]
+                let result = Gui.GuiSlider(Rectangle { x: 260.0, y: 10.0, width: 500.0, height: 24.0 }, .Some(c"FRAME SPEED: "), .Some(galleryText(["x", std.text.fmt_f64_fixed_ties_even((animFrameSpeed).to_f64(), 1)])), mut state0, 0.1, 2.0)
+                animFrameSpeed = state0[0]
+                result
+            } }
+            let _ = provide { std.mem.Arena } { Gui.GuiLabel(Rectangle { x: 10.0, y: ((RL.GetScreenHeight()).to_f32() - 64.0), width: ((RL.GetScreenWidth()).to_f32() - 20.0), height: 24.0 }, galleryText(["CURRENT FRAME: ", std.text.fmt_f64_fixed_ties_even((animFrameProgress).to_f64(), 2), " / ", galleryInt(anims[animIndex.to_u64()].keyframeCount)])) }
+            let _ = {
+                let state0: [f32; 1] = [animFrameProgress]
+                let result = Gui.GuiProgressBar(Rectangle { x: 10.0, y: ((RL.GetScreenHeight()).to_f32() - 40.0), width: ((RL.GetScreenWidth()).to_f32() - 20.0), height: 24.0 }, .None, .None, mut state0, 0.0, (anims[animIndex.to_u64()].keyframeCount).to_f32())
+                animFrameProgress = state0[0]
+                result
+            }
+            let i_2: i32 = 0
+            while (i_2 < anims[animIndex.to_u64()].keyframeCount) {
+                RL.DrawRectangle((10 + (((((RL.GetScreenWidth() - 20)).to_f32() / (anims[animIndex.to_u64()].keyframeCount).to_f32()) * (i_2).to_f32())).to_i32()), (RL.GetScreenHeight() - 40), 1, 24, BLUE)
+                i_2 += 1
+            }
+            RL.EndDrawing()
+        }
+        RL.UnloadModelAnimations(.Some(storage), animCount)
+        RL.UnloadModel(model)
+        RL.CloseWindow()
+        return
+    }
+}

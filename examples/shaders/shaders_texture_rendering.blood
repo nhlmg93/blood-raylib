@@ -1,0 +1,42 @@
+// Blood adaptation of shaders/shaders_texture_rendering.c, not the original. See RAYLIB-LICENSE.
+// Copyright (c) 2019-2025 Michał Ciesielski (@ciessielski) and Ramon Santamaria (@raysan5)
+namespace raylib
+
+extern service Fragment {
+    fn LoadShader(vertex: Option<std.ffi.Ptr<u8>>, fragment: std.ffi.CStr) -> Shader = "LoadShader"
+}
+
+extern service Uniform {
+    fn set_f32(move shader: Shader, location: i32, @ptr data: [f32], kind: i32) = "SetShaderValue"
+}
+
+pub fn main() {
+    provide { RL, Fragment, Uniform } {
+        let screenWidth: i32 = 800
+        let screenHeight: i32 = 450
+        RL.InitWindow(screenWidth, screenHeight, c"raylib [shaders] example - texture rendering")
+        let imBlank: Image = RL.GenImageColor(1024, 1024, BLANK)
+        let texture: Texture = RL.LoadTextureFromImage(imBlank)
+        RL.UnloadImage(imBlank)
+        let shader: Shader = Fragment.LoadShader(.None, c"resources/shaders/glsl330/cubes_panning.fs")
+        let time: f32 = 0.0
+        let timeLoc: i32 = RL.GetShaderLocation(shader, c"uTime")
+        Uniform.set_f32(shader, timeLoc, [time], SHADER_UNIFORM_FLOAT)
+        RL.SetTargetFPS(60)
+        while (!RL.WindowShouldClose()) {
+            time = (RL.GetTime()).to_f32()
+            Uniform.set_f32(shader, timeLoc, [time], SHADER_UNIFORM_FLOAT)
+            RL.BeginDrawing()
+            RL.ClearBackground(RAYWHITE)
+            RL.BeginShaderMode(shader)
+            RL.DrawTexture(texture, 0, 0, WHITE)
+            RL.EndShaderMode()
+            RL.DrawText(c"BACKGROUND is PAINTED and ANIMATED on SHADER!", 10, 10, 20, MAROON)
+            RL.EndDrawing()
+        }
+        RL.UnloadShader(shader)
+        RL.UnloadTexture(texture)
+        RL.CloseWindow()
+        return
+    }
+}

@@ -1,0 +1,13 @@
+.blood/
+.deps/
+__pycache__/
+*.png
+/showcase
+.ruff_cache/
+*.exe
+*.dll
+*.pdb
+*.lib
+*.exp
+*.o
+*.obj

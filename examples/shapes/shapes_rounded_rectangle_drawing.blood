@@ -1,0 +1,89 @@
+// Blood adaptation of shapes/shapes_rounded_rectangle_drawing.c, not the original. See RAYLIB-LICENSE.
+// Copyright (c) 2018-2025 Vlad Adrian (@demizdor) and Ramon Santamaria (@raysan5)
+namespace raylib
+
+pub fn main() {
+    provide { RL, Gui } {
+        let screenWidth: i32 = 800
+        let screenHeight: i32 = 450
+        RL.InitWindow(screenWidth, screenHeight, c"raylib [shapes] example - rounded rectangle drawing")
+        let roundness: f32 = 0.2
+        let width: f32 = 200.0
+        let height: f32 = 100.0
+        let segments: f32 = 0.0
+        let lineThick: f32 = 1.0
+        let drawRect: bool = false
+        let drawRoundedRect: bool = true
+        let drawRoundedLines: bool = false
+        RL.SetTargetFPS(60)
+        while (!RL.WindowShouldClose()) {
+            let rec: Rectangle = Rectangle { x: ((((RL.GetScreenWidth()).to_f32() - width) - 250.0) / 2.0), y: (((RL.GetScreenHeight()).to_f32() - height) / 2.0), width: width, height: height }
+            RL.BeginDrawing()
+            RL.ClearBackground(RAYWHITE)
+            RL.DrawLine(560, 0, 560, RL.GetScreenHeight(), RL.Fade(LIGHTGRAY, 0.6))
+            RL.DrawRectangle(560, 0, (RL.GetScreenWidth() - 500), RL.GetScreenHeight(), RL.Fade(LIGHTGRAY, 0.3))
+            if drawRect {
+                RL.DrawRectangleRec(rec, RL.Fade(GOLD, 0.6))
+            }
+            if drawRoundedRect {
+                RL.DrawRectangleRounded(rec, roundness, (segments).to_i32(), RL.Fade(MAROON, 0.2))
+            }
+            if drawRoundedLines {
+                RL.DrawRectangleRoundedLinesEx(rec, roundness, (segments).to_i32(), lineThick, RL.Fade(MAROON, 0.4))
+            }
+            let _ = provide { std.mem.Arena } { {
+                let state0: [f32; 1] = [width]
+                let result = Gui.GuiSliderBar(Rectangle { x: 640.0, y: 40.0, width: 105.0, height: 20.0 }, .Some(c"Width"), .Some(galleryText([std.text.fmt_f64_fixed_ties_even((width).to_f64(), 2)])), mut state0, 0.0, ((RL.GetScreenWidth()).to_f32() - 300.0))
+                width = state0[0]
+                result
+            } }
+            let _ = provide { std.mem.Arena } { {
+                let state0: [f32; 1] = [height]
+                let result = Gui.GuiSliderBar(Rectangle { x: 640.0, y: 70.0, width: 105.0, height: 20.0 }, .Some(c"Height"), .Some(galleryText([std.text.fmt_f64_fixed_ties_even((height).to_f64(), 2)])), mut state0, 0.0, ((RL.GetScreenHeight()).to_f32() - 50.0))
+                height = state0[0]
+                result
+            } }
+            let _ = provide { std.mem.Arena } { {
+                let state0: [f32; 1] = [roundness]
+                let result = Gui.GuiSliderBar(Rectangle { x: 640.0, y: 140.0, width: 105.0, height: 20.0 }, .Some(c"Roundness"), .Some(galleryText([std.text.fmt_f64_fixed_ties_even((roundness).to_f64(), 2)])), mut state0, 0.0, 1.0)
+                roundness = state0[0]
+                result
+            } }
+            let _ = provide { std.mem.Arena } { {
+                let state0: [f32; 1] = [lineThick]
+                let result = Gui.GuiSliderBar(Rectangle { x: 640.0, y: 170.0, width: 105.0, height: 20.0 }, .Some(c"Thickness"), .Some(galleryText([std.text.fmt_f64_fixed_ties_even((lineThick).to_f64(), 2)])), mut state0, 0.0, 20.0)
+                lineThick = state0[0]
+                result
+            } }
+            let _ = provide { std.mem.Arena } { {
+                let state0: [f32; 1] = [segments]
+                let result = Gui.GuiSliderBar(Rectangle { x: 640.0, y: 240.0, width: 105.0, height: 20.0 }, .Some(c"Segments"), .Some(galleryText([std.text.fmt_f64_fixed_ties_even((segments).to_f64(), 2)])), mut state0, 0.0, 60.0)
+                segments = state0[0]
+                result
+            } }
+            let _ = {
+                let state0: [bool; 1] = [drawRoundedRect]
+                let result = Gui.GuiCheckBox(Rectangle { x: 640.0, y: 320.0, width: 20.0, height: 20.0 }, c"DrawRoundedRect", mut state0)
+                drawRoundedRect = state0[0]
+                result
+            }
+            let _ = {
+                let state0: [bool; 1] = [drawRoundedLines]
+                let result = Gui.GuiCheckBox(Rectangle { x: 640.0, y: 350.0, width: 20.0, height: 20.0 }, c"DrawRoundedLines", mut state0)
+                drawRoundedLines = state0[0]
+                result
+            }
+            let _ = {
+                let state0: [bool; 1] = [drawRect]
+                let result = Gui.GuiCheckBox(Rectangle { x: 640.0, y: 380.0, width: 20.0, height: 20.0 }, c"DrawRect", mut state0)
+                drawRect = state0[0]
+                result
+            }
+            provide { std.mem.Arena } { RL.DrawText(galleryText(["MODE: ", (if (segments >= 4.0) { "MANUAL" } else { "AUTO" })]), 640, 280, 10, (if (segments >= 4.0) { MAROON } else { DARKGRAY })) }
+            RL.DrawFPS(10, 10)
+            RL.EndDrawing()
+        }
+        RL.CloseWindow()
+        return
+    }
+}

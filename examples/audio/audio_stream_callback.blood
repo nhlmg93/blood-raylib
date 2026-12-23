@@ -1,0 +1,92 @@
+// Blood adaptation of audio/audio_stream_callback.c, not the original. See RAYLIB-LICENSE.
+// Copyright (c) 2026 Dan Hoang (@dan-hoang)
+namespace raylib
+
+// Blood 0.0.19: a capturing foreign callback has call-scoped thread-local
+// context (__blood_trap_callback_off_thread); Raylib retains it and invokes
+// it on its mixer thread. A static @c_fn has no userdata parameter for
+// persistent state. Run the DSP on owned blocks before upload instead.
+extern service FloatStream {
+    fn UpdateAudioStream(move stream: AudioStream, @ptr data: [f32], frameCount: i32) = "UpdateAudioStream"
+}
+
+fn synthesize(kind: u64, index: i32, wavelength: i32) -> f32 {
+    let half = wavelength / 2
+    if kind == 0 { return std.f32.sin(6.2831854 * index.to_f32() / wavelength.to_f32()) }
+    if kind == 1 { return if index < half { 1.0 } else { -1.0 } }
+    if kind == 2 {
+        if index < half { return -1.0 + 2.0 * index.to_f32() / half.to_f32() }
+        return 1.0 - 2.0 * (index - half).to_f32() / half.to_f32()
+    }
+    -1.0 + 2.0 * index.to_f32() / wavelength.to_f32()
+}
+
+pub fn main() {
+    provide { RL, FloatStream } {
+        let screenWidth: i32 = 800
+        let screenHeight: i32 = 450
+        RL.InitWindow(screenWidth, screenHeight, c"raylib [audio] example - stream callback")
+        RL.InitAudioDevice()
+        RL.SetAudioStreamBufferSizeDefault(4096)
+        let stream: AudioStream = RL.LoadAudioStream(44100, 32, 1)
+        RL.PlayAudioStream(stream)
+        let names: Vec<str> = ["sine", "square", "triangle", "sawtooth"]
+        let kind: u64 = 0
+        let requested: i32 = 440
+        let frequency: i32 = 440
+        let index: i32 = 0
+        let samples: Vec<f32> = []
+        for _ in 0..4096 { samples.push(0.0) }
+        // Raylib initially marks both halves available, even before the
+        // mixer consumes any samples. Keep the 10 ms tail of each queued
+        // half and display it only when that half has actually played.
+        let tails: Vec<f32> = []
+        let played: Vec<f32> = []
+        for _ in 0..882 { tails.push(0.0) }
+        for _ in 0..441 { played.push(0.0) }
+        let nextHalf: u64 = 0
+        RL.SetTargetFPS(30)
+        while !RL.WindowShouldClose() {
+            if RL.IsKeyDown(KEY_UP) { requested = std.num.min(requested + 10, 12500) }
+            if RL.IsKeyDown(KEY_DOWN) { requested = std.num.max(requested - 10, 20) }
+            if RL.IsKeyPressed(KEY_LEFT) { kind = (kind + 3) % 4 }
+            if RL.IsKeyPressed(KEY_RIGHT) { kind = (kind + 1) % 4 }
+            while RL.IsAudioStreamProcessed(stream) {
+                let wavelength = 44100 / frequency
+                for sample in mut samples {
+                    sample = synthesize(kind, index, wavelength)
+                    index += 1
+                    if index >= wavelength {
+                        index = 0
+                        frequency = requested
+                    }
+                }
+                for i in 0..441 {
+                    let pos = nextHalf * 441 + i
+                    played[i] = tails[pos]
+                    tails[pos] = samples[4096 - 441 + i]
+                }
+                nextHalf = 1 - nextHalf
+                FloatStream.UpdateAudioStream(stream, samples, 4096)
+            }
+            RL.BeginDrawing()
+            RL.ClearBackground(RAYWHITE)
+            provide { std.mem.Arena } {
+                RL.DrawText(galleryText(["frequency: $requested"]), 580, 10, 20, RED)
+                RL.DrawText(galleryText(["wave type: ", names[kind].clone()]), 580, 30, 20, RED)
+            }
+            RL.DrawText(c"Up/down to change frequency", 10, 10, 20, DARKGRAY)
+            RL.DrawText(c"Left/right to change wave type", 10, 30, 20, DARKGRAY)
+            for i in 0..799 {
+                let y0 = 250.0 - 50.0 * played[i * 441 / 800]
+                let y1 = 250.0 - 50.0 * played[(i + 1) * 441 / 800]
+                RL.DrawLineV(Vector2 { x: i.to_f32(), y: y0 }, Vector2 { x: i.to_f32() + 1.0, y: y1 }, RED)
+            }
+            RL.EndDrawing()
+        }
+        RL.UnloadAudioStream(stream)
+        RL.CloseAudioDevice()
+        RL.CloseWindow()
+        return
+    }
+}

@@ -1,0 +1,96 @@
+// Blood adaptation of shapes/shapes_hilbert_curve.c, not the original. See RAYLIB-LICENSE.
+// Copyright (c) 2025 Hamza RAHAL (@hmz-rhl)
+namespace raylib
+
+priv fn hilbertPath(order: i32, size: f32) -> Vec<Vector2> {
+    let side: u64 = 1
+    for _ in 0..order.to_u64() { side *= 2 }
+    let step = size/side.to_f32()
+    let corners = [Vector2 { x: 0.0, y: 0.0 }, Vector2 { x: 0.0, y: 1.0 },
+                   Vector2 { x: 1.0, y: 1.0 }, Vector2 { x: 1.0, y: 0.0 }]
+    let path: Vec<Vector2> = Vec.with_capacity(side*side)
+    for index in 0..(side*side) {
+        let p = corners[index % 4]
+        let quadrant = index/4
+        let span: f32 = 2.0
+        for _ in 1..order.to_u64() {
+            let q = quadrant % 4
+            if q == 0 {
+                p = Vector2 { x: p.y, y: p.x }
+            } else if q == 3 {
+                p = Vector2 { x: 2.0*span - 1.0 - p.y, y: span - 1.0 - p.x }
+            } else {
+                if q == 2 { p.x += span }
+                p.y += span
+            }
+            span *= 2.0
+            quadrant /= 4
+        }
+        path.push(Vector2 { x: p.x*step + step/2.0, y: p.y*step + step/2.0 })
+    }
+    path
+}
+
+pub fn main() {
+    provide { RL, Gui } {
+        let screenWidth: i32 = 800
+        let screenHeight: i32 = 450
+        RL.InitWindow(screenWidth, screenHeight, c"raylib [shapes] example - hilbert curve")
+        let order: i32 = 2
+        let size: f32 = (RL.GetScreenHeight()).to_f32()
+        let path = hilbertPath(order, size)
+        let prevOrder: i32 = order
+        let prevSize: i32 = (size).to_i32()
+        let counter: u64 = 0
+        let thick: f32 = 2.0
+        let animate: bool = true
+        RL.SetTargetFPS(60)
+        while (!RL.WindowShouldClose()) {
+            if ((prevOrder != order) || (prevSize != (size).to_i32())) {
+                path = hilbertPath(order, size)
+                if animate {
+                    counter = 0
+                } else {
+                    counter = path.len()
+                }
+                prevOrder = order
+                prevSize = (size).to_i32()
+            }
+            RL.BeginDrawing()
+            RL.ClearBackground(RAYWHITE)
+            let visible = std.num.min(counter + 1, path.len())
+            for i in 1..visible {
+                let hue = (i.to_f32()/path.len().to_f32())*360.0
+                RL.DrawLineEx(path[i], path[i-1], thick, RL.ColorFromHSV(hue, 1.0, 1.0))
+            }
+            if counter < path.len() { counter += 1 }
+            let _ = {
+                let state0: [bool; 1] = [animate]
+                let result = Gui.GuiCheckBox(Rectangle { x: 450.0, y: 50.0, width: 20.0, height: 20.0 }, c"ANIMATE GENERATION ON CHANGE", mut state0)
+                animate = state0[0]
+                result
+            }
+            let _ = {
+                let state0: [i32; 1] = [order]
+                let result = Gui.GuiSpinner(Rectangle { x: 585.0, y: 100.0, width: 180.0, height: 30.0 }, c"HILBERT CURVE ORDER:  ", mut state0, 2, 8, false)
+                order = state0[0]
+                result
+            }
+            let _ = {
+                let state0: [f32; 1] = [thick]
+                let result = Gui.GuiSlider(Rectangle { x: 524.0, y: 150.0, width: 240.0, height: 24.0 }, .Some(c"THICKNESS:  "), .None, mut state0, 1.0, 10.0)
+                thick = state0[0]
+                result
+            }
+            let _ = {
+                let state0: [f32; 1] = [size]
+                let result = Gui.GuiSlider(Rectangle { x: 524.0, y: 190.0, width: 240.0, height: 24.0 }, .Some(c"TOTAL SIZE: "), .None, mut state0, 10.0, ((RL.GetScreenHeight()).to_f32() * 1.5))
+                size = state0[0]
+                result
+            }
+            RL.EndDrawing()
+        }
+        RL.CloseWindow()
+        return
+    }
+}

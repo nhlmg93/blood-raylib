@@ -1,0 +1,53 @@
+// Blood adaptation of textures/textures_sprite_stacking.c, not the original. See RAYLIB-LICENSE.
+// Copyright (c) 2025 Robin (@RobinsAviary)
+namespace raylib
+
+fn as_i32_from_u32(v: u32) -> i32 { v.to_i32() }
+pub fn main() {
+    provide { RL } {
+        let screenWidth: i32 = 800
+        let screenHeight: i32 = 450
+        RL.InitWindow(screenWidth, screenHeight, c"raylib [textures] example - sprite stacking")
+        let texBooth: Texture = RL.LoadTexture(c"resources/booth.png")
+        let stackScale: f32 = 3.0
+        let stackSpacing: f32 = 2.0
+        let stackCount: u32 = 122
+        let rotationSpeed: f32 = 30.0
+        let rotation: f32 = 0.0
+        let speedChange: f32 = 0.25
+        RL.SetTargetFPS(60)
+        while (!RL.WindowShouldClose()) {
+            stackSpacing += (RL.GetMouseWheelMove() * 0.1)
+            stackSpacing = Clamp(stackSpacing, 0.0, 5.0)
+            if (RL.IsKeyDown(KEY_LEFT) || RL.IsKeyDown(KEY_A)) {
+                rotationSpeed -= speedChange
+            }
+            if (RL.IsKeyDown(KEY_RIGHT) || RL.IsKeyDown(KEY_D)) {
+                rotationSpeed += speedChange
+            }
+            rotation += (rotationSpeed * RL.GetFrameTime())
+            RL.BeginDrawing()
+            RL.ClearBackground(RAYWHITE)
+            let frameWidth: f32 = (texBooth.width).to_f32()
+            let frameHeight: f32 = ((texBooth.height).to_f32() / (stackCount).to_f32())
+            let scaledWidth: f32 = (frameWidth * stackScale)
+            let scaledHeight: f32 = (frameHeight * stackScale)
+            let i: i32 = as_i32_from_u32((stackCount - 1))
+            while (i >= 0) {
+                let source: Rectangle = Rectangle { x: 0.0, y: ((i).to_f32() * frameHeight), width: frameWidth, height: frameHeight }
+                let dest: Rectangle = Rectangle { x: ((screenWidth).to_f32() / 2.0), y: ((((screenHeight).to_f32() / 2.0) + ((i).to_f32() * stackSpacing)) - ((stackSpacing * (stackCount).to_f32()) / 2.0)), width: scaledWidth, height: scaledHeight }
+                let origin: Vector2 = Vector2 { x: (scaledWidth / 2.0), y: (scaledHeight / 2.0) }
+                RL.DrawTexturePro(texBooth, source, dest, origin, rotation, WHITE)
+                i -= 1
+            }
+            RL.DrawText(c"A/D to spin\nmouse wheel to change separation (aka 'angle')", 10, 10, 20, DARKGRAY)
+            provide { std.mem.Arena } { RL.DrawText(galleryText(["current spacing: ", std.text.fmt_f64_fixed_ties_even((stackSpacing).to_f64(), 1)]), 10, 50, 20, DARKGRAY) }
+            provide { std.mem.Arena } { RL.DrawText(galleryText(["current speed: ", std.text.fmt_f64_fixed_ties_even((rotationSpeed).to_f64(), 2)]), 10, 70, 20, DARKGRAY) }
+            RL.DrawText(c"redbooth model (c) kluchek under cc 4.0", 10, 420, 20, DARKGRAY)
+            RL.EndDrawing()
+        }
+        RL.UnloadTexture(texBooth)
+        RL.CloseWindow()
+        return
+    }
+}

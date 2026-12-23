@@ -1,0 +1,192 @@
+// Blood adaptation of core/core_window_flags.c, not the original. See RAYLIB-LICENSE.
+// Copyright (c) 2020-2025 Ramon Santamaria (@raysan5)
+namespace raylib
+
+pub fn main() {
+    provide { RL } {
+        let screenWidth: i32 = 800
+        let screenHeight: i32 = 450
+        RL.InitWindow(screenWidth, screenHeight, c"raylib [core] example - window flags")
+        let ballPosition: Vector2 = Vector2 { x: ((RL.GetScreenWidth()).to_f32() / 2.0), y: ((RL.GetScreenHeight()).to_f32() / 2.0) }
+        let ballSpeed: Vector2 = Vector2 { x: 5.0, y: 4.0 }
+        let ballRadius: f32 = 20.0
+        let framesCounter: i32 = 0
+        RL.SetTargetFPS(60)
+        while (!RL.WindowShouldClose()) {
+            if RL.IsKeyPressed(KEY_F) {
+                RL.ToggleFullscreen()
+            }
+            if RL.IsKeyPressed(KEY_R) {
+                if RL.IsWindowState(FLAG_WINDOW_RESIZABLE) {
+                    RL.ClearWindowState(FLAG_WINDOW_RESIZABLE)
+                } else {
+                    RL.SetWindowState(FLAG_WINDOW_RESIZABLE)
+                }
+            }
+            if RL.IsKeyPressed(KEY_D) {
+                if RL.IsWindowState(FLAG_WINDOW_UNDECORATED) {
+                    RL.ClearWindowState(FLAG_WINDOW_UNDECORATED)
+                } else {
+                    RL.SetWindowState(FLAG_WINDOW_UNDECORATED)
+                }
+            }
+            if RL.IsKeyPressed(KEY_H) {
+                if (!RL.IsWindowState(FLAG_WINDOW_HIDDEN)) {
+                    RL.SetWindowState(FLAG_WINDOW_HIDDEN)
+                }
+                framesCounter = 0
+            }
+            if RL.IsWindowState(FLAG_WINDOW_HIDDEN) {
+                framesCounter += 1
+                if (framesCounter >= 240) {
+                    RL.ClearWindowState(FLAG_WINDOW_HIDDEN)
+                }
+            }
+            if RL.IsKeyPressed(KEY_N) {
+                if (!RL.IsWindowState(FLAG_WINDOW_MINIMIZED)) {
+                    RL.MinimizeWindow()
+                }
+                framesCounter = 0
+            }
+            if RL.IsWindowState(FLAG_WINDOW_MINIMIZED) {
+                framesCounter += 1
+                if (framesCounter >= 240) {
+                    RL.RestoreWindow()
+                    framesCounter = 0
+                }
+            }
+            if RL.IsKeyPressed(KEY_M) {
+                if RL.IsWindowState(FLAG_WINDOW_MAXIMIZED) {
+                    RL.RestoreWindow()
+                } else {
+                    RL.MaximizeWindow()
+                }
+            }
+            if RL.IsKeyPressed(KEY_U) {
+                if RL.IsWindowState(FLAG_WINDOW_UNFOCUSED) {
+                    RL.ClearWindowState(FLAG_WINDOW_UNFOCUSED)
+                } else {
+                    RL.SetWindowState(FLAG_WINDOW_UNFOCUSED)
+                }
+            }
+            if RL.IsKeyPressed(KEY_T) {
+                if RL.IsWindowState(FLAG_WINDOW_TOPMOST) {
+                    RL.ClearWindowState(FLAG_WINDOW_TOPMOST)
+                } else {
+                    RL.SetWindowState(FLAG_WINDOW_TOPMOST)
+                }
+            }
+            if RL.IsKeyPressed(KEY_A) {
+                if RL.IsWindowState(FLAG_WINDOW_ALWAYS_RUN) {
+                    RL.ClearWindowState(FLAG_WINDOW_ALWAYS_RUN)
+                } else {
+                    RL.SetWindowState(FLAG_WINDOW_ALWAYS_RUN)
+                }
+            }
+            if RL.IsKeyPressed(KEY_V) {
+                if RL.IsWindowState(FLAG_VSYNC_HINT) {
+                    RL.ClearWindowState(FLAG_VSYNC_HINT)
+                } else {
+                    RL.SetWindowState(FLAG_VSYNC_HINT)
+                }
+            }
+            if RL.IsKeyPressed(KEY_B) {
+                RL.ToggleBorderlessWindowed()
+            }
+            ballPosition.x += ballSpeed.x
+            ballPosition.y += ballSpeed.y
+            if ((ballPosition.x >= ((RL.GetScreenWidth()).to_f32() - ballRadius)) || (ballPosition.x <= ballRadius)) {
+                ballSpeed.x *= (-1.0)
+            }
+            if ((ballPosition.y >= ((RL.GetScreenHeight()).to_f32() - ballRadius)) || (ballPosition.y <= ballRadius)) {
+                ballSpeed.y *= (-1.0)
+            }
+            RL.BeginDrawing()
+            if RL.IsWindowState(FLAG_WINDOW_TRANSPARENT) {
+                RL.ClearBackground(BLANK)
+            } else {
+                RL.ClearBackground(RAYWHITE)
+            }
+            RL.DrawCircleV(ballPosition, ballRadius, MAROON)
+            RL.DrawRectangleLinesEx(Rectangle { x: 0.0, y: 0.0, width: (RL.GetScreenWidth()).to_f32(), height: (RL.GetScreenHeight()).to_f32() }, 4.0, RAYWHITE)
+            RL.DrawCircleV(RL.GetMousePosition(), 10.0, DARKBLUE)
+            RL.DrawFPS(10, 10)
+            provide { std.mem.Arena } { RL.DrawText(galleryText(["Screen Size: [", galleryInt(RL.GetScreenWidth()), ", ", galleryInt(RL.GetScreenHeight()), "]"]), 10, 40, 10, GREEN) }
+            RL.DrawText(c"Following flags can be set after window creation:", 10, 60, 10, GRAY)
+            if RL.IsWindowState(FLAG_FULLSCREEN_MODE) {
+                RL.DrawText(c"[F] FLAG_FULLSCREEN_MODE: on", 10, 80, 10, LIME)
+            } else {
+                RL.DrawText(c"[F] FLAG_FULLSCREEN_MODE: off", 10, 80, 10, MAROON)
+            }
+            if RL.IsWindowState(FLAG_WINDOW_RESIZABLE) {
+                RL.DrawText(c"[R] FLAG_WINDOW_RESIZABLE: on", 10, 100, 10, LIME)
+            } else {
+                RL.DrawText(c"[R] FLAG_WINDOW_RESIZABLE: off", 10, 100, 10, MAROON)
+            }
+            if RL.IsWindowState(FLAG_WINDOW_UNDECORATED) {
+                RL.DrawText(c"[D] FLAG_WINDOW_UNDECORATED: on", 10, 120, 10, LIME)
+            } else {
+                RL.DrawText(c"[D] FLAG_WINDOW_UNDECORATED: off", 10, 120, 10, MAROON)
+            }
+            if RL.IsWindowState(FLAG_WINDOW_HIDDEN) {
+                RL.DrawText(c"[H] FLAG_WINDOW_HIDDEN: on", 10, 140, 10, LIME)
+            } else {
+                RL.DrawText(c"[H] FLAG_WINDOW_HIDDEN: off (hides for 3 seconds)", 10, 140, 10, MAROON)
+            }
+            if RL.IsWindowState(FLAG_WINDOW_MINIMIZED) {
+                RL.DrawText(c"[N] FLAG_WINDOW_MINIMIZED: on", 10, 160, 10, LIME)
+            } else {
+                RL.DrawText(c"[N] FLAG_WINDOW_MINIMIZED: off (restores after 3 seconds)", 10, 160, 10, MAROON)
+            }
+            if RL.IsWindowState(FLAG_WINDOW_MAXIMIZED) {
+                RL.DrawText(c"[M] FLAG_WINDOW_MAXIMIZED: on", 10, 180, 10, LIME)
+            } else {
+                RL.DrawText(c"[M] FLAG_WINDOW_MAXIMIZED: off", 10, 180, 10, MAROON)
+            }
+            if RL.IsWindowState(FLAG_WINDOW_UNFOCUSED) {
+                RL.DrawText(c"[U] FLAG_WINDOW_UNFOCUSED: on", 10, 200, 10, LIME)
+            } else {
+                RL.DrawText(c"[U] FLAG_WINDOW_UNFOCUSED: off", 10, 200, 10, MAROON)
+            }
+            if RL.IsWindowState(FLAG_WINDOW_TOPMOST) {
+                RL.DrawText(c"[T] FLAG_WINDOW_TOPMOST: on", 10, 220, 10, LIME)
+            } else {
+                RL.DrawText(c"[T] FLAG_WINDOW_TOPMOST: off", 10, 220, 10, MAROON)
+            }
+            if RL.IsWindowState(FLAG_WINDOW_ALWAYS_RUN) {
+                RL.DrawText(c"[A] FLAG_WINDOW_ALWAYS_RUN: on", 10, 240, 10, LIME)
+            } else {
+                RL.DrawText(c"[A] FLAG_WINDOW_ALWAYS_RUN: off", 10, 240, 10, MAROON)
+            }
+            if RL.IsWindowState(FLAG_VSYNC_HINT) {
+                RL.DrawText(c"[V] FLAG_VSYNC_HINT: on", 10, 260, 10, LIME)
+            } else {
+                RL.DrawText(c"[V] FLAG_VSYNC_HINT: off", 10, 260, 10, MAROON)
+            }
+            if RL.IsWindowState(FLAG_BORDERLESS_WINDOWED_MODE) {
+                RL.DrawText(c"[B] FLAG_BORDERLESS_WINDOWED_MODE: on", 10, 280, 10, LIME)
+            } else {
+                RL.DrawText(c"[B] FLAG_BORDERLESS_WINDOWED_MODE: off", 10, 280, 10, MAROON)
+            }
+            RL.DrawText(c"Following flags can only be set before window creation:", 10, 320, 10, GRAY)
+            if RL.IsWindowState(FLAG_WINDOW_HIGHDPI) {
+                RL.DrawText(c"FLAG_WINDOW_HIGHDPI: on", 10, 340, 10, LIME)
+            } else {
+                RL.DrawText(c"FLAG_WINDOW_HIGHDPI: off", 10, 340, 10, MAROON)
+            }
+            if RL.IsWindowState(FLAG_WINDOW_TRANSPARENT) {
+                RL.DrawText(c"FLAG_WINDOW_TRANSPARENT: on", 10, 360, 10, LIME)
+            } else {
+                RL.DrawText(c"FLAG_WINDOW_TRANSPARENT: off", 10, 360, 10, MAROON)
+            }
+            if RL.IsWindowState(FLAG_MSAA_4X_HINT) {
+                RL.DrawText(c"FLAG_MSAA_4X_HINT: on", 10, 380, 10, LIME)
+            } else {
+                RL.DrawText(c"FLAG_MSAA_4X_HINT: off", 10, 380, 10, MAROON)
+            }
+            RL.EndDrawing()
+        }
+        RL.CloseWindow()
+        return
+    }
+}

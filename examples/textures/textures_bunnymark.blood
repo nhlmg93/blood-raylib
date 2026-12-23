@@ -1,0 +1,67 @@
+// Blood adaptation of textures/textures_bunnymark.c, not the original. See RAYLIB-LICENSE.
+// Copyright (c) 2014-2025 Ramon Santamaria (@raysan5)
+namespace raylib
+
+@derive(Copy)
+priv struct Bunny {
+    position: Vector2
+    speed: Vector2
+    color: Color
+}
+
+pub fn main() {
+    provide { RL } {
+        let screenWidth: i32 = 800
+        let screenHeight: i32 = 450
+        RL.InitWindow(screenWidth, screenHeight, c"raylib [textures] example - bunnymark")
+        let texBunny: Texture = RL.LoadTexture(c"resources/raybunny.png")
+        let bunnies: Vec<Bunny> = Vec.with_capacity(80000)
+        let paused: bool = false
+        RL.SetTargetFPS(0)
+        while (!RL.WindowShouldClose()) {
+            if RL.IsMouseButtonDown(MOUSE_BUTTON_LEFT) {
+                for _ in 0..100 {
+                    if bunnies.len() >= 80000 { break }
+                    let position = RL.GetMousePosition()
+                    let speed = Vector2 {
+                        x: RL.GetRandomValue(-250, 250).to_f32(),
+                        y: RL.GetRandomValue(-250, 250).to_f32()
+                    }
+                    let color = Color {
+                        r: RL.GetRandomValue(50, 240).to_u8(),
+                        g: RL.GetRandomValue(80, 240).to_u8(),
+                        b: RL.GetRandomValue(100, 240).to_u8(), a: 255
+                    }
+                    bunnies.push(Bunny { position: position, speed: speed, color: color })
+                }
+            }
+            if RL.IsKeyPressed(KEY_P) { paused = !paused }
+            if !paused {
+                let dt = RL.GetFrameTime()
+                let w = RL.GetScreenWidth().to_f32()
+                let h = RL.GetScreenHeight().to_f32()
+                for bunny in mut bunnies {
+                    bunny.position.x += bunny.speed.x * dt
+                    bunny.position.y += bunny.speed.y * dt
+                    let x = bunny.position.x + texBunny.width.to_f32() / 2.0
+                    let y = bunny.position.y + texBunny.height.to_f32() / 2.0
+                    if x > w || x < 0.0 { bunny.speed.x *= -1.0 }
+                    if y > h || y < 40.0 { bunny.speed.y *= -1.0 }
+                }
+            }
+            RL.BeginDrawing()
+            RL.ClearBackground(RAYWHITE)
+            for bunny in bunnies {
+                RL.DrawTexture(texBunny, bunny.position.x.to_i32(), bunny.position.y.to_i32(), bunny.color)
+            }
+            let bunniesCount = bunnies.len().to_i32()
+            RL.DrawRectangle(0, 0, screenWidth, 40, BLACK)
+            provide { std.mem.Arena } { RL.DrawText(galleryText(["bunnies: ", galleryInt(bunniesCount)]), 120, 10, 20, GREEN) }
+            provide { std.mem.Arena } { RL.DrawText(galleryText(["batched draw calls: ", galleryInt((1 + (bunniesCount / 8192)))]), 320, 10, 20, MAROON) }
+            RL.DrawFPS(10, 10)
+            RL.EndDrawing()
+        }
+        RL.UnloadTexture(texBunny)
+        RL.CloseWindow()
+    }
+}

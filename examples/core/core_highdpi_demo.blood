@@ -1,0 +1,82 @@
+// Blood adaptation of core/core_highdpi_demo.c, not the original. See RAYLIB-LICENSE.
+// Copyright (c) 2025 Jonathan Marler (@marler8997)
+namespace raylib
+
+fn DrawTextCenter(text: std.ffi.CStr, x: i32, y: i32, fontSize: i32, color: Color) needs { RL } {
+    let size = RL.MeasureTextEx(RL.GetFontDefault(), text, fontSize.to_f32(), 3.0)
+    let pos = Vector2 { x: x.to_f32() - size.x / 2.0, y: y.to_f32() - size.y / 2.0 }
+    RL.DrawTextEx(RL.GetFontDefault(), text, pos, fontSize.to_f32(), 3.0, color)
+}
+
+pub fn main() {
+    provide { RL } {
+        let screenWidth: i32 = 800
+        let screenHeight: i32 = 450
+        RL.SetConfigFlags((FLAG_WINDOW_HIGHDPI | FLAG_WINDOW_RESIZABLE))
+        RL.InitWindow(screenWidth, screenHeight, c"raylib [core] example - highdpi demo")
+        RL.SetWindowMinSize(450, 450)
+        let logicalGridDescY: i32 = 120
+        let logicalGridLabelY: i32 = (logicalGridDescY + 30)
+        let logicalGridTop: i32 = (logicalGridLabelY + 30)
+        let logicalGridBottom: i32 = (logicalGridTop + 80)
+        let pixelGridTop: i32 = (logicalGridBottom - 20)
+        let pixelGridBottom: i32 = (pixelGridTop + 80)
+        let pixelGridLabelY: i32 = (pixelGridBottom + 30)
+        let pixelGridDescY: i32 = (pixelGridLabelY + 30)
+        let cellSize: i32 = 50
+        RL.SetTargetFPS(60)
+        while (!RL.WindowShouldClose()) {
+            let monitorCount: i32 = RL.GetMonitorCount()
+            if ((monitorCount > 1) && RL.IsKeyPressed(KEY_N)) {
+                RL.SetWindowMonitor(((RL.GetCurrentMonitor() + 1) % monitorCount))
+            }
+            let currentMonitor: i32 = RL.GetCurrentMonitor()
+            let dpiScale: Vector2 = RL.GetWindowScaleDPI()
+            let renderWidth: i32 = RL.GetRenderWidth()
+            let renderToLogicalX: f32 = (if (renderWidth > 0) { ((RL.GetScreenWidth()).to_f32() / (renderWidth).to_f32()) } else { 1.0 })
+            let pixelCellWidth: i32 = (((cellSize).to_f32() * renderToLogicalX)).to_i32()
+            RL.BeginDrawing()
+            RL.ClearBackground(RAYWHITE)
+            let windowCenter: i32 = (RL.GetScreenWidth() / 2)
+            provide { std.mem.Arena } { DrawTextCenter(galleryText(["Dpi Scale: ", std.text.fmt_f64_fixed_ties_even((dpiScale.x).to_f64(), 6)]), windowCenter, 30, 40, DARKGRAY) }
+            provide { std.mem.Arena } { DrawTextCenter(galleryText(["Monitor: ", galleryInt((currentMonitor + 1)), "/", galleryInt(monitorCount), " ([N] next monitor)"]), windowCenter, 70, 20, LIGHTGRAY) }
+            provide { std.mem.Arena } { DrawTextCenter(galleryText(["Window is ", galleryInt(RL.GetScreenWidth()), " \"logical points\" wide"]), windowCenter, logicalGridDescY, 20, ORANGE) }
+            let odd: bool = true
+            let i: i32 = cellSize
+            while (i < RL.GetScreenWidth()) {
+                if odd {
+                    RL.DrawRectangle(i, logicalGridTop, cellSize, (logicalGridBottom - logicalGridTop), ORANGE)
+                }
+                provide { std.mem.Arena } { DrawTextCenter(galleryText([galleryInt(i)]), i, logicalGridLabelY, 10, LIGHTGRAY) }
+                RL.DrawLine(i, (logicalGridLabelY + 10), i, logicalGridBottom, GRAY)
+                i += cellSize
+                odd = (!odd)
+            }
+            odd = true
+            let minTextSpace: i32 = 30
+            let lastTextX: i32 = (-minTextSpace)
+            let i_2: i32 = cellSize
+            while (i_2 < renderWidth) {
+                let x: i32 = (((i_2).to_f32() * renderToLogicalX)).to_i32()
+                if odd {
+                    RL.DrawRectangle(x, pixelGridTop, pixelCellWidth, (pixelGridBottom - pixelGridTop), Color { r: 0, g: 121, b: 241, a: 100 })
+                }
+                RL.DrawLine(x, pixelGridTop, x, (pixelGridLabelY - 10), GRAY)
+                if ((x - lastTextX) >= minTextSpace) {
+                    provide { std.mem.Arena } { DrawTextCenter(galleryText([galleryInt(i_2)]), x, pixelGridLabelY, 10, LIGHTGRAY) }
+                    lastTextX = x
+                }
+                i_2 += cellSize
+                odd = (!odd)
+            }
+            provide { std.mem.Arena } { DrawTextCenter(galleryText(["Window is ", galleryInt(renderWidth), " \"physical pixels\" wide"]), windowCenter, pixelGridDescY, 20, BLUE) }
+            let text: std.ffi.CStr = c"Can you see this?"
+            let size: Vector2 = RL.MeasureTextEx(RL.GetFontDefault(), text, 20.0, 3.0)
+            let pos: Vector2 = Vector2 { x: (((RL.GetScreenWidth()).to_f32() - size.x) - 5.0), y: (((RL.GetScreenHeight()).to_f32() - size.y) - 5.0) }
+            RL.DrawTextEx(RL.GetFontDefault(), text, pos, 20.0, 3.0, LIGHTGRAY)
+            RL.EndDrawing()
+        }
+        RL.CloseWindow()
+        return
+    }
+}

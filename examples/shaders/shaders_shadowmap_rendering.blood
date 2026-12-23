@@ -1,0 +1,201 @@
+// Blood adaptation of shaders/shaders_shadowmap_rendering.c, not the original. See RAYLIB-LICENSE.
+// Copyright (c) 2023-2025 TheManTheMythTheGameDev (@TheManTheMythTheGameDev)
+// Example contributed by TheManTheMythTheGameDev (@TheManTheMythTheGameDev) and reviewed by Ramon Santamaria (@raysan5)
+// License: zlib/libpng.
+namespace raylib
+
+fn slot_locs(owner: Shader, index: i32) -> std.ffi.MutPtr<i32> needs { std.Unsafe } {
+    assert index >= 0 && index < 32 && !owner.locs.is_null()
+    std.ffi.MutPtr<i32>.from_raw(owner.locs.raw()).add(index.to_u64())
+}
+
+extern service ShaderData {
+    fn SetShaderValue(move shader: Shader, location: i32, @ptr data: [f32], kind: i32) = "SetShaderValue"
+    fn rlSetUniform(loc: i32, @ptr data: [i32], kind: i32, count: i32) = "rlSetUniform"
+    fn LoadModelAnimations(path: std.ffi.CStr, @ptr mut count: [i32]) -> Option<std.ffi.MutPtr<u8>> = "LoadModelAnimations"
+}
+
+fn slot_materials(owner: Model, index: i32) -> std.ffi.MutPtr<Material> needs { std.Unsafe } {
+    assert index >= 0 && index < owner.materialCount && !owner.materials.is_null()
+    std.ffi.MutPtr<Material>.from_raw(owner.materials.raw()).add(index.to_u64())
+}
+
+fn set_Material_shader(slot: std.ffi.MutPtr<Material>, next: Shader) needs { std.Unsafe } {
+    let current = slot.read()
+    current.shader = next
+    slot.write(current)
+}
+
+extern service Uniform {
+    fn set_Vector3(move shader: Shader, location: i32, @ptr data: [Vector3], kind: i32) = "SetShaderValue"
+    fn set_Vector4(move shader: Shader, location: i32, @ptr data: [Vector4], kind: i32) = "SetShaderValue"
+    fn set_i32(move shader: Shader, location: i32, @ptr data: [i32], kind: i32) = "SetShaderValue"
+}
+
+// Use a sampleable depth texture instead of the usual renderbuffer.
+fn loadShadowMap(width: i32, height: i32) -> RenderTexture needs { RL } {
+    let id = RL.rlLoadFramebuffer()
+    let empty = Texture { id: 0, width: 0, height: 0, format: 0, mipmaps: 0 }
+    // BeginTextureMode uses the color attachment dimensions for the viewport,
+    // even when only a depth texture is attached.
+    let color = Texture { id: 0, width: width, height: height, format: 0, mipmaps: 0 }
+    if id == 0 {
+        RL.TraceLog(LOG_WARNING, c"FBO: Framebuffer object can not be created")
+        return RenderTexture { id: id, texture: color, depth: empty }
+    }
+    RL.rlEnableFramebuffer(id)
+    // DEPTH_COMPONENT_24BIT has no named raylib pixel format.
+    let depth = Texture {
+        id: RL.rlLoadTextureDepth(width, height, false),
+        width: width, height: height, format: 19, mipmaps: 1
+    }
+    RL.rlFramebufferAttach(id, depth.id, RL_ATTACHMENT_DEPTH, RL_ATTACHMENT_TEXTURE2D, 0)
+    if RL.rlFramebufferComplete(id) {
+        provide { std.mem.Arena } {
+            RL.TraceLog(LOG_INFO, galleryText(["FBO: [ID $id] Framebuffer object created successfully"]))
+        }
+    }
+    RL.rlDisableFramebuffer()
+    RenderTexture { id: id, texture: color, depth: depth }
+}
+
+fn unloadShadowMap(target: RenderTexture) needs { RL } {
+    if target.id > 0 {
+        // rlgl frees the attached depth texture with the framebuffer.
+        RL.rlUnloadFramebuffer(target.id)
+    }
+}
+
+fn drawScene(cube: Model, robot: Model) needs { RL } {
+    let up = Vector3 { x: 0.0, y: 1.0, z: 0.0 }
+    RL.DrawModelEx(cube, Vector3Zero(), up, 0.0, Vector3 { x: 10.0, y: 1.0, z: 10.0 }, BLUE)
+    RL.DrawModelEx(cube, Vector3 { x: 1.5, y: 1.0, z: -1.5 }, up, 0.0, Vector3One(), WHITE)
+    RL.DrawModelEx(robot, Vector3 { x: 0.0, y: 0.5, z: 0.0 }, up, 0.0, Vector3One(), RED)
+}
+
+pub fn main() {
+    provide { RL, ShaderData, Uniform, std.Unsafe, Buffer } {
+        let screenWidth: i32 = 800
+        let screenHeight: i32 = 450
+        RL.SetConfigFlags(FLAG_MSAA_4X_HINT)
+        RL.InitWindow(screenWidth, screenHeight, c"raylib [shaders] example - shadowmap rendering")
+        let camera = Camera3D {
+            position: Vector3 { x: 10.0, y: 10.0, z: 10.0 },
+            target: Vector3Zero(),
+            projection: CAMERA_PERSPECTIVE,
+            up: Vector3 { x: 0.0, y: 1.0, z: 0.0 },
+            fovy: 45.0
+        }
+        let shadowShader: Shader = RL.LoadShader(c"resources/shaders/glsl330/shadowmap.vs", c"resources/shaders/glsl330/shadowmap.fs")
+        slot_locs(shadowShader, SHADER_LOC_VECTOR_VIEW).write(RL.GetShaderLocation(shadowShader, c"viewPos"))
+        let lightDir: Vector3 = Vector3Normalize(Vector3 { x: 0.35, y: (-1.0), z: (-0.35) })
+        let lightColor: Color = WHITE
+        let lightColorNormalized: Vector4 = RL.ColorNormalize(lightColor)
+        let lightDirLoc: i32 = RL.GetShaderLocation(shadowShader, c"lightDir")
+        let lightColLoc: i32 = RL.GetShaderLocation(shadowShader, c"lightColor")
+        Uniform.set_Vector3(shadowShader, lightDirLoc, [lightDir], SHADER_UNIFORM_VEC3)
+        Uniform.set_Vector4(shadowShader, lightColLoc, [lightColorNormalized], SHADER_UNIFORM_VEC4)
+        let ambientLoc: i32 = RL.GetShaderLocation(shadowShader, c"ambient")
+        let ambient: [f32; 4] = [0.1, 0.1, 0.1, 1.0]
+        ShaderData.SetShaderValue(shadowShader, ambientLoc, ambient, SHADER_UNIFORM_VEC4)
+        let lightVPLoc: i32 = RL.GetShaderLocation(shadowShader, c"lightVP")
+        let shadowMapLoc: i32 = RL.GetShaderLocation(shadowShader, c"shadowMap")
+        let shadowMapResolution: i32 = 1024
+        Uniform.set_i32(shadowShader, RL.GetShaderLocation(shadowShader, c"shadowMapResolution"), [shadowMapResolution], SHADER_UNIFORM_INT)
+        let cube: Model = RL.LoadModelFromMesh(RL.GenMeshCube(1.0, 1.0, 1.0))
+        set_Material_shader(slot_materials(cube, 0), shadowShader)
+        let robot: Model = RL.LoadModel(c"resources/models/robot.glb")
+        let i: i32 = 0
+        while (i < robot.materialCount) {
+            set_Material_shader(slot_materials(robot, i), shadowShader)
+            i += 1
+        }
+        let animCount: [i32; 1] = [0]
+        let animations = ShaderData.LoadModelAnimations(c"resources/models/robot.glb", mut animCount)
+        let shadowMap = loadShadowMap(shadowMapResolution, shadowMapResolution)
+        let lightCamera = Camera3D {
+            position: Vector3Scale(lightDir, (-15.0)),
+            target: Vector3Zero(),
+            projection: CAMERA_ORTHOGRAPHIC,
+            up: Vector3 { x: 0.0, y: 1.0, z: 0.0 },
+            fovy: 20.0
+        }
+        let frameCounter: i32 = 0
+        let textureActiveSlot: i32 = 10
+        RL.SetTargetFPS(60)
+        while !RL.WindowShouldClose() {
+            let deltaTime: f32 = RL.GetFrameTime()
+            let cameras = [camera]
+            Buffer.UpdateCamera(mut cameras, CAMERA_ORBITAL)
+            camera = cameras[0]
+            let cameraPos: Vector3 = camera.position
+            Uniform.set_Vector3(shadowShader, slot_locs(shadowShader, SHADER_LOC_VECTOR_VIEW).read(), [cameraPos], SHADER_UNIFORM_VEC3)
+            if animations is .Some(data) {
+                if animCount[0] > 0 {
+                    let animation = std.ffi.MutPtr<ModelAnimation>.from_raw(data.raw()).read()
+                    if animation.keyframeCount > 0 {
+                        frameCounter = (frameCounter + 1) % animation.keyframeCount
+                        RL.UpdateModelAnimation(robot, animation, frameCounter.to_f32())
+                    }
+                }
+            }
+            let cameraSpeed: f32 = 0.05
+            if RL.IsKeyDown(KEY_LEFT) {
+                if (lightDir.x < 0.6) {
+                    lightDir.x += ((cameraSpeed * 60.0) * deltaTime)
+                }
+            }
+            if RL.IsKeyDown(KEY_RIGHT) {
+                if (lightDir.x > (-0.6)) {
+                    lightDir.x -= ((cameraSpeed * 60.0) * deltaTime)
+                }
+            }
+            if RL.IsKeyDown(KEY_UP) {
+                if (lightDir.z < 0.6) {
+                    lightDir.z += ((cameraSpeed * 60.0) * deltaTime)
+                }
+            }
+            if RL.IsKeyDown(KEY_DOWN) {
+                if (lightDir.z > (-0.6)) {
+                    lightDir.z -= ((cameraSpeed * 60.0) * deltaTime)
+                }
+            }
+            lightDir = Vector3Normalize(lightDir)
+            lightCamera.position = Vector3Scale(lightDir, (-15.0))
+            Uniform.set_Vector3(shadowShader, lightDirLoc, [lightDir], SHADER_UNIFORM_VEC3)
+            RL.BeginTextureMode(shadowMap)
+            RL.ClearBackground(WHITE)
+            RL.BeginMode3D(lightCamera)
+            let lightView = RL.rlGetMatrixModelview()
+            let lightProj = RL.rlGetMatrixProjection()
+            drawScene(cube, robot)
+            RL.EndMode3D()
+            RL.EndTextureMode()
+            let lightViewProj = MatrixMultiply(lightView, lightProj)
+            RL.BeginDrawing()
+            RL.ClearBackground(RAYWHITE)
+            RL.SetShaderValueMatrix(shadowShader, lightVPLoc, lightViewProj)
+            RL.rlEnableShader(shadowShader.id)
+            RL.rlActiveTextureSlot(textureActiveSlot)
+            RL.rlEnableTexture(shadowMap.depth.id)
+            ShaderData.rlSetUniform(shadowMapLoc, [textureActiveSlot], SHADER_UNIFORM_INT, 1)
+            RL.BeginMode3D(camera)
+            drawScene(cube, robot)
+            RL.EndMode3D()
+            RL.rlActiveTextureSlot(textureActiveSlot)
+            RL.rlDisableTexture()
+            RL.DrawText(c"Use the arrow keys to rotate the light!", 10, 10, 30, RED)
+            RL.DrawText(c"Shadows in raylib using the shadowmapping algorithm!", (screenWidth - 280), (screenHeight - 20), 10, GRAY)
+            RL.EndDrawing()
+            if RL.IsKeyPressed(KEY_F) {
+                RL.TakeScreenshot(c"shaders_shadowmap.png")
+            }
+        }
+        RL.UnloadShader(shadowShader)
+        RL.UnloadModel(cube)
+        RL.UnloadModel(robot)
+        RL.UnloadModelAnimations(animations, animCount[0])
+        unloadShadowMap(shadowMap)
+        RL.CloseWindow()
+    }
+}

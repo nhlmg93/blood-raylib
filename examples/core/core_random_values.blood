@@ -1,0 +1,28 @@
+// Blood adaptation of core/core_random_values.c, not the original. See RAYLIB-LICENSE.
+// Copyright (c) 2014-2025 Ramon Santamaria (@raysan5)
+namespace raylib
+
+pub fn main() {
+    provide { RL } {
+        let screenWidth: i32 = 800
+        let screenHeight: i32 = 450
+        RL.InitWindow(screenWidth, screenHeight, c"raylib [core] example - random values")
+        let randValue: i32 = RL.GetRandomValue((-8), 5)
+        let framesCounter: u32 = 0
+        RL.SetTargetFPS(60)
+        while (!RL.WindowShouldClose()) {
+            framesCounter += 1
+            if (((framesCounter / 120) % 2) == 1) {
+                randValue = RL.GetRandomValue((-8), 5)
+                framesCounter = 0
+            }
+            RL.BeginDrawing()
+            RL.ClearBackground(RAYWHITE)
+            RL.DrawText(c"Every 2 seconds a new random value is generated:", 130, 100, 20, MAROON)
+            provide { std.mem.Arena } { RL.DrawText(galleryText([galleryInt(randValue)]), 360, 180, 80, LIGHTGRAY) }
+            RL.EndDrawing()
+        }
+        RL.CloseWindow()
+        return
+    }
+}

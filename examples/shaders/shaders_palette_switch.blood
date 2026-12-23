@@ -1,0 +1,56 @@
+// Blood adaptation of shaders/shaders_palette_switch.c, not the original. See RAYLIB-LICENSE.
+// Copyright (c) 2019-2025 Marco Lizza (@MarcoLizza) and Ramon Santamaria (@raysan5)
+namespace raylib
+
+extern service Fragment {
+    fn LoadShader(vertex: Option<std.ffi.Ptr<u8>>, fragment: std.ffi.CStr) -> Shader = "LoadShader"
+}
+
+
+extern service Palette {
+    fn upload(move shader: Shader, location: i32, @ptr values: [i32], kind: i32, count: i32) = "SetShaderValueV"
+}
+
+pub fn main() {
+    provide { RL, Fragment, Palette } {
+        let screenWidth: i32 = 800
+        let screenHeight: i32 = 450
+        RL.InitWindow(screenWidth, screenHeight, c"raylib [shaders] example - palette switch")
+        let shader: Shader = Fragment.LoadShader(.None, c"resources/shaders/glsl330/palette_switch.fs")
+        let paletteLoc: i32 = RL.GetShaderLocation(shader, c"palette")
+        let names = [c"3-BIT RGB", c"AMMO-8 (GameBoy-like)", c"RKBV (2-strip film)"]
+        let palettes: [[i32; 24]; 3] = [
+            [0,0,0, 255,0,0, 0,255,0, 0,0,255, 0,255,255, 255,0,255, 255,255,0, 255,255,255],
+            [4,12,6, 17,35,24, 30,58,41, 48,93,66, 77,128,97, 137,162,87, 190,220,127, 238,255,204],
+            [21,25,26, 138,76,88, 217,98,117, 230,184,193, 69,107,115, 75,151,166, 165,189,194, 255,245,247]
+        ]
+        let current: u64 = 0
+        let lineHeight: i32 = (screenHeight / 8)
+        RL.SetTargetFPS(60)
+        while (!RL.WindowShouldClose()) {
+            if RL.IsKeyPressed(KEY_RIGHT) {
+                current = (current + 1) % 3
+            } else if RL.IsKeyPressed(KEY_LEFT) {
+                current = (current + 2) % 3
+            }
+            Palette.upload(shader, paletteLoc, palettes[current], SHADER_UNIFORM_IVEC3, 8)
+            RL.BeginDrawing()
+            RL.ClearBackground(RAYWHITE)
+            RL.BeginShaderMode(shader)
+            let i: i32 = 0
+            while (i < 8) {
+                RL.DrawRectangle(0, (lineHeight * i), RL.GetScreenWidth(), lineHeight, Color { r: i.to_u8(), g: i.to_u8(), b: i.to_u8(), a: 255 })
+                i += 1
+            }
+            RL.EndShaderMode()
+            RL.DrawText(c"< >", 10, 10, 30, DARKBLUE)
+            RL.DrawText(c"CURRENT PALETTE:", 60, 15, 20, RAYWHITE)
+            RL.DrawText(names[current], 300, 15, 20, RED)
+            RL.DrawFPS(700, 15)
+            RL.EndDrawing()
+        }
+        RL.UnloadShader(shader)
+        RL.CloseWindow()
+        return
+    }
+}

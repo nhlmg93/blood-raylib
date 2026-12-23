@@ -1,0 +1,95 @@
+// Blood adaptation of textures/textures_image_drawing.c, not the original. See RAYLIB-LICENSE.
+// Copyright (c) 2016-2025 Ramon Santamaria (@raysan5)
+namespace raylib
+
+fn as_f32_from_i32(v: i32) -> f32 { v.to_f32() }
+pub fn main() {
+    provide { RL, std.Unsafe } {
+        let screenWidth: i32 = 800
+        let screenHeight: i32 = 450
+        RL.InitWindow(screenWidth, screenHeight, c"raylib [textures] example - image drawing")
+        let cat: Image = RL.LoadImage(c"resources/cat.png")
+        let storage4 = RL.MemAlloc(std.mem.size_of<Image>().to_u32())
+        let .Some(storage4Bytes) = storage4 else { assert false; return }
+        let storage4Ptr = std.ffi.MutPtr<Image>.from_raw(storage4Bytes.raw())
+        storage4Ptr.write(cat)
+        RL.ImageCrop(storage4, Rectangle { x: 100.0, y: 10.0, width: 280.0, height: 380.0 })
+        cat = storage4Ptr.read()
+        RL.MemFree(storage4)
+        let storage11 = RL.MemAlloc(std.mem.size_of<Image>().to_u32())
+        let .Some(storage11Bytes) = storage11 else { assert false; return }
+        let storage11Ptr = std.ffi.MutPtr<Image>.from_raw(storage11Bytes.raw())
+        storage11Ptr.write(cat)
+        RL.ImageFlipHorizontal(storage11)
+        cat = storage11Ptr.read()
+        RL.MemFree(storage11)
+        let storage18 = RL.MemAlloc(std.mem.size_of<Image>().to_u32())
+        let .Some(storage18Bytes) = storage18 else { assert false; return }
+        let storage18Ptr = std.ffi.MutPtr<Image>.from_raw(storage18Bytes.raw())
+        storage18Ptr.write(cat)
+        RL.ImageResize(storage18, 150, 200)
+        cat = storage18Ptr.read()
+        RL.MemFree(storage18)
+        let parrots: Image = RL.LoadImage(c"resources/parrots.png")
+        let storage26 = RL.MemAlloc(std.mem.size_of<Image>().to_u32())
+        let .Some(storage26Bytes) = storage26 else { assert false; return }
+        let storage26Ptr = std.ffi.MutPtr<Image>.from_raw(storage26Bytes.raw())
+        storage26Ptr.write(parrots)
+        RL.ImageDrawImagePro(storage26, cat, Rectangle { x: 0.0, y: 0.0, width: (cat.width).to_f32(), height: (cat.height).to_f32() }, Rectangle { x: 30.0, y: 40.0, width: ((cat.width).to_f32() * 1.5), height: ((cat.height).to_f32() * 1.5) }, Vector2 { x: 0.0, y: 0.0 }, 0.0, WHITE)
+        parrots = storage26Ptr.read()
+        RL.MemFree(storage26)
+        let storage33 = RL.MemAlloc(std.mem.size_of<Image>().to_u32())
+        let .Some(storage33Bytes) = storage33 else { assert false; return }
+        let storage33Ptr = std.ffi.MutPtr<Image>.from_raw(storage33Bytes.raw())
+        storage33Ptr.write(parrots)
+        RL.ImageCrop(storage33, Rectangle { x: 0.0, y: 50.0, width: (parrots.width).to_f32(), height: ((parrots.height).to_f32() - 100.0) })
+        parrots = storage33Ptr.read()
+        RL.MemFree(storage33)
+        let storage40 = RL.MemAlloc(std.mem.size_of<Image>().to_u32())
+        let .Some(storage40Bytes) = storage40 else { assert false; return }
+        let storage40Ptr = std.ffi.MutPtr<Image>.from_raw(storage40Bytes.raw())
+        storage40Ptr.write(parrots)
+        RL.ImageDrawPixel(storage40, 10, 10, RAYWHITE)
+        parrots = storage40Ptr.read()
+        RL.MemFree(storage40)
+        let storage47 = RL.MemAlloc(std.mem.size_of<Image>().to_u32())
+        let .Some(storage47Bytes) = storage47 else { assert false; return }
+        let storage47Ptr = std.ffi.MutPtr<Image>.from_raw(storage47Bytes.raw())
+        storage47Ptr.write(parrots)
+        RL.ImageDrawCircleLines(storage47, 10, 10, 5, RAYWHITE)
+        parrots = storage47Ptr.read()
+        RL.MemFree(storage47)
+        let storage54 = RL.MemAlloc(std.mem.size_of<Image>().to_u32())
+        let .Some(storage54Bytes) = storage54 else { assert false; return }
+        let storage54Ptr = std.ffi.MutPtr<Image>.from_raw(storage54Bytes.raw())
+        storage54Ptr.write(parrots)
+        RL.ImageDrawRectangle(storage54, 5, 20, 10, 10, RAYWHITE)
+        parrots = storage54Ptr.read()
+        RL.MemFree(storage54)
+        RL.UnloadImage(cat)
+        let font: Font = RL.LoadFont(c"resources/custom_jupiter_crash.png")
+        let storage63 = RL.MemAlloc(std.mem.size_of<Image>().to_u32())
+        let .Some(storage63Bytes) = storage63 else { assert false; return }
+        let storage63Ptr = std.ffi.MutPtr<Image>.from_raw(storage63Bytes.raw())
+        storage63Ptr.write(parrots)
+        RL.ImageDrawTextEx(storage63, font, c"PARROTS & CAT", Vector2 { x: 300.0, y: 230.0 }, (font.baseSize).to_f32(), as_f32_from_i32((-2)), WHITE)
+        parrots = storage63Ptr.read()
+        RL.MemFree(storage63)
+        RL.UnloadFont(font)
+        let texture: Texture = RL.LoadTextureFromImage(parrots)
+        RL.UnloadImage(parrots)
+        RL.SetTargetFPS(60)
+        while (!RL.WindowShouldClose()) {
+            RL.BeginDrawing()
+            RL.ClearBackground(RAYWHITE)
+            RL.DrawTexture(texture, ((screenWidth / 2) - (texture.width / 2)), (((screenHeight / 2) - (texture.height / 2)) - 40), WHITE)
+            RL.DrawRectangleLines(((screenWidth / 2) - (texture.width / 2)), (((screenHeight / 2) - (texture.height / 2)) - 40), texture.width, texture.height, DARKGRAY)
+            RL.DrawText(c"We are drawing only one texture from various images composed!", 240, 350, 10, DARKGRAY)
+            RL.DrawText(c"Source images have been cropped, scaled, flipped and copied one over the other.", 190, 370, 10, DARKGRAY)
+            RL.EndDrawing()
+        }
+        RL.UnloadTexture(texture)
+        RL.CloseWindow()
+        return
+    }
+}

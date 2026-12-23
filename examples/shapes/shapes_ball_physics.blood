@@ -1,0 +1,120 @@
+// Blood adaptation of shapes/shapes_ball_physics.c, not the original. See RAYLIB-LICENSE.
+// Copyright (c) 2025 David Buzatto (@davidbuzatto)
+namespace raylib
+
+priv struct Ball {
+    position: Vector2
+    speed: Vector2
+    previous: Vector2
+    radius: f32
+    color: Color
+    grabbed: bool
+}
+
+priv fn randomSpeed(limit: i32) -> Vector2 needs { RL } {
+    Vector2 { x: RL.GetRandomValue(-limit, limit).to_f32(), y: RL.GetRandomValue(-limit, limit).to_f32() }
+}
+
+priv fn updateBall(mut ball: Ball, delta: f32, gravity: f32, mouse: Vector2, offset: Vector2) {
+    if ball.grabbed {
+        ball.position = Vector2Subtract(mouse, offset)
+        ball.speed.x = (ball.position.x - ball.previous.x)/delta
+        ball.speed.y = (ball.position.y - ball.previous.y)/delta
+        ball.previous = ball.position
+        return
+    }
+    let friction: f32 = 0.99
+    let elasticity: f32 = 0.9
+    ball.position = Vector2Add(ball.position, Vector2Scale(ball.speed, delta))
+    if ball.position.x + ball.radius >= 800.0 {
+        ball.position.x = 800.0 - ball.radius
+        ball.speed.x = -ball.speed.x*elasticity
+    } else if ball.position.x - ball.radius <= 0.0 {
+        ball.position.x = ball.radius
+        ball.speed.x = -ball.speed.x*elasticity
+    }
+    if ball.position.y + ball.radius >= 450.0 {
+        ball.position.y = 450.0 - ball.radius
+        ball.speed.y = -ball.speed.y*elasticity
+    } else if ball.position.y - ball.radius <= 0.0 {
+        ball.position.y = ball.radius
+        ball.speed.y = -ball.speed.y*elasticity
+    }
+    ball.speed.x *= friction
+    ball.speed.y = ball.speed.y*friction + gravity
+}
+
+pub fn main() {
+    provide { RL } {
+        RL.InitWindow(800, 450, c"raylib [shapes] example - ball physics")
+        let balls: Vec<Ball> = Vec.with_capacity(5000)
+        balls.push(Ball {
+            position: Vector2 { x: RL.GetScreenWidth().to_f32()/2.0, y: RL.GetScreenHeight().to_f32()/2.0 },
+            speed: Vector2 { x: 200.0, y: 200.0 }, previous: Vector2Zero(),
+            radius: 40.0, color: BLUE, grabbed: false
+        })
+        let offset = Vector2Zero()
+        let gravity: f32 = 100.0
+        let windowPosition = RL.GetWindowPosition()
+        RL.SetTargetFPS(60)
+        while !RL.WindowShouldClose() {
+            let delta = RL.GetFrameTime()
+            let mouse = RL.GetMousePosition()
+            if RL.IsMouseButtonPressed(MOUSE_BUTTON_LEFT) {
+                // Test in reverse paint order so the topmost ball is grabbed.
+                let i = balls.len()
+                while i > 0 {
+                    i -= 1
+                    offset = Vector2Subtract(mouse, balls[i].position)
+                    let x = offset.x.to_f64()
+                    let y = offset.y.to_f64()
+                    if std.f64.sqrt(x*x + y*y) <= balls[i].radius.to_f64() {
+                        balls[i].grabbed = true
+                        break
+                    }
+                }
+            }
+            if RL.IsMouseButtonReleased(MOUSE_BUTTON_LEFT) {
+                for ball in mut balls { ball.grabbed = false }
+            }
+            if RL.IsMouseButtonPressed(MOUSE_BUTTON_RIGHT) || (RL.IsKeyDown(KEY_LEFT_CONTROL) && RL.IsMouseButtonDown(MOUSE_BUTTON_RIGHT)) {
+                if balls.len() < 5000 {
+                    let speed = randomSpeed(300)
+                    let radius = 20.0 + RL.GetRandomValue(0, 30).to_f32()
+                    let color = Color { r: RL.GetRandomValue(0, 255).to_u8(), g: RL.GetRandomValue(0, 255).to_u8(), b: RL.GetRandomValue(0, 255).to_u8(), a: 255 }
+                    balls.push(Ball { position: mouse, speed: speed, previous: Vector2Zero(), radius: radius, color: color, grabbed: false })
+                }
+            }
+            let shift = Vector2Subtract(windowPosition, RL.GetWindowPosition())
+            if Vector2Length(shift) > 5.0 {
+                for ball in mut balls {
+                    if !ball.grabbed { ball.speed = Vector2Add(ball.speed, Vector2Scale(shift, 10.0)) }
+                }
+            }
+            if RL.IsMouseButtonPressed(MOUSE_BUTTON_MIDDLE) {
+                for ball in mut balls {
+                    if !ball.grabbed { ball.speed = randomSpeed(2000) }
+                }
+            }
+            gravity += RL.GetMouseWheelMove()*5.0
+            for ball in mut balls { updateBall(mut ball, delta, gravity, mouse, offset) }
+            windowPosition = RL.GetWindowPosition()
+            RL.BeginDrawing()
+            RL.ClearBackground(RAYWHITE)
+            for ball in balls {
+                RL.DrawCircleV(ball.position, ball.radius, ball.color)
+                RL.DrawCircleLinesV(ball.position, ball.radius, BLACK)
+            }
+            RL.DrawText(c"grab a ball by pressing with the mouse and throw it by releasing", 10, 10, 10, DARKGRAY)
+            RL.DrawText(c"right click to create new balls (keep left control pressed to create a lot)", 10, 30, 10, DARKGRAY)
+            RL.DrawText(c"use mouse wheel to change gravity", 10, 50, 10, DARKGRAY)
+            RL.DrawText(c"middle click to shake", 10, 70, 10, DARKGRAY)
+            provide { std.mem.Arena } {
+                RL.DrawText(galleryText(["BALL COUNT: ", galleryInt(balls.len().to_i32())]), 10, RL.GetScreenHeight() - 70, 20, BLACK)
+                RL.DrawText(galleryText(["GRAVITY: ", std.text.fmt_f64_fixed_ties_even(gravity.to_f64(), 2)]), 10, RL.GetScreenHeight() - 40, 20, BLACK)
+            }
+            RL.EndDrawing()
+        }
+        RL.CloseWindow()
+    }
+}

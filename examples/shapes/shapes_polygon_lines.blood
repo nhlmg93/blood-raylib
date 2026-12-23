@@ -1,0 +1,57 @@
+// Blood adaptation of shapes/shapes_polygon_lines.c, not the original. See RAYLIB-LICENSE.
+// Copyright (c) 2026 Matthew Roush (@MatthewRoush)
+namespace raylib
+
+pub fn main() {
+    provide { RL } {
+        let screenWidth: i32 = 800
+        let screenHeight: i32 = 450
+        RL.InitWindow(screenWidth, screenHeight, c"raylib [shapes] example - polygon lines")
+        let thick: i32 = 2
+        let rotation: f32 = 0.0
+        RL.SetTargetFPS(60)
+        while (!RL.WindowShouldClose()) {
+            if RL.IsKeyPressed(KEY_UP) {
+                thick = (thick + 1)
+            }
+            if RL.IsKeyPressed(KEY_DOWN) {
+                thick = (thick - 1)
+            }
+            thick = (if (thick < 1) { 1 } else { (if (thick > 60) { 60 } else { thick }) })
+            rotation += ((360.0 / 10.0) * RL.GetFrameTime())
+            RL.BeginDrawing()
+            RL.ClearBackground(RAYWHITE)
+            provide { std.mem.Arena } { RL.DrawText(galleryText(["thick = ", galleryInt(thick)]), 10, 280, 20, LIME) }
+            RL.DrawText(c"These should look identical!", 10, 10, 20, MAROON)
+            RL.DrawRectangle(10, 40, 50, 50, LIGHTGRAY)
+            RL.DrawRectangleLinesEx(Rectangle { x: 10.0, y: 40.0, width: 50.0, height: 50.0 }, (thick).to_f32(), RED)
+            RL.DrawCircle(95, 65, 25.0, LIGHTGRAY)
+            RL.DrawCircleLinesEx(Vector2 { x: 95.0, y: 65.0 }, 25.0, (thick).to_f32(), RED)
+            RL.DrawText(c"DrawRectangleLinesEx() and DrawCircleLinesEx()", 130, 60, 10, BLACK)
+            RL.DrawPoly(Vector2 { x: 35.0, y: 125.0 }, 4, 35.355, 45.0, LIGHTGRAY)
+            RL.DrawPolyLinesEx(Vector2 { x: 35.0, y: 125.0 }, 4, 35.355, 45.0, (thick).to_f32(), RED)
+            RL.DrawPoly(Vector2 { x: 95.0, y: 125.0 }, 36, 25.0, 0.0, LIGHTGRAY)
+            RL.DrawPolyLinesEx(Vector2 { x: 95.0, y: 125.0 }, 36, 25.0, 0.0, (thick).to_f32(), RED)
+            RL.DrawText(c"DrawPolyLinesEx()", 130, 120, 10, BLACK)
+            RL.DrawPoly(Vector2 { x: 290.0, y: 220.0 }, 3, 60.0, rotation, LIGHTGRAY)
+            RL.DrawPolyLinesEx(Vector2 { x: 290.0, y: 220.0 }, 3, 60.0, rotation, (thick).to_f32(), BLUE)
+            RL.DrawPoly(Vector2 { x: 430.0, y: 220.0 }, 4, 60.0, rotation, LIGHTGRAY)
+            RL.DrawPolyLinesEx(Vector2 { x: 430.0, y: 220.0 }, 4, 60.0, rotation, (thick).to_f32(), BLUE)
+            RL.DrawPoly(Vector2 { x: 570.0, y: 220.0 }, 5, 60.0, rotation, LIGHTGRAY)
+            RL.DrawPolyLinesEx(Vector2 { x: 570.0, y: 220.0 }, 5, 60.0, rotation, (thick).to_f32(), BLUE)
+            RL.DrawPoly(Vector2 { x: 710.0, y: 220.0 }, 6, 60.0, rotation, LIGHTGRAY)
+            RL.DrawPolyLinesEx(Vector2 { x: 710.0, y: 220.0 }, 6, 60.0, rotation, (thick).to_f32(), BLUE)
+            RL.DrawPoly(Vector2 { x: 290.0, y: 360.0 }, 7, 60.0, rotation, LIGHTGRAY)
+            RL.DrawPolyLinesEx(Vector2 { x: 290.0, y: 360.0 }, 7, 60.0, rotation, (thick).to_f32(), BLUE)
+            RL.DrawPoly(Vector2 { x: 430.0, y: 360.0 }, 8, 60.0, rotation, LIGHTGRAY)
+            RL.DrawPolyLinesEx(Vector2 { x: 430.0, y: 360.0 }, 8, 60.0, rotation, (thick).to_f32(), BLUE)
+            RL.DrawPoly(Vector2 { x: 570.0, y: 360.0 }, 9, 60.0, rotation, LIGHTGRAY)
+            RL.DrawPolyLinesEx(Vector2 { x: 570.0, y: 360.0 }, 9, 60.0, rotation, (thick).to_f32(), BLUE)
+            RL.DrawPoly(Vector2 { x: 710.0, y: 360.0 }, 10, 60.0, rotation, LIGHTGRAY)
+            RL.DrawPolyLinesEx(Vector2 { x: 710.0, y: 360.0 }, 10, 60.0, rotation, (thick).to_f32(), BLUE)
+            RL.EndDrawing()
+        }
+        RL.CloseWindow()
+        return
+    }
+}

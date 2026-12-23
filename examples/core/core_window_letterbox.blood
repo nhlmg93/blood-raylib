@@ -1,0 +1,57 @@
+// Blood adaptation of core/core_window_letterbox.c, not the original. See RAYLIB-LICENSE.
+// Copyright (c) 2019-2025 Anata (@anatagawa) and Ramon Santamaria (@raysan5)
+namespace raylib
+
+pub fn main() {
+    provide { RL } {
+        let screenWidth: i32 = 800
+        let screenHeight: i32 = 450
+        RL.SetConfigFlags((FLAG_WINDOW_RESIZABLE | FLAG_VSYNC_HINT))
+        RL.InitWindow(screenWidth, screenHeight, c"raylib [core] example - window letterbox")
+        RL.SetWindowMinSize(320, 240)
+        let gameScreenWidth: i32 = 640
+        let gameScreenHeight: i32 = 480
+        let target: RenderTexture = RL.LoadRenderTexture(gameScreenWidth, gameScreenHeight)
+        RL.SetTextureFilter(target.texture, TEXTURE_FILTER_BILINEAR)
+        let colors: [Color; 10] = [Color { r: 0, g: 0, b: 0, a: 0 }; 10]
+        let i: i32 = 0
+        while (i < 10) {
+            colors[i.to_u64()] = Color { r: (RL.GetRandomValue(100, 250)).to_u8(), g: (RL.GetRandomValue(50, 150)).to_u8(), b: (RL.GetRandomValue(10, 100)).to_u8(), a: 255 }
+            i += 1
+        }
+        RL.SetTargetFPS(60)
+        while (!RL.WindowShouldClose()) {
+            let scale: f32 = (if (((RL.GetScreenWidth()).to_f32() / (gameScreenWidth).to_f32()) < ((RL.GetScreenHeight()).to_f32() / (gameScreenHeight).to_f32())) { ((RL.GetScreenWidth()).to_f32() / (gameScreenWidth).to_f32()) } else { ((RL.GetScreenHeight()).to_f32() / (gameScreenHeight).to_f32()) })
+            if RL.IsKeyPressed(KEY_SPACE) {
+                let i_2: i32 = 0
+                while (i_2 < 10) {
+                    colors[i_2.to_u64()] = Color { r: (RL.GetRandomValue(100, 250)).to_u8(), g: (RL.GetRandomValue(50, 150)).to_u8(), b: (RL.GetRandomValue(10, 100)).to_u8(), a: 255 }
+                    i_2 += 1
+                }
+            }
+            let mouse: Vector2 = RL.GetMousePosition()
+            let virtualMouse: Vector2 = Vector2 { x: 0.0, y: 0.0 }
+            virtualMouse.x = ((mouse.x - (((RL.GetScreenWidth()).to_f32() - ((gameScreenWidth).to_f32() * scale)) * 0.5)) / scale)
+            virtualMouse.y = ((mouse.y - (((RL.GetScreenHeight()).to_f32() - ((gameScreenHeight).to_f32() * scale)) * 0.5)) / scale)
+            virtualMouse = Vector2Clamp(virtualMouse, Vector2 { x: 0.0, y: 0.0 }, Vector2 { x: (gameScreenWidth).to_f32(), y: (gameScreenHeight).to_f32() })
+            RL.BeginTextureMode(target)
+            RL.ClearBackground(RAYWHITE)
+            let i_3: i32 = 0
+            while (i_3 < 10) {
+                RL.DrawRectangle(0, ((gameScreenHeight / 10) * i_3), gameScreenWidth, (gameScreenHeight / 10), colors[i_3.to_u64()])
+                i_3 += 1
+            }
+            RL.DrawText(c"If executed inside a window,\nyou can resize the window,\nand see the screen scaling!", 10, 25, 20, WHITE)
+            provide { std.mem.Arena } { RL.DrawText(galleryText(["Default Mouse: [", galleryInt((mouse.x).to_i32()), " , ", galleryInt((mouse.y).to_i32()), "]"]), 350, 25, 20, GREEN) }
+            provide { std.mem.Arena } { RL.DrawText(galleryText(["Virtual Mouse: [", galleryInt((virtualMouse.x).to_i32()), " , ", galleryInt((virtualMouse.y).to_i32()), "]"]), 350, 55, 20, YELLOW) }
+            RL.EndTextureMode()
+            RL.BeginDrawing()
+            RL.ClearBackground(BLACK)
+            RL.DrawTexturePro(target.texture, Rectangle { x: 0.0, y: 0.0, width: (target.texture.width).to_f32(), height: ((-target.texture.height)).to_f32() }, Rectangle { x: (((RL.GetScreenWidth()).to_f32() - ((gameScreenWidth).to_f32() * scale)) * 0.5), y: (((RL.GetScreenHeight()).to_f32() - ((gameScreenHeight).to_f32() * scale)) * 0.5), width: ((gameScreenWidth).to_f32() * scale), height: ((gameScreenHeight).to_f32() * scale) }, Vector2 { x: 0.0, y: 0.0 }, 0.0, WHITE)
+            RL.EndDrawing()
+        }
+        RL.UnloadRenderTexture(target)
+        RL.CloseWindow()
+        return
+    }
+}

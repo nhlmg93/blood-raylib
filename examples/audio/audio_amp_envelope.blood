@@ -1,0 +1,114 @@
+// Blood adaptation of audio/audio_amp_envelope.c, not the original. See RAYLIB-LICENSE.
+// Copyright (c) 2026 Arbinda Rizki Muhammad (@arbipink)
+namespace raylib
+
+extern service FloatStream {
+    fn UpdateAudioStream(move stream: AudioStream, @ptr data: [f32], frameCount: i32) = "UpdateAudioStream"
+}
+
+@derive(Copy)
+enum Stage { Idle, Attack, Decay, Sustain, Release }
+
+fn slider(y: f32, label: std.ffi.CStr, value: f32, seconds: bool) -> f32 needs { Gui, std.mem.Arena } {
+    let bounds = Rectangle { x: 100.0, y: y, width: 400.0, height: 30.0 }
+    let right = galleryText([std.text.fmt_f64_fixed_ties_even(value.to_f64(), 2), if seconds { "s" } else { "" }])
+    let v = [value]
+    let _ = Gui.GuiSliderBar(bounds, .Some(label), .Some(right), mut v, if seconds { 0.1 } else { 0.0 }, if seconds { 3.0 } else { 1.0 })
+    v[0]
+}
+
+fn drawEnvelope(a: f32, d: f32, s: f32, r: f32) needs { RL } {
+    let bounds = Rectangle { x: 100.0, y: 250.0, width: 400.0, height: 100.0 }
+    RL.DrawRectangleRec(bounds, RL.Fade(LIGHTGRAY, 0.3))
+    RL.DrawRectangleLinesEx(bounds, 1.0, GRAY)
+    let scale: f32 = 400.0 / (a + d + 1.0 + r)
+    let peak = Vector2 { x: 100.0 + a * scale, y: 250.0 }
+    let sustain = Vector2 { x: peak.x + d * scale, y: 250.0 + (1.0 - s) * 100.0 }
+    let release = Vector2 { x: sustain.x + scale, y: sustain.y }
+    RL.DrawLineV(Vector2 { x: 100.0, y: 350.0 }, peak, SKYBLUE)
+    RL.DrawLineV(peak, sustain, BLUE)
+    RL.DrawLineV(sustain, release, DARKBLUE)
+    RL.DrawLineV(release, Vector2 { x: release.x + r * scale, y: 350.0 }, ORANGE)
+    RL.DrawText(c"ADSR Visualizer", 100, 230, 10, DARKGRAY)
+}
+
+pub fn main() {
+    provide { RL, FloatStream, Gui } {
+        let screenWidth: i32 = 800
+        let screenHeight: i32 = 450
+        RL.InitWindow(screenWidth, screenHeight, c"raylib [audio] example - amp envelope")
+        RL.InitAudioDevice()
+        RL.SetAudioStreamBufferSizeDefault(4096)
+        let stream = RL.LoadAudioStream(44100, 32, 1)
+        let buffer: Vec<f32> = []
+        for _ in 0..4096 { buffer.push(0.0) }
+        let time: f32 = 0.0
+        let dt: f32 = 1.0 / 44100.0
+        let a: f32 = 1.0
+        let d: f32 = 1.0
+        let s: f32 = 0.5
+        let r: f32 = 1.0
+        let gain: f32 = 0.0
+        let stage: Stage = .Idle
+        RL.SetTargetFPS(60)
+        while !RL.WindowShouldClose() {
+            if RL.IsKeyPressed(KEY_SPACE) { stage = .Attack }
+            if RL.IsKeyReleased(KEY_SPACE) && !(stage is .Idle) { stage = .Release }
+            if RL.IsAudioStreamProcessed(stream) {
+                if stage is .Idle {
+                    for sample in mut buffer { sample = 0.0 }
+                    time = 0.0
+                } else {
+                    for sample in mut buffer {
+                        match stage {
+                            .Idle => {},
+                            .Attack => {
+                                gain += (1.0 / a) * dt
+                                if gain >= 1.0 {
+                                    gain = 1.0
+                                    stage = .Decay
+                                }
+                            },
+                            .Decay => {
+                                gain -= ((1.0 - s) / d) * dt
+                                if gain <= s {
+                                    gain = s
+                                    stage = .Sustain
+                                }
+                            },
+                            .Sustain => { gain = s },
+                            .Release => {
+                                gain -= (s / r) * dt
+                                if gain <= 0.001 {
+                                    gain = 0.0
+                                    stage = .Idle
+                                }
+                            }
+                        }
+                        sample = gain * std.f32.sin(6.2831854 * 440.0 * time)
+                        time += dt
+                    }
+                }
+                FloatStream.UpdateAudioStream(stream, buffer, 4096)
+            }
+            if !RL.IsAudioStreamPlaying(stream) { RL.PlayAudioStream(stream) }
+            RL.BeginDrawing()
+            RL.ClearBackground(RAYWHITE)
+            provide { std.mem.Arena } {
+                a = slider(60.0, c"Attack (s)", a, true)
+                d = slider(100.0, c"Decay (s)", d, true)
+                s = slider(140.0, c"Sustain", s, false)
+                r = slider(180.0, c"Release (s)", r, true)
+                drawEnvelope(a, d, s, r)
+                RL.DrawCircleV(Vector2 { x: 520.0, y: 350.0 - gain * 100.0 }, 5.0, MAROON)
+                RL.DrawText(galleryText(["Current Gain: ", std.text.fmt_f64_fixed_ties_even(gain.to_f64(), 2)]), 535, (345.0 - gain * 100.0).to_i32(), 10, MAROON)
+            }
+            RL.DrawText(c"Press SPACE to PLAY the sound!", 200, 400, 20, LIGHTGRAY)
+            RL.EndDrawing()
+        }
+        RL.UnloadAudioStream(stream)
+        RL.CloseAudioDevice()
+        RL.CloseWindow()
+        return
+    }
+}

@@ -1,0 +1,71 @@
+// Blood adaptation of text/text_animations.c, not the original. See RAYLIB-LICENSE.
+// Copyright (c) 2026 Gabriel Piangers (@gabriel-piangers)
+namespace raylib
+
+pub fn main() {
+    provide { RL } {
+        RL.InitWindow(800, 450, c"raylib [text] example - animations")
+        let animations: Vec<str> = ["Waving", "Flashing", "Shaking"]
+        let current: u64 = 0
+        let text = "This is an animated text!"
+        let delta: f32 = 24.0
+        let offset: f32 = 6.0
+        let duration: f32 = 60.0
+        let frame: i32 = 0
+        let shake = [Vector2 { x: 0.0, y: 0.0 }; 64]
+        RL.SetTargetFPS(60)
+        while !RL.WindowShouldClose() {
+            frame += 1
+            if RL.IsKeyPressed(KEY_S) { delta = Clamp(delta - 2.0, 10.0, 60.0) }
+            else if RL.IsKeyPressed(KEY_W) { delta = Clamp(delta + 2.0, 10.0, 60.0) }
+            if RL.IsKeyPressed(KEY_A) { duration = Clamp(duration - 5.0, 10.0, 120.0) }
+            else if RL.IsKeyPressed(KEY_D) { duration = Clamp(duration + 5.0, 10.0, 120.0) }
+            if RL.IsKeyPressed(KEY_Z) { offset = Clamp(offset - 1.0, 0.0, 15.0) }
+            else if RL.IsKeyPressed(KEY_X) { offset = Clamp(offset + 1.0, 0.0, 15.0) }
+            if RL.IsKeyPressed(KEY_Q) { current = (current + 2) % 3 }
+            else if RL.IsKeyPressed(KEY_E) { current = (current + 1) % 3 }
+
+            RL.BeginDrawing()
+            RL.ClearBackground(RAYWHITE)
+            provide { std.mem.Arena } {
+                RL.DrawText(galleryText(["Duration (A | D): ", galleryInt(duration.to_i32())]), 20, 20, 20, GRAY)
+                RL.DrawText(galleryText(["Delta (W | S): ", std.text.fmt_f64_fixed_ties_even(delta.to_f64(), 1)]), 20, 50, 20, GRAY)
+                RL.DrawText(galleryText(["Offset (Z | X): ", std.text.fmt_f64_fixed_ties_even(offset.to_f64(), 1)]), 20, 80, 20, GRAY)
+                RL.DrawText(galleryText(["Current Animation (Q | E): ", animations[current].clone()]), 20, 110, 20, GRAY)
+                let font = RL.GetFontDefault()
+                let x: f32 = 200.0
+                for i in 0..text.len() {
+                    let glyph = galleryText([text[i..i+1].clone()])
+                    let pos = Vector2 { x: x, y: 250.0 }
+                    let alpha: u8 = 255
+                    let time = ((frame + i.to_i32()*offset.to_i32()) % duration.to_i32()).to_f32()
+                    let half = duration/2.0
+                    if current == 0 {
+                        pos.y = if time < half { EaseSineIn(time, pos.y, delta, duration) }
+                            else { EaseSineOut(time, pos.y + delta, -delta, duration) }
+                    } else if current == 1 {
+                        alpha = EaseSineInOut(time, 255.0, -255.0, duration).to_i32().to_u8()
+                    } else {
+                        if time <= 1.0 {
+                            let radius = (delta/10.0).to_i32()
+                            shake[i].x = RL.GetRandomValue(-radius, radius).to_f32()
+                            shake[i].y = RL.GetRandomValue(-radius, radius).to_f32()
+                        }
+                        let d = shake[i]
+                        if time < half {
+                            pos.x = EaseLinearNone(time, pos.x, d.x, half)
+                            pos.y = EaseLinearNone(time, pos.y, d.y, half)
+                        } else {
+                            pos.x = EaseLinearNone(time - half, pos.x + d.x, -d.x, half)
+                            pos.y = EaseLinearNone(time - half, pos.y + d.y, -d.y, half)
+                        }
+                    }
+                    RL.DrawTextEx(font, glyph, pos, font.baseSize.to_f32()*3.0, 0.0, Color { r: 200, g: 122, b: 255, a: alpha })
+                    x += (RL.MeasureText(glyph, 30) + 4).to_f32()
+                }
+            }
+            RL.EndDrawing()
+        }
+        RL.CloseWindow()
+    }
+}

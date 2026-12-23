@@ -1,0 +1,23 @@
+// Blood adaptation of shapes/shapes_logo_raylib.c, not the original. See RAYLIB-LICENSE.
+// Copyright (c) 2014-2025 Ramon Santamaria (@raysan5)
+namespace raylib
+
+pub fn main() {
+    provide { RL } {
+        let screenWidth: i32 = 800
+        let screenHeight: i32 = 450
+        RL.InitWindow(screenWidth, screenHeight, c"raylib [shapes] example - logo raylib")
+        RL.SetTargetFPS(60)
+        while (!RL.WindowShouldClose()) {
+            RL.BeginDrawing()
+            RL.ClearBackground(RAYWHITE)
+            RL.DrawRectangle(((screenWidth / 2) - 128), ((screenHeight / 2) - 128), 256, 256, BLACK)
+            RL.DrawRectangle(((screenWidth / 2) - 112), ((screenHeight / 2) - 112), 224, 224, RAYWHITE)
+            RL.DrawText(c"raylib", ((screenWidth / 2) - 44), ((screenHeight / 2) + 48), 50, BLACK)
+            RL.DrawText(c"this is NOT a texture!", 350, 370, 10, GRAY)
+            RL.EndDrawing()
+        }
+        RL.CloseWindow()
+        return
+    }
+}

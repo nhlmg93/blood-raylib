@@ -1,0 +1,143 @@
+// Blood adaptation of models/models_loading_vox.c, not the original. See RAYLIB-LICENSE.
+// Example contributed by Johann Nadalutti (@procfxgen) and reviewed by Ramon Santamaria (@raysan5)
+// Copyright (c) 2021-2025 Johann Nadalutti (@procfxgen) and Ramon Santamaria (@raysan5)
+// Point lights adapted from rlights.h (altered for Blood).
+// LICENSE: zlib/libpng
+//
+//   Copyright (c) 2017-2024 Victor Fisac (@victorfisac) and Ramon Santamaria (@raysan5)
+//
+//   This software is provided "as-is", without any express or implied warranty. In no event
+//   will the authors be held liable for any damages arising from the use of this software.
+//
+//   Permission is granted to anyone to use this software for any purpose, including commercial
+//   applications, and to alter it and redistribute it freely, subject to the following restrictions:
+//
+//     1. The origin of this software must not be misrepresented; you must not claim that you
+//     wrote the original software. If you use this software in a product, an acknowledgment
+//     in the product documentation would be appreciated but is not required.
+//
+//     2. Altered source versions must be plainly marked as such, and must not be misrepresented
+//     as being the original software.
+//
+//     3. This notice may not be removed or altered from any source distribution.
+namespace raylib
+
+fn slot_locs(owner: Shader, index: i32) -> std.ffi.MutPtr<i32> needs { std.Unsafe } {
+    assert index >= 0 && index < 32 && !owner.locs.is_null()
+    std.ffi.MutPtr<i32>.from_raw(owner.locs.raw()).add(index.to_u64())
+}
+
+fn slot_materials(owner: Model, index: i32) -> std.ffi.MutPtr<Material> needs { std.Unsafe } {
+    assert index >= 0 && index < owner.materialCount && !owner.materials.is_null()
+    std.ffi.MutPtr<Material>.from_raw(owner.materials.raw()).add(index.to_u64())
+}
+
+fn set_Material_shader(slot: std.ffi.MutPtr<Material>, next: Shader) needs { std.Unsafe } {
+    let current = slot.read()
+    current.shader = next
+    slot.write(current)
+}
+
+fn cameraStep(key: i32, arrow: i32) -> f32 needs { RL } {
+    if RL.IsKeyDown(key) || RL.IsKeyDown(arrow) { 0.1 } else { 0.0 }
+}
+
+pub fn main() {
+    provide { RL, LightUniform, std.Unsafe, Buffer } {
+        let screenWidth: i32 = 800
+        let screenHeight: i32 = 450
+        let names: Vec<str> = ["chr_knight.vox", "chr_sword.vox", "monu9.vox", "fez.vox"]
+        RL.InitWindow(screenWidth, screenHeight, c"raylib [models] example - loading vox")
+        let camera: Camera3D = Camera3D { position: Vector3 { x: 0.0, y: 0.0, z: 0.0 }, target: Vector3 { x: 0.0, y: 0.0, z: 0.0 }, up: Vector3 { x: 0.0, y: 0.0, z: 0.0 }, fovy: 0.0, projection: 0 }
+        camera.position = Vector3 { x: 10.0, y: 10.0, z: 10.0 }
+        camera.target = Vector3 { x: 0.0, y: 0.0, z: 0.0 }
+        camera.up = Vector3 { x: 0.0, y: 1.0, z: 0.0 }
+        camera.fovy = 45.0
+        camera.projection = CAMERA_PERSPECTIVE
+        let models: Vec<Model> = []
+        for i in 0..names.len() {
+            let path = "resources/models/vox/${names[i]}"
+            let t0 = RL.GetTime() * 1000.0
+            let model = provide { std.mem.Arena } { RL.LoadModel(galleryText([path.clone()])) }
+            let t1 = RL.GetTime() * 1000.0
+            provide { std.mem.Arena } {
+                RL.TraceLog(LOG_INFO, galleryText(["[$path] Model file loaded in ", std.text.fmt_f64_fixed_ties_even(t1 - t0, 3), " ms"]))
+            }
+            let bb = RL.GetModelBoundingBox(model)
+            let x = bb.min.x + (bb.max.x - bb.min.x)/2.0
+            let z = bb.min.z + (bb.max.z - bb.min.z)/2.0
+            model.transform = MatrixTranslate(-x, 0.0, -z)
+            models.push(model)
+        }
+        let currentModel: u64 = 0
+        let modelpos: Vector3 = Vector3 { x: 0.0, y: 0.0, z: 0.0 }
+        let camerarot: Vector3 = Vector3 { x: 0.0, y: 0.0, z: 0.0 }
+        let shader: Shader = RL.LoadShader(c"resources/shaders/glsl330/voxel_lighting.vs", c"resources/shaders/glsl330/voxel_lighting.fs")
+        slot_locs(shader, SHADER_LOC_VECTOR_VIEW).write(RL.GetShaderLocation(shader, c"viewPos"))
+        let ambientLoc: i32 = RL.GetShaderLocation(shader, c"ambient")
+        LightUniform.vector(shader, ambientLoc, [0.1, 0.1, 0.1, 1.0], SHADER_UNIFORM_VEC4)
+        for i in 0..models.len() {
+            let j: i32 = 0
+            while j < models[i].materialCount {
+                set_Material_shader(slot_materials(models[i], j), shader)
+                j += 1
+            }
+        }
+        let lights: [Light; 4] = [
+            createLight(shader, 0, LIGHT_POINT, Vector3 { x: -20.0, y: 20.0, z: -20.0 }, Vector3Zero(), GRAY),
+            createLight(shader, 1, LIGHT_POINT, Vector3 { x: 20.0, y: -20.0, z: 20.0 }, Vector3Zero(), GRAY),
+            createLight(shader, 2, LIGHT_POINT, Vector3 { x: -20.0, y: 20.0, z: 20.0 }, Vector3Zero(), GRAY),
+            createLight(shader, 3, LIGHT_POINT, Vector3 { x: 20.0, y: -20.0, z: -20.0 }, Vector3Zero(), GRAY)
+        ]
+        RL.SetTargetFPS(60)
+        while (!RL.WindowShouldClose()) {
+            if RL.IsMouseButtonDown(MOUSE_BUTTON_MIDDLE) {
+                let mouseDelta: Vector2 = RL.GetMouseDelta()
+                camerarot.x = (mouseDelta.x * 0.05)
+                camerarot.y = (mouseDelta.y * 0.05)
+            } else {
+                camerarot.x = 0.0
+                camerarot.y = 0.0
+            }
+            let cameras = [camera]
+            let movement = Vector3 {
+                x: cameraStep(KEY_W, KEY_UP) - cameraStep(KEY_S, KEY_DOWN),
+                y: cameraStep(KEY_D, KEY_RIGHT) - cameraStep(KEY_A, KEY_LEFT),
+                z: 0.0
+            }
+            Buffer.UpdateCameraPro(mut cameras, movement, camerarot, RL.GetMouseWheelMove() * -2.0)
+            camera = cameras[0]
+            if RL.IsMouseButtonPressed(MOUSE_BUTTON_LEFT) {
+                currentModel = (currentModel + 1) % models.len()
+            }
+            let cameraPos: [f32; 3] = [camera.position.x, camera.position.y, camera.position.z]
+            LightUniform.vector(shader, slot_locs(shader, SHADER_LOC_VECTOR_VIEW).read(), cameraPos, SHADER_UNIFORM_VEC3)
+            for i in 0..4 { updateLightValues(shader, lights[i]) }
+            RL.BeginDrawing()
+            RL.ClearBackground(RAYWHITE)
+            RL.BeginMode3D(camera)
+            RL.DrawModel(models[currentModel], modelpos, 1.0, WHITE)
+            RL.DrawGrid(10, 1.0)
+            for i in 0..4 {
+                let light = lights[i]
+                if light.enabled {
+                    RL.DrawSphereEx(light.position, 0.2, 8, 8, light.color)
+                } else {
+                    RL.DrawSphereWires(light.position, 0.2, 8, 8, RL.ColorAlpha(light.color, 0.3))
+                }
+            }
+            RL.EndMode3D()
+            RL.DrawRectangle(10, 40, 340, 70, RL.Fade(SKYBLUE, 0.5))
+            RL.DrawRectangleLines(10, 40, 340, 70, RL.Fade(DARKBLUE, 0.5))
+            RL.DrawText(c"- MOUSE LEFT BUTTON: CYCLE VOX MODELS", 20, 50, 10, BLUE)
+            RL.DrawText(c"- MOUSE MIDDLE BUTTON: ZOOM OR ROTATE CAMERA", 20, 70, 10, BLUE)
+            RL.DrawText(c"- UP-DOWN-LEFT-RIGHT KEYS: MOVE CAMERA", 20, 90, 10, BLUE)
+            provide { std.mem.Arena } { RL.DrawText(galleryText(["VOX model file: ", names[currentModel].clone()]), 10, 10, 20, GRAY) }
+            RL.EndDrawing()
+        }
+        for i in 0..models.len() { RL.UnloadModel(models[i]) }
+        RL.UnloadShader(shader)
+        RL.CloseWindow()
+        return
+    }
+}

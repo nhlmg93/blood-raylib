@@ -1,0 +1,195 @@
+// Blood adaptation of core/core_automation_events.c, not the original. See RAYLIB-LICENSE.
+// Copyright (c) 2023-2025 Ramon Santamaria (@raysan5)
+namespace raylib
+
+fn as_f32_from_i32(v: i32) -> f32 { v.to_f32() }
+
+@derive(Copy)
+priv struct Player { pos: Vector2, speed: f32, grounded: bool }
+
+priv fn spawn() -> Player {
+    Player { pos: Vector2 { x: 400.0, y: 280.0 }, speed: 0.0, grounded: false }
+}
+
+priv fn center() -> Vector2 needs { RL } {
+    Vector2 { x: RL.GetRenderWidth().to_f32() / 2.0, y: RL.GetRenderHeight().to_f32() / 2.0 }
+}
+
+priv fn update(mut player: Player, platforms: [Rectangle], dt: f32) needs { RL } {
+    if RL.IsKeyDown(KEY_LEFT) { player.pos.x -= 200.0 * dt }
+    if RL.IsKeyDown(KEY_RIGHT) { player.pos.x += 200.0 * dt }
+    if RL.IsKeyDown(KEY_SPACE) && player.grounded { player.speed = -350.0 }
+    let nextY = player.pos.y + player.speed * dt
+    for r in platforms {
+        if r.x <= player.pos.x && player.pos.x <= r.x + r.width && player.pos.y <= r.y && r.y <= nextY {
+            player.pos.y = r.y
+            player.speed = 0.0
+            player.grounded = true
+            return
+        }
+    }
+    player.pos.y = nextY
+    player.speed += 400.0 * dt
+    player.grounded = false
+}
+
+priv fn clampMap(mut camera: Camera2D) needs { RL } {
+    // The backdrop and floor together span [0, 1000] x [0, 600].
+    let hi = RL.GetWorldToScreen2D(Vector2 { x: 1000.0, y: 600.0 }, camera)
+    let lo = RL.GetWorldToScreen2D(Vector2 { x: 0.0, y: 0.0 }, camera)
+    if hi.x < 800.0 { camera.offset.x = 800.0 - (hi.x - 400.0) }
+    if hi.y < 450.0 { camera.offset.y = 450.0 - (hi.y - 225.0) }
+    if lo.x > 0.0 { camera.offset.x = 400.0 - lo.x }
+    if lo.y > 0.0 { camera.offset.y = 225.0 - lo.y }
+}
+
+// Copy a borrowed, NUL-terminated raylib string before its owner changes.
+priv fn copyText(address: u64) -> str needs { std.Unsafe } {
+    provide { std.Unsafe } {
+        let bytes = std.bytes.Bytes.new()
+        let p = std.ffi.Ptr<u8>.from_raw(address)
+        while true {
+            let ch = p.add(bytes.len()).read()
+            if ch == 0 { break }
+            bytes.push_byte(ch)
+        }
+        bytes.to_str() ?? ""
+    }
+}
+
+pub fn main() {
+    provide { RL, std.Unsafe, Nullable } {
+        let screenWidth: i32 = 800
+        let screenHeight: i32 = 450
+        RL.InitWindow(screenWidth, screenHeight, c"raylib [core] example - automation events")
+        let player = spawn()
+        let platforms = [
+            Rectangle { x: 0.0, y: 400.0, width: 1000.0, height: 200.0 },
+            Rectangle { x: 300.0, y: 200.0, width: 400.0, height: 10.0 },
+            Rectangle { x: 250.0, y: 300.0, width: 100.0, height: 10.0 },
+            Rectangle { x: 650.0, y: 300.0, width: 100.0, height: 10.0 }
+        ]
+        let camera = Camera2D { target: player.pos, offset: center(), rotation: 0.0, zoom: 1.0 }
+        // Raylib retains and mutates this descriptor across EndDrawing calls.
+        let storage = RL.MemAlloc(std.mem.size_of<AutomationEventList>().to_u32())
+        let .Some(bytes) = storage else { RL.CloseWindow(); return }
+        let list = std.ffi.MutPtr<AutomationEventList>.from_raw(bytes.raw())
+        list.write(Nullable.LoadAutomationEventList(.None))
+        RL.SetAutomationEventList(storage)
+        let eventRecording = false
+        let eventPlaying = false
+        let frameCounter: u32 = 0
+        let playback: u32 = 0
+        let currentPlayFrame: u32 = 0
+        RL.SetTargetFPS(60)
+        while !RL.WindowShouldClose() {
+            if RL.IsFileDropped() {
+                let dropped = RL.LoadDroppedFiles()
+                if dropped.count > 0 {
+                    provide { std.mem.Arena } {
+                        let path = copyText(std.ffi.Ptr<u64>.from_raw(dropped.paths.raw()).read())
+                        let name = std.ffi.CStr.from_str(path) ?? c""
+                        if RL.IsFileExtension(name, c".txt;.rae") {
+                            if eventRecording { RL.StopAutomationEventRecording() }
+                            RL.UnloadAutomationEventList(list.read())
+                            list.write(RL.LoadAutomationEventList(name))
+                            eventRecording = false
+                            eventPlaying = list.read().count > 0
+                            playback = 0
+                            currentPlayFrame = 0
+                            player = spawn()
+                            camera.zoom = 1.0
+                        }
+                    }
+                }
+                RL.UnloadDroppedFiles(dropped)
+            }
+            update(mut player, platforms, 0.015)
+            if RL.IsKeyPressed(KEY_R) {
+                player = spawn()
+                camera.zoom = 1.0
+            }
+            let events = list.read()
+            if eventPlaying {
+                let items = std.ffi.Ptr<AutomationEvent>.from_raw(events.events.raw())
+                while currentPlayFrame < events.count {
+                    let event = items.add(currentPlayFrame.to_u64()).read()
+                    if event.frame != playback { break }
+                    RL.PlayAutomationEvent(event)
+                    currentPlayFrame += 1
+                }
+                if currentPlayFrame == events.count {
+                    eventPlaying = false
+                    currentPlayFrame = 0
+                    RL.TraceLog(LOG_INFO, c"FINISH PLAYING!")
+                }
+                playback += 1
+            }
+            camera.target = player.pos
+            camera.offset = center()
+            camera.zoom = Clamp(camera.zoom + RL.GetMouseWheelMove() * 0.05, 0.25, 3.0)
+            clampMap(mut camera)
+            if RL.IsKeyPressed(KEY_S) {
+                if !eventPlaying {
+                    if eventRecording {
+                        RL.StopAutomationEventRecording()
+                        let _ = RL.ExportAutomationEventList(events, c"automation.rae")
+                        provide { std.mem.Arena } {
+                            RL.TraceLog(LOG_INFO, std.ffi.CStr.from_str("RECORDED FRAMES: ${events.count}") ?? c"")
+                        }
+                    } else {
+                        RL.SetAutomationEventBaseFrame(180)
+                        RL.StartAutomationEventRecording()
+                    }
+                    eventRecording = !eventRecording
+                }
+            } else if RL.IsKeyPressed(KEY_A) && !eventRecording && events.count > 0 {
+                eventPlaying = true
+                playback = 0
+                currentPlayFrame = 0
+                player = spawn()
+                camera = Camera2D { target: player.pos, offset: center(), rotation: 0.0, zoom: 1.0 }
+            }
+            if eventRecording || eventPlaying { frameCounter += 1 } else { frameCounter = 0 }
+            RL.BeginDrawing()
+            RL.ClearBackground(LIGHTGRAY)
+            RL.BeginMode2D(camera)
+            RL.DrawRectangle(0, 0, 1000, 400, LIGHTGRAY)
+            for r in platforms { RL.DrawRectangleRec(r, GRAY) }
+            RL.DrawRectangleRec(Rectangle { x: player.pos.x - 20.0, y: player.pos.y - 40.0, width: 40.0, height: 40.0 }, RED)
+            RL.EndMode2D()
+            RL.DrawRectangle(10, 10, 290, 145, RL.Fade(SKYBLUE, 0.5))
+            RL.DrawRectangleLines(10, 10, 290, 145, RL.Fade(BLUE, 0.8))
+            RL.DrawText(c"Controls:", 20, 20, 10, BLACK)
+            RL.DrawText(c"- RIGHT | LEFT: Player movement", 30, 40, 10, DARKGRAY)
+            RL.DrawText(c"- SPACE: Player jump", 30, 60, 10, DARKGRAY)
+            RL.DrawText(c"- R: Reset game state", 30, 80, 10, DARKGRAY)
+            RL.DrawText(c"- S: START/STOP RECORDING INPUT EVENTS", 30, 110, 10, BLACK)
+            RL.DrawText(c"- A: REPLAY LAST RECORDED INPUT EVENTS", 30, 130, 10, BLACK)
+            if eventRecording {
+                RL.DrawRectangle(10, 160, 290, 30, RL.Fade(RED, 0.3))
+                RL.DrawRectangleLines(10, 160, 290, 30, RL.Fade(MAROON, 0.8))
+                RL.DrawCircle(30, 175, 10.0, MAROON)
+                if (frameCounter / 15) % 2 == 1 {
+                    provide { std.mem.Arena } { RL.DrawText(std.ffi.CStr.from_str("RECORDING EVENTS... [${events.count}]") ?? c"", 50, 170, 10, MAROON) }
+                }
+            } else {
+                if eventPlaying {
+                    RL.DrawRectangle(10, 160, 290, 30, RL.Fade(LIME, 0.3))
+                    RL.DrawRectangleLines(10, 160, 290, 30, RL.Fade(DARKGREEN, 0.8))
+                    RL.DrawTriangle(Vector2 { x: 20.0, y: as_f32_from_i32((155 + 10)) }, Vector2 { x: 20.0, y: as_f32_from_i32((155 + 30)) }, Vector2 { x: 40.0, y: as_f32_from_i32((155 + 20)) }, DARKGREEN)
+                    if (frameCounter / 15) % 2 == 1 {
+                        provide { std.mem.Arena } { RL.DrawText(std.ffi.CStr.from_str("PLAYING RECORDED EVENTS... [$currentPlayFrame]") ?? c"", 50, 170, 10, DARKGREEN) }
+                    }
+                }
+            }
+            RL.EndDrawing()
+        }
+        if eventRecording { RL.StopAutomationEventRecording() }
+        RL.SetAutomationEventList(.None)
+        RL.UnloadAutomationEventList(list.read())
+        RL.MemFree(storage)
+        RL.CloseWindow()
+        return
+    }
+}

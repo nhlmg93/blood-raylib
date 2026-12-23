@@ -1,0 +1,56 @@
+// Blood adaptation of core/core_drop_files.c, not the original. See RAYLIB-LICENSE.
+// Copyright (c) 2015-2025 Ramon Santamaria (@raysan5)
+namespace raylib
+
+// Copy a borrowed, NUL-terminated raylib string before its owner changes.
+priv fn copyText(address: u64) -> str needs { std.Unsafe } {
+    provide { std.Unsafe } {
+        let bytes = std.bytes.Bytes.new()
+        let p = std.ffi.Ptr<u8>.from_raw(address)
+        while true {
+            let ch = p.add(bytes.len()).read()
+            if ch == 0 { break }
+            bytes.push_byte(ch)
+        }
+        bytes.to_str() ?? ""
+    }
+}
+
+pub fn main() {
+    provide { RL, std.Unsafe } {
+        let screenWidth: i32 = 800
+        let screenHeight: i32 = 450
+        RL.InitWindow(screenWidth, screenHeight, c"raylib [core] example - drop files")
+        let paths: Vec<str> = []
+        RL.SetTargetFPS(60)
+        while (!RL.WindowShouldClose()) {
+            if RL.IsFileDropped() {
+                let dropped = RL.LoadDroppedFiles()
+                let items = std.ffi.Ptr<u64>.from_raw(dropped.paths.raw())
+                for i in 0..dropped.count.to_u64() {
+                    if paths.len() >= 4095 { break }
+                    paths.push(copyText(items.add(i).read()))
+                }
+                RL.UnloadDroppedFiles(dropped)
+            }
+            RL.BeginDrawing()
+            RL.ClearBackground(RAYWHITE)
+            if (paths.len().to_i32() == 0) {
+                RL.DrawText(c"Drop your files to this window!", 100, 40, 20, DARKGRAY)
+            } else {
+                RL.DrawText(c"Dropped files:", 100, 40, 20, DARKGRAY)
+                for i in 0..paths.len() {
+                    let y = 40 * i.to_i32()
+                    let alpha: f32 = if i % 2 == 0 { 0.5 } else { 0.3 }
+                    RL.DrawRectangle(0, 85 + y, screenWidth, 40, RL.Fade(LIGHTGRAY, alpha))
+                    provide { std.mem.Arena } {
+                        RL.DrawText(std.ffi.CStr.from_str(paths[i]) ?? c"", 120, 100 + y, 10, GRAY)
+                    }
+                }
+                RL.DrawText(c"Drop new files...", 100, (110 + (40 * paths.len().to_i32())), 20, DARKGRAY)
+            }
+            RL.EndDrawing()
+        }
+        RL.CloseWindow()
+    }
+}

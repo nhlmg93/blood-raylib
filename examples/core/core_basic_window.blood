@@ -1,0 +1,20 @@
+// Blood adaptation of core/core_basic_window.c, not the original. See RAYLIB-LICENSE.
+// Copyright (c) 2013-2026 Ramon Santamaria (@raysan5)
+namespace raylib
+
+pub fn main() {
+    provide { RL } {
+        let screenWidth: i32 = 800
+        let screenHeight: i32 = 450
+        RL.InitWindow(screenWidth, screenHeight, c"raylib [core] example - basic window")
+        RL.SetTargetFPS(60)
+        while (!RL.WindowShouldClose()) {
+            RL.BeginDrawing()
+            RL.ClearBackground(RAYWHITE)
+            RL.DrawText(c"Congrats! You created your first window!", 190, 200, 20, LIGHTGRAY)
+            RL.EndDrawing()
+        }
+        RL.CloseWindow()
+        return
+    }
+}

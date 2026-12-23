@@ -1,0 +1,51 @@
+// Blood adaptation of models/models_orthographic_projection.c, not the original. See RAYLIB-LICENSE.
+// Copyright (c) 2018-2025 Max Danielsson (@autious) and Ramon Santamaria (@raysan5)
+namespace raylib
+
+pub fn main() {
+    provide { RL } {
+        let screenWidth: i32 = 800
+        let screenHeight: i32 = 450
+        RL.InitWindow(screenWidth, screenHeight, c"raylib [models] example - orthographic projection")
+        let camera: Camera3D = Camera3D { position: Vector3 { x: 0.0, y: 10.0, z: 10.0 }, target: Vector3 { x: 0.0, y: 0.0, z: 0.0 }, up: Vector3 { x: 0.0, y: 1.0, z: 0.0 }, fovy: 45.0, projection: CAMERA_PERSPECTIVE }
+        RL.SetTargetFPS(60)
+        while (!RL.WindowShouldClose()) {
+            if RL.IsKeyPressed(KEY_SPACE) {
+                if (camera.projection == CAMERA_PERSPECTIVE) {
+                    camera.fovy = 10.0
+                    camera.projection = CAMERA_ORTHOGRAPHIC
+                } else {
+                    camera.fovy = 45.0
+                    camera.projection = CAMERA_PERSPECTIVE
+                }
+            }
+            RL.BeginDrawing()
+            RL.ClearBackground(RAYWHITE)
+            RL.BeginMode3D(camera)
+            RL.DrawCube(Vector3 { x: (-4.0), y: 0.0, z: 2.0 }, 2.0, 5.0, 2.0, RED)
+            RL.DrawCubeWires(Vector3 { x: (-4.0), y: 0.0, z: 2.0 }, 2.0, 5.0, 2.0, GOLD)
+            RL.DrawCubeWires(Vector3 { x: (-4.0), y: 0.0, z: (-2.0) }, 3.0, 6.0, 2.0, MAROON)
+            RL.DrawSphere(Vector3 { x: (-1.0), y: 0.0, z: (-2.0) }, 1.0, GREEN)
+            RL.DrawSphereWires(Vector3 { x: 1.0, y: 0.0, z: 2.0 }, 2.0, 16, 16, LIME)
+            RL.DrawCylinder(Vector3 { x: 4.0, y: 0.0, z: (-2.0) }, 1.0, 2.0, 3.0, 4, SKYBLUE)
+            RL.DrawCylinderWires(Vector3 { x: 4.0, y: 0.0, z: (-2.0) }, 1.0, 2.0, 3.0, 4, DARKBLUE)
+            RL.DrawCylinderWires(Vector3 { x: 4.5, y: (-1.0), z: 2.0 }, 1.0, 1.0, 2.0, 6, BROWN)
+            RL.DrawCylinder(Vector3 { x: 1.0, y: 0.0, z: (-4.0) }, 0.0, 1.5, 3.0, 8, GOLD)
+            RL.DrawCylinderWires(Vector3 { x: 1.0, y: 0.0, z: (-4.0) }, 0.0, 1.5, 3.0, 8, PINK)
+            RL.DrawGrid(10, 1.0)
+            RL.EndMode3D()
+            RL.DrawText(c"Press Spacebar to switch camera type", 10, (RL.GetScreenHeight() - 30), 20, DARKGRAY)
+            if (camera.projection == CAMERA_ORTHOGRAPHIC) {
+                RL.DrawText(c"ORTHOGRAPHIC", 10, 40, 20, BLACK)
+            } else {
+                if (camera.projection == CAMERA_PERSPECTIVE) {
+                    RL.DrawText(c"PERSPECTIVE", 10, 40, 20, BLACK)
+                }
+            }
+            RL.DrawFPS(10, 10)
+            RL.EndDrawing()
+        }
+        RL.CloseWindow()
+        return
+    }
+}

@@ -1,0 +1,251 @@
+// Blood adaptation of shaders/shaders_game_of_life.c, not the original. See RAYLIB-LICENSE.
+// Copyright (c) 2025 Jordi Santonja (@JordSant)
+namespace raylib
+
+const local_MODE_RUN_i32: i32 = 0
+const local_MODE_PAUSE_i32: i32 = 1
+
+// Clear and pixel edit the referenced pixel data, not the borrowed Image header.
+extern service Paint {
+    fn LoadShader(vertex: Option<std.ffi.Ptr<u8>>, fragment: std.ffi.CStr) -> Shader = "LoadShader"
+    fn SetShaderValue(move shader: Shader, location: i32, @ptr data: [f32], kind: i32) = "SetShaderValue"
+    fn clear(@ptr image: [Image], move color: Color) = "ImageClearBackground"
+    fn pixel(@ptr image: [Image], x: i32, y: i32, move color: Color) = "ImageDrawPixel"
+    fn upload(move texture: Texture, move destination: Rectangle, data: std.ffi.MutPtr<u8>) = "UpdateTextureRec"
+}
+
+priv fn freeImageToDraw(mut cached: Option<Image>) needs { RL } {
+    if cached is .Some(image) { RL.UnloadImage(image) }
+    cached = .None
+}
+
+priv fn stamp(texture: Texture, x: f32, y: f32, image: Image) needs { Paint } {
+    Paint.upload(texture, Rectangle { x: x, y: y, width: image.width.to_f32(), height: image.height.to_f32() }, image.data)
+}
+
+priv fn zoomLabel(zoom: i32) needs { RL } {
+    provide { std.mem.Arena } { RL.DrawText(galleryText(["Zoom: ", galleryInt(zoom), "x"]), 710, 316, 8, GRAY) }
+}
+
+priv fn speedLabel(framesPerStep: i32) needs { RL } {
+    provide { std.mem.Arena } { RL.DrawText(galleryText(["Speed: ", galleryInt(framesPerStep), " frame", (if (framesPerStep > 1) { "s" } else { "" })]), 710, 370, 8, GRAY) }
+}
+
+pub fn main() {
+    provide { RL, Gui, Paint } {
+        let screenWidth: i32 = 800
+        let screenHeight: i32 = 450
+        RL.InitWindow(screenWidth, screenHeight, c"raylib [shaders] example - game of life")
+        let menuWidth: i32 = 100
+        let windowWidth: i32 = (screenWidth - menuWidth)
+        let windowHeight: i32 = screenHeight
+        let worldWidth: i32 = 2048
+        let worldHeight: i32 = 2048
+        let randomTiles: i32 = 8
+        let worldRectSource: Rectangle = Rectangle { x: 0.0, y: 0.0, width: (worldWidth).to_f32(), height: ((-worldHeight)).to_f32() }
+        let worldRectDest: Rectangle = Rectangle { x: 0.0, y: 0.0, width: (worldWidth).to_f32(), height: (worldHeight).to_f32() }
+        let textureOnScreen: Rectangle = Rectangle { x: 0.0, y: 0.0, width: (windowWidth).to_f32(), height: (windowHeight).to_f32() }
+        let names = [c"Glider", c"R-pentomino", c"Acorn", c"Spaceships", c"Still lifes", c"Oscillators", c"Puffer train", c"Glider Gun", c"Breeder", c"Random"]
+        let files = [
+            c"resources/game_of_life/glider.png", c"resources/game_of_life/r_pentomino.png",
+            c"resources/game_of_life/acorn.png", c"resources/game_of_life/spaceships.png",
+            c"resources/game_of_life/still_lifes.png", c"resources/game_of_life/oscillators.png",
+            c"resources/game_of_life/puffer_train.png", c"resources/game_of_life/glider_gun.png",
+            c"resources/game_of_life/breeder.png"
+        ]
+        let center = Vector2 { x: 0.5, y: 0.5 }
+        let left = Vector2 { x: 0.1, y: 0.5 }
+        let origins = [center, center, center, left, center, center, left, Vector2 { x: 0.2, y: 0.2 }, left, center]
+        let numberOfPresets: i32 = 10
+        let zoom: i32 = 1
+        let offsetX: f32 = (((worldWidth - windowWidth)).to_f32() / 2.0)
+        let offsetY: f32 = (((worldHeight - windowHeight)).to_f32() / 2.0)
+        let framesPerStep: i32 = 1
+        let frame: i32 = 0
+        let preset: i32 = (-1)
+        let mode: i32 = local_MODE_RUN_i32
+        let buttonZoomIn: bool = false
+        let buttonZomOut: bool = false
+        let buttonFaster: bool = false
+        let buttonSlower: bool = false
+        let shdrGameOfLife: Shader = Paint.LoadShader(.None, c"resources/shaders/glsl330/game_of_life.fs")
+        let resolutionLoc: i32 = RL.GetShaderLocation(shdrGameOfLife, c"resolution")
+        let resolution: [f32; 2] = [(worldWidth).to_f32(), (worldHeight).to_f32()]
+        Paint.SetShaderValue(shdrGameOfLife, resolutionLoc, resolution, SHADER_UNIFORM_VEC2)
+        let previous = RL.LoadRenderTexture(worldWidth, worldHeight)
+        let current = RL.LoadRenderTexture(worldWidth, worldHeight)
+        RL.BeginTextureMode(current)
+        RL.ClearBackground(RAYWHITE)
+        RL.EndTextureMode()
+        let pentomino = RL.LoadImage(files[1])
+        stamp(current.texture, worldWidth.to_f32()/2.0, worldHeight.to_f32()/2.0, pentomino)
+        RL.UnloadImage(pentomino)
+        let cached: Option<Image> = .None
+        let previousMousePosition = Vector2 { x: 0.0, y: 0.0 }
+        let firstColor: i32 = -1
+        RL.SetTargetFPS(60)
+        while (!RL.WindowShouldClose()) {
+            frame += 1
+            let mouseWheelMove: f32 = RL.GetMouseWheelMove()
+            if ((buttonZoomIn || (buttonZomOut && (zoom > 1))) || (mouseWheelMove != 0.0)) {
+                freeImageToDraw(mut cached)
+                let centerX: f32 = (offsetX + (((windowWidth).to_f32() / 2.0) / (zoom).to_f32()))
+                let centerY: f32 = (offsetY + (((windowHeight).to_f32() / 2.0) / (zoom).to_f32()))
+                if (buttonZoomIn || (mouseWheelMove > 0.0)) {
+                    zoom *= 2
+                }
+                if ((buttonZomOut || (mouseWheelMove < 0.0)) && (zoom > 1)) {
+                    zoom /= 2
+                }
+                offsetX = (centerX - (((windowWidth).to_f32() / 2.0) / (zoom).to_f32()))
+                offsetY = (centerY - (((windowHeight).to_f32() / 2.0) / (zoom).to_f32()))
+            }
+            if (buttonFaster && (framesPerStep > 1)) {
+                framesPerStep -= 1
+            }
+            if buttonSlower {
+                framesPerStep += 1
+            }
+            if ((mode == local_MODE_RUN_i32) || (mode == local_MODE_PAUSE_i32)) {
+                freeImageToDraw(mut cached)
+                let mousePosition: Vector2 = RL.GetMousePosition()
+                if (RL.IsMouseButtonDown(MOUSE_BUTTON_LEFT) && (mousePosition.x < (windowWidth).to_f32())) {
+                    offsetX -= ((mousePosition.x - previousMousePosition.x) / (zoom).to_f32())
+                    offsetY -= ((mousePosition.y - previousMousePosition.y) / (zoom).to_f32())
+                }
+                previousMousePosition = mousePosition
+            } else {
+                let offsetDecimalX: f32 = (offsetX - std.f32.floor(offsetX))
+                let offsetDecimalY: f32 = (offsetY - std.f32.floor(offsetY))
+                let sizeInWorldX: i32 = (std.f32.ceil((((windowWidth).to_f32() + (offsetDecimalX * (zoom).to_f32())) / (zoom).to_f32()))).to_i32()
+                let sizeInWorldY: i32 = (std.f32.ceil((((windowHeight).to_f32() + (offsetDecimalY * (zoom).to_f32())) / (zoom).to_f32()))).to_i32()
+                if ((offsetX + (sizeInWorldX).to_f32()) >= (worldWidth).to_f32()) {
+                    sizeInWorldX = (worldWidth - (std.f32.floor(offsetX)).to_i32())
+                }
+                if ((offsetY + (sizeInWorldY).to_f32()) >= (worldHeight).to_f32()) {
+                    sizeInWorldY = (worldHeight - (std.f32.floor(offsetY)).to_i32())
+                }
+                if cached.is_none() {
+                    let worldOnScreen: RenderTexture = RL.LoadRenderTexture(sizeInWorldX, sizeInWorldY)
+                    RL.BeginTextureMode(worldOnScreen)
+                    RL.DrawTexturePro(current.texture, Rectangle { x: std.f32.floor(offsetX), y: std.f32.floor(offsetY), width: (sizeInWorldX).to_f32(), height: (-(sizeInWorldY).to_f32()) }, Rectangle { x: 0.0, y: 0.0, width: (sizeInWorldX).to_f32(), height: (sizeInWorldY).to_f32() }, Vector2 { x: 0.0, y: 0.0 }, 0.0, WHITE)
+                    RL.EndTextureMode()
+                    cached = .Some(RL.LoadImageFromTexture(worldOnScreen.texture))
+                    RL.UnloadRenderTexture(worldOnScreen)
+                }
+                let mousePosition_2: Vector2 = RL.GetMousePosition()
+                if (RL.IsMouseButtonDown(MOUSE_BUTTON_LEFT) && (mousePosition_2.x < (windowWidth).to_f32())) {
+                    let mouseX: i32 = (((mousePosition_2.x + (offsetDecimalX * (zoom).to_f32()))).to_i32() / zoom)
+                    let mouseY: i32 = (((mousePosition_2.y + (offsetDecimalY * (zoom).to_f32()))).to_i32() / zoom)
+                    if (mouseX >= sizeInWorldX) {
+                        mouseX = (sizeInWorldX - 1)
+                    }
+                    if (mouseY >= sizeInWorldY) {
+                        mouseY = (sizeInWorldY - 1)
+                    }
+                    if cached is .Some(image) {
+                        let prevColor: i32 = if RL.GetImageColor(image, mouseX, mouseY).r < 5 { 0 } else { 1 }
+                        if firstColor == -1 { firstColor = prevColor }
+                        Paint.pixel([image], mouseX, mouseY, if firstColor != 0 { BLACK } else { RAYWHITE })
+                        if prevColor != firstColor {
+                            stamp(current.texture, std.f32.floor(offsetX), std.f32.floor(offsetY), image)
+                        }
+                    }
+                } else {
+                    firstColor = -1
+                }
+            }
+            if preset >= 0 {
+                let origin = origins[preset.to_u64()]
+                let px = worldWidth.to_f32()*origin.x
+                let py = worldHeight.to_f32()*origin.y
+                if preset < numberOfPresets - 1 {
+                    let pattern = RL.LoadImage(files[preset.to_u64()])
+                    RL.BeginTextureMode(current)
+                    RL.ClearBackground(RAYWHITE)
+                    RL.EndTextureMode()
+                    stamp(current.texture, px - pattern.width.to_f32()/2.0, py - pattern.height.to_f32()/2.0, pattern)
+                    RL.UnloadImage(pattern)
+                } else {
+                    let tileWidth = worldWidth/randomTiles
+                    let tileHeight = worldHeight/randomTiles
+                    let tile = RL.GenImageColor(tileWidth, tileHeight, RAYWHITE)
+                    for i in 0..randomTiles.to_u64() {
+                        for j in 0..randomTiles.to_u64() {
+                            Paint.clear([tile], RAYWHITE)
+                            for x in 0..tileWidth.to_u64() {
+                                for y in 0..tileHeight.to_u64() {
+                                    if RL.GetRandomValue(0, 100) < 15 {
+                                        Paint.pixel([tile], x.to_i32(), y.to_i32(), BLACK)
+                                    }
+                                }
+                            }
+                            stamp(current.texture, (tileWidth*i.to_i32()).to_f32(), (tileHeight*j.to_i32()).to_f32(), tile)
+                        }
+                    }
+                    RL.UnloadImage(tile)
+                }
+                mode = local_MODE_PAUSE_i32
+                offsetX = px - windowWidth.to_f32()/zoom.to_f32()/2.0
+                offsetY = py - windowHeight.to_f32()/zoom.to_f32()/2.0
+            }
+            if (offsetX < 0.0) {
+                offsetX = 0.0
+            }
+            if (offsetY < 0.0) {
+                offsetY = 0.0
+            }
+            if (offsetX > ((worldWidth).to_f32() - ((windowWidth).to_f32() / (zoom).to_f32()))) {
+                offsetX = ((worldWidth).to_f32() - ((windowWidth).to_f32() / (zoom).to_f32()))
+            }
+            if (offsetY > ((worldHeight).to_f32() - ((windowHeight).to_f32() / (zoom).to_f32()))) {
+                offsetY = ((worldHeight).to_f32() - ((windowHeight).to_f32() / (zoom).to_f32()))
+            }
+            let textureSourceToScreen: Rectangle = Rectangle { x: offsetX, y: offsetY, width: ((windowWidth).to_f32() / (zoom).to_f32()), height: ((windowHeight).to_f32() / (zoom).to_f32()) }
+            if ((mode == local_MODE_RUN_i32) && ((frame % framesPerStep) == 0)) {
+                let temp = current
+                current = previous
+                previous = temp
+                RL.BeginTextureMode(current)
+                RL.BeginShaderMode(shdrGameOfLife)
+                RL.DrawTexturePro(previous.texture, worldRectSource, worldRectDest, Vector2 { x: 0.0, y: 0.0 }, 0.0, RAYWHITE)
+                RL.EndShaderMode()
+                RL.EndTextureMode()
+            }
+            RL.BeginDrawing()
+            RL.DrawTexturePro(current.texture, textureSourceToScreen, textureOnScreen, Vector2 { x: 0.0, y: 0.0 }, 0.0, WHITE)
+            RL.DrawLine(windowWidth, 0, windowWidth, screenHeight, Color { r: 218, g: 218, b: 218, a: 255 })
+            RL.DrawRectangle(windowWidth, 0, (screenWidth - windowWidth), screenHeight, Color { r: 232, g: 232, b: 232, a: 255 })
+            RL.DrawText(c"Conway's", 704, 4, 20, DARKBLUE)
+            RL.DrawText(c" game of", 704, 19, 20, DARKBLUE)
+            RL.DrawText(c"  life", 708, 34, 20, DARKBLUE)
+            RL.DrawText(c"in raylib", 757, 42, 6, BLACK)
+            RL.DrawText(c"Presets", 710, 58, 8, GRAY)
+            preset = (-1)
+            for i in 0..numberOfPresets.to_u64() {
+                let bounds = Rectangle { x: 710.0, y: 70.0 + 18.0*i.to_f32(), width: 80.0, height: 16.0 }
+                if Gui.GuiButton(bounds, names[i]) != 0 { preset = i.to_i32() }
+            }
+            let _ = {
+                let state0: [i32; 1] = [mode]
+                let result = Gui.GuiToggleGroup(Rectangle { x: 710.0, y: 258.0, width: 80.0, height: 16.0 }, c"Run\nPause\nDraw", mut state0)
+                mode = state0[0]
+                result
+            }
+            zoomLabel(zoom)
+            buttonZoomIn = (Gui.GuiButton(Rectangle { x: 710.0, y: 328.0, width: 80.0, height: 16.0 }, c"Zoom in") != 0)
+            buttonZomOut = (Gui.GuiButton(Rectangle { x: 710.0, y: 346.0, width: 80.0, height: 16.0 }, c"Zoom out") != 0)
+            speedLabel(framesPerStep)
+            buttonFaster = (Gui.GuiButton(Rectangle { x: 710.0, y: 382.0, width: 80.0, height: 16.0 }, c"Faster") != 0)
+            buttonSlower = (Gui.GuiButton(Rectangle { x: 710.0, y: 400.0, width: 80.0, height: 16.0 }, c"Slower") != 0)
+            RL.DrawFPS(712, 426)
+            RL.EndDrawing()
+        }
+        RL.UnloadShader(shdrGameOfLife)
+        RL.UnloadRenderTexture(previous)
+        RL.UnloadRenderTexture(current)
+        freeImageToDraw(mut cached)
+        RL.CloseWindow()
+        return
+    }
+}

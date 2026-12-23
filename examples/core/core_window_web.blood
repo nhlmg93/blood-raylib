@@ -1,0 +1,18 @@
+// Blood adaptation of core/core_window_web.c, not the original. See RAYLIB-LICENSE.
+// Copyright (c) 2015-2025 Ramon Santamaria (@raysan5)
+namespace raylib
+
+pub fn main() {
+    provide { RL } {
+        RL.InitWindow(800, 450, c"raylib [core] example - window web")
+        RL.SetTargetFPS(60)
+        while (!RL.WindowShouldClose()) {
+            RL.BeginDrawing()
+            RL.ClearBackground(RAYWHITE)
+            RL.DrawText(c"Welcome to raylib web structure!", 220, 200, 20, SKYBLUE)
+            RL.EndDrawing()
+        }
+        RL.CloseWindow()
+        return
+    }
+}

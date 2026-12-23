@@ -1,0 +1,72 @@
+// Blood adaptation of gl_scissor_shapes.c (zlib/libpng).
+// Copyright (c) 2026 David Buzatto.
+namespace raylib
+
+extern service GL {
+    fn clear(bits: u32) = "glClear"
+    fn enable(cap: u32) = "glEnable"
+    fn disable(cap: u32) = "glDisable"
+    fn stencilMask(mask: u32) = "glStencilMask"
+    fn stencilFunc(op: u32, reference: i32, mask: u32) = "glStencilFunc"
+    fn stencilOp(failed: u32, depthFail: u32, passed: u32) = "glStencilOp"
+    fn sin(angle: f32) -> f32 = "sinf"
+}
+
+priv const STENCIL_BUFFER_BIT: u32 = 1024
+priv const STENCIL_TEST: u32 = 2960
+priv const ALWAYS: u32 = 519
+priv const EQUAL: u32 = 514
+priv const REPLACE: u32 = 7681
+priv const KEEP: u32 = 7680
+
+// Separate the two stencil passes so an arbitrary sequence of RL draws can
+// define the mask between beginMask() and applyMask().
+fn beginMask() needs { RL, GL } {
+    RL.rlDrawRenderBatchActive()
+    GL.clear(STENCIL_BUFFER_BIT)
+    GL.enable(STENCIL_TEST)
+    GL.stencilMask(255)
+    RL.rlColorMask(false, false, false, false)
+    GL.stencilFunc(ALWAYS, 1, 255)
+    GL.stencilOp(REPLACE, REPLACE, REPLACE)
+}
+
+fn applyMask() needs { RL, GL } {
+    RL.rlDrawRenderBatchActive()
+    RL.rlColorMask(true, true, true, true)
+    GL.stencilFunc(EQUAL, 1, 255)
+    GL.stencilOp(KEEP, KEEP, KEEP)
+}
+
+fn endMask() needs { RL, GL } {
+    RL.rlDrawRenderBatchActive()
+    GL.disable(STENCIL_TEST)
+}
+
+pub fn main() {
+    provide { RL, GL } {
+        RL.InitWindow(800, 450, c"raylib [others] example - scissor shapes")
+        let circle = Vector2 { x: 280.0, y: 225.0 }
+        let hexagon = Vector2 { x: 520.0, y: 225.0 }
+        RL.SetTargetFPS(60)
+        while !RL.WindowShouldClose() {
+            circle.y = 225.0 + GL.sin(RL.GetTime().to_f32())*40.0
+            RL.BeginDrawing()
+            RL.ClearBackground(RAYWHITE)
+            beginMask()
+            RL.DrawCircleV(circle, 100.0, WHITE)
+            applyMask()
+            RL.DrawRectangle(0, 0, 800, 450, BLUE)
+            endMask()
+            beginMask()
+            RL.DrawPoly(hexagon, 6, 100.0, 0.0, WHITE)
+            applyMask()
+            RL.DrawRectangle(0, 0, 800, 450, ORANGE)
+            endMask()
+            RL.DrawText(c"BeginScissorMode() only clips to a rectangle (glScissor)", 10, 10, 10, DARKGRAY)
+            RL.DrawText(c"This clips to arbitrary shapes instead, using the stencil buffer", 10, 25, 10, DARKGRAY)
+            RL.EndDrawing()
+        }
+        RL.CloseWindow()
+    }
+}

@@ -1,0 +1,60 @@
+// Blood adaptation of models/models_heightmap_rendering.c, not the original. See RAYLIB-LICENSE.
+// Copyright (c) 2015-2025 Ramon Santamaria (@raysan5)
+namespace raylib
+
+fn slot_maps(owner: Material, index: i32) -> std.ffi.MutPtr<MaterialMap> needs { std.Unsafe } {
+    assert index >= 0 && index < 12 && !owner.maps.is_null()
+    std.ffi.MutPtr<MaterialMap>.from_raw(owner.maps.raw()).add(index.to_u64())
+}
+
+fn slot_materials(owner: Model, index: i32) -> std.ffi.MutPtr<Material> needs { std.Unsafe } {
+    assert index >= 0 && index < owner.materialCount && !owner.materials.is_null()
+    std.ffi.MutPtr<Material>.from_raw(owner.materials.raw()).add(index.to_u64())
+}
+
+fn set_MaterialMap_texture(slot: std.ffi.MutPtr<MaterialMap>, next: Texture) needs { std.Unsafe } {
+    let current = slot.read()
+    current.texture = next
+    slot.write(current)
+}
+
+pub fn main() {
+    provide { RL, std.Unsafe, Buffer } {
+        let screenWidth: i32 = 800
+        let screenHeight: i32 = 450
+        RL.InitWindow(screenWidth, screenHeight, c"raylib [models] example - heightmap rendering")
+        let camera: Camera3D = Camera3D { position: Vector3 { x: 0.0, y: 0.0, z: 0.0 }, target: Vector3 { x: 0.0, y: 0.0, z: 0.0 }, up: Vector3 { x: 0.0, y: 0.0, z: 0.0 }, fovy: 0.0, projection: 0 }
+        camera.position = Vector3 { x: 18.0, y: 21.0, z: 18.0 }
+        camera.target = Vector3 { x: 0.0, y: 0.0, z: 0.0 }
+        camera.up = Vector3 { x: 0.0, y: 1.0, z: 0.0 }
+        camera.fovy = 45.0
+        camera.projection = CAMERA_PERSPECTIVE
+        let image: Image = RL.LoadImage(c"resources/heightmap.png")
+        let texture: Texture = RL.LoadTextureFromImage(image)
+        let mesh: Mesh = RL.GenMeshHeightmap(image, Vector3 { x: 16.0, y: 8.0, z: 16.0 })
+        let model: Model = RL.LoadModelFromMesh(mesh)
+        set_MaterialMap_texture(slot_maps(slot_materials(model, 0).read(), MATERIAL_MAP_ALBEDO), texture)
+        let mapPosition: Vector3 = Vector3 { x: (-8.0), y: 0.0, z: (-8.0) }
+        RL.UnloadImage(image)
+        RL.SetTargetFPS(60)
+        while (!RL.WindowShouldClose()) {
+            let cameras_18 = [camera]
+            Buffer.UpdateCamera(mut cameras_18, CAMERA_ORBITAL)
+            camera = cameras_18[0]
+            RL.BeginDrawing()
+            RL.ClearBackground(RAYWHITE)
+            RL.BeginMode3D(camera)
+            RL.DrawModel(model, mapPosition, 1.0, RED)
+            RL.DrawGrid(20, 1.0)
+            RL.EndMode3D()
+            RL.DrawTexture(texture, ((screenWidth - texture.width) - 20), 20, WHITE)
+            RL.DrawRectangleLines(((screenWidth - texture.width) - 20), 20, texture.width, texture.height, GREEN)
+            RL.DrawFPS(10, 10)
+            RL.EndDrawing()
+        }
+        RL.UnloadTexture(texture)
+        RL.UnloadModel(model)
+        RL.CloseWindow()
+        return
+    }
+}

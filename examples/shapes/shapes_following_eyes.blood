@@ -1,0 +1,57 @@
+// Blood adaptation of shapes/shapes_following_eyes.c, not the original. See RAYLIB-LICENSE.
+// Copyright (c) 2013-2025 Ramon Santamaria (@raysan5)
+namespace raylib
+
+pub fn main() {
+    provide { RL } {
+        let screenWidth: i32 = 800
+        let screenHeight: i32 = 450
+        RL.InitWindow(screenWidth, screenHeight, c"raylib [shapes] example - following eyes")
+        let scleraLeftPosition: Vector2 = Vector2 { x: (((RL.GetScreenWidth()).to_f32() / 2.0) - 100.0), y: ((RL.GetScreenHeight()).to_f32() / 2.0) }
+        let scleraRightPosition: Vector2 = Vector2 { x: (((RL.GetScreenWidth()).to_f32() / 2.0) + 100.0), y: ((RL.GetScreenHeight()).to_f32() / 2.0) }
+        let scleraRadius: f32 = 80.0
+        let irisLeftPosition: Vector2 = Vector2 { x: (((RL.GetScreenWidth()).to_f32() / 2.0) - 100.0), y: ((RL.GetScreenHeight()).to_f32() / 2.0) }
+        let irisRightPosition: Vector2 = Vector2 { x: (((RL.GetScreenWidth()).to_f32() / 2.0) + 100.0), y: ((RL.GetScreenHeight()).to_f32() / 2.0) }
+        let irisRadius: f32 = 24.0
+        let angle: f32 = 0.0
+        let dx: f32 = 0.0
+        let dy: f32 = 0.0
+        let dxx: f32 = 0.0
+        let dyy: f32 = 0.0
+        RL.SetTargetFPS(60)
+        while (!RL.WindowShouldClose()) {
+            irisLeftPosition = RL.GetMousePosition()
+            irisRightPosition = RL.GetMousePosition()
+            if (!RL.CheckCollisionPointCircle(irisLeftPosition, scleraLeftPosition, (scleraRadius - irisRadius))) {
+                dx = (irisLeftPosition.x - scleraLeftPosition.x)
+                dy = (irisLeftPosition.y - scleraLeftPosition.y)
+                angle = std.f32.atan2(dy, dx)
+                dxx = ((scleraRadius - irisRadius) * std.f32.cos(angle))
+                dyy = ((scleraRadius - irisRadius) * std.f32.sin(angle))
+                irisLeftPosition.x = (scleraLeftPosition.x + dxx)
+                irisLeftPosition.y = (scleraLeftPosition.y + dyy)
+            }
+            if (!RL.CheckCollisionPointCircle(irisRightPosition, scleraRightPosition, (scleraRadius - irisRadius))) {
+                dx = (irisRightPosition.x - scleraRightPosition.x)
+                dy = (irisRightPosition.y - scleraRightPosition.y)
+                angle = std.f32.atan2(dy, dx)
+                dxx = ((scleraRadius - irisRadius) * std.f32.cos(angle))
+                dyy = ((scleraRadius - irisRadius) * std.f32.sin(angle))
+                irisRightPosition.x = (scleraRightPosition.x + dxx)
+                irisRightPosition.y = (scleraRightPosition.y + dyy)
+            }
+            RL.BeginDrawing()
+            RL.ClearBackground(RAYWHITE)
+            RL.DrawCircleV(scleraLeftPosition, scleraRadius, LIGHTGRAY)
+            RL.DrawCircleV(irisLeftPosition, irisRadius, BROWN)
+            RL.DrawCircleV(irisLeftPosition, 10.0, BLACK)
+            RL.DrawCircleV(scleraRightPosition, scleraRadius, LIGHTGRAY)
+            RL.DrawCircleV(irisRightPosition, irisRadius, DARKGREEN)
+            RL.DrawCircleV(irisRightPosition, 10.0, BLACK)
+            RL.DrawFPS(10, 10)
+            RL.EndDrawing()
+        }
+        RL.CloseWindow()
+        return
+    }
+}

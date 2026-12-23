@@ -1,0 +1,51 @@
+// Blood adaptation of models/models_tesseract_view.c, not the original. See RAYLIB-LICENSE.
+// Copyright (c) 2024-2025 Timothy van der Valk (@arceryz) and Ramon Santamaria (@raysan5)
+namespace raylib
+
+pub fn main() {
+    provide { RL } {
+        let screenWidth: i32 = 800
+        let screenHeight: i32 = 450
+        RL.InitWindow(screenWidth, screenHeight, c"raylib [models] example - tesseract view")
+        let camera: Camera3D = Camera3D { position: Vector3 { x: 0.0, y: 0.0, z: 0.0 }, target: Vector3 { x: 0.0, y: 0.0, z: 0.0 }, up: Vector3 { x: 0.0, y: 0.0, z: 0.0 }, fovy: 0.0, projection: 0 }
+        camera.position = Vector3 { x: 4.0, y: 4.0, z: 4.0 }
+        camera.target = Vector3 { x: 0.0, y: 0.0, z: 0.0 }
+        camera.up = Vector3 { x: 0.0, y: 0.0, z: 1.0 }
+        camera.fovy = 50.0
+        camera.projection = CAMERA_PERSPECTIVE
+        // Each bit selects the sign of one coordinate. Adjacent corners differ by one bit.
+        let transformed: Vec<Vector3> = []
+        let wValues: Vec<f32> = []
+        RL.SetTargetFPS(60)
+        while !RL.WindowShouldClose() {
+            let rotation = DEG2RAD * 45.0 * RL.GetTime().to_f32()
+            transformed.clear()
+            wValues.clear()
+            for i in 0..16 {
+                let rot = Vector2Rotate(Vector2 { x: signAt(i, 8), y: signAt(i, 1) }, rotation)
+                let scale = 3.0 / (3.0 - rot.y)
+                transformed.push(Vector3 { x: scale * rot.x, y: scale * signAt(i, 4), z: scale * signAt(i, 2) })
+                wValues.push(rot.y)
+            }
+            RL.BeginDrawing()
+            RL.ClearBackground(RAYWHITE)
+            RL.BeginMode3D(camera)
+            for i in 0..16 {
+                RL.DrawSphere(transformed[i], std.f32.abs(wValues[i] * 0.1), RED)
+                for j in (i + 1)..16 {
+                    let diff = i ^ j
+                    if (diff & (diff - 1)) == 0 {
+                        RL.DrawLine3D(transformed[i], transformed[j], MAROON)
+                    }
+                }
+            }
+            RL.EndMode3D()
+            RL.EndDrawing()
+        }
+        RL.CloseWindow()
+    }
+}
+
+fn signAt(index: u64, mask: u64) -> f32 {
+    if (index & mask) == 0 { 1.0 } else { -1.0 }
+}

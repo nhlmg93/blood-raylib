@@ -1,0 +1,106 @@
+// Blood adaptation of shapes/shapes_drag_puzzle.c, not the original. See RAYLIB-LICENSE.
+// Copyright (c) 2026 Gabriel Piangers (@gabriel-piangers)
+namespace raylib
+
+pub fn main() {
+    provide { RL } {
+        let screenWidth: i32 = 800
+        let screenHeight: i32 = 450
+        RL.InitWindow(screenWidth, screenHeight, c"raylib [shapes] example - drag puzzle")
+        let rec: Rectangle = Rectangle { x: (((screenWidth / 2) - 250)).to_f32(), y: (((screenHeight / 2) + 50)).to_f32(), width: 100.0, height: 100.0 }
+        let recArea: Rectangle = Rectangle { x: (((screenWidth / 2) - 60)).to_f32(), y: (((screenHeight / 2) - 110)).to_f32(), width: 110.0, height: 110.0 }
+        let recPickedUp: bool = false
+        let circle = Vector2 { x: 400.0, y: 325.0 }
+        let circleTarget = Vector2 { x: 205.0, y: 170.0 }
+        let circPickedUp: bool = false
+        let triangle = [Vector2 { x: 600.0, y: 282.0 }, Vector2 { x: 550.0, y: 369.0 }, Vector2 { x: 650.0, y: 369.0 }]
+        let target = [Vector2 { x: 600.0, y: 115.0 }, Vector2 { x: 540.0, y: 222.0 }, Vector2 { x: 660.0, y: 222.0 }]
+        let triPickedUp: bool = false
+        let mouseOffset: Vector2 = Vector2 { x: 0.0, y: 0.0 }
+        RL.SetTargetFPS(60)
+        while (!RL.WindowShouldClose()) {
+            let mousePosition: Vector2 = RL.GetMousePosition()
+            let recPlaced: bool = false
+            let circPlaced: bool = false
+            let triPlaced: bool = false
+            if (RL.IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && RL.CheckCollisionPointRec(mousePosition, rec)) {
+                recPickedUp = true
+                mouseOffset = Vector2 { x: (rec.x - mousePosition.x), y: (rec.y - mousePosition.y) }
+            } else {
+                if (RL.IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && RL.CheckCollisionPointCircle(mousePosition, circle, 50.0)) {
+                    circPickedUp = true
+                    mouseOffset = Vector2 { x: (circle.x - mousePosition.x), y: (circle.y - mousePosition.y) }
+                } else {
+                    if (RL.IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && RL.CheckCollisionPointTriangle(mousePosition, triangle[0], triangle[1], triangle[2])) {
+                        triPickedUp = true
+                        mouseOffset = Vector2 { x: (triangle[0].x - mousePosition.x), y: (triangle[0].y - mousePosition.y) }
+                    }
+                }
+            }
+            if (RL.IsMouseButtonReleased(MOUSE_BUTTON_LEFT) && recPickedUp) {
+                recPickedUp = false
+            } else {
+                if (RL.IsMouseButtonReleased(MOUSE_BUTTON_LEFT) && circPickedUp) {
+                    circPickedUp = false
+                } else {
+                    if (RL.IsMouseButtonReleased(MOUSE_BUTTON_LEFT) && triPickedUp) {
+                        triPickedUp = false
+                    }
+                }
+            }
+            if recPickedUp {
+                rec.x = (mousePosition.x + mouseOffset.x)
+                rec.y = (mousePosition.y + mouseOffset.y)
+            }
+            let RecCol: Rectangle = RL.GetCollisionRec(recArea, rec)
+            if ((RecCol.width == rec.width) && (RecCol.height == rec.height)) {
+                recPlaced = true
+            }
+            if circPickedUp {
+                circle.x = ((mousePosition.x + mouseOffset.x))
+                circle.y = ((mousePosition.y + mouseOffset.y))
+            }
+            if (Vector2Distance(circle, circleTarget) < (55.0 - 50.0)) {
+                circPlaced = true
+            }
+            if triPickedUp {
+                let v2Offset: Vector2 = Vector2 { x: (triangle[1].x - triangle[0].x), y: (triangle[1].y - triangle[0].y) }
+                let v3Offset: Vector2 = Vector2 { x: (triangle[2].x - triangle[0].x), y: (triangle[2].y - triangle[0].y) }
+                triangle[0] = (Vector2 { x: (mousePosition.x + mouseOffset.x), y: (mousePosition.y + mouseOffset.y) })
+                triangle[1] = (Vector2 { x: (triangle[0].x + v2Offset.x), y: (triangle[0].y + v2Offset.y) })
+                triangle[2] = (Vector2 { x: (triangle[0].x + v3Offset.x), y: (triangle[0].y + v3Offset.y) })
+            }
+            // The upstream puzzle checks the first two vertices (v2 is tested twice).
+            if RL.CheckCollisionPointTriangle(triangle[0], target[0], target[1], target[2]) && RL.CheckCollisionPointTriangle(triangle[1], target[0], target[1], target[2]) {
+                triPlaced = true
+            }
+            RL.BeginDrawing()
+            RL.ClearBackground(RAYWHITE)
+            RL.DrawRectangleLinesEx(recArea, 2.0, (if recPlaced { GREEN } else { RED }))
+            RL.DrawCircleLinesEx(circleTarget, 55.0, 2.0, (if circPlaced { GREEN } else { RED }))
+            RL.DrawTriangleLinesEx(target[0], target[1], target[2], 2.0, (if triPlaced { GREEN } else { RED }))
+            if (!triPickedUp) {
+                RL.DrawTriangle(triangle[0], triangle[1], triangle[2], VIOLET)
+            }
+            if (!circPickedUp) {
+                RL.DrawCircleV(circle, 50.0, BLUE)
+            }
+            if (!recPickedUp) {
+                RL.DrawRectangleRec(rec, ORANGE)
+            }
+            if triPickedUp {
+                RL.DrawTriangle(triangle[0], triangle[1], triangle[2], VIOLET)
+            }
+            if circPickedUp {
+                RL.DrawCircleV(circle, 50.0, BLUE)
+            }
+            if recPickedUp {
+                RL.DrawRectangleRec(rec, ORANGE)
+            }
+            RL.DrawText(c"Use mouse to drag and drop the objects into the right spot!", 10, 10, 20, GRAY)
+            RL.EndDrawing()
+        }
+        RL.CloseWindow()
+        return
+    }
+}

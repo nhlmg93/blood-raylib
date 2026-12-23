@@ -1,0 +1,3 @@
+// Package boundary: each example has a separate main. Use tools/gallery/run.py
+// to build one with the bindings, native library and shared Blood modules.
+Package { name: "gallery" }

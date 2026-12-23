@@ -1,0 +1,102 @@
+// Blood adaptation of textures/textures_framebuffer_rendering.c, not the original. See RAYLIB-LICENSE.
+// Copyright (c) 2026 Jack Boakes (@jackboakes)
+namespace raylib
+
+priv fn drawCameraPrism(camera: Camera3D, aspect: f32, color: Color) needs { RL } {
+    let length = Vector3Distance(camera.position, camera.target)
+    let projection = MatrixPerspective(camera.fovy * (3.1415927 / 180.0), aspect, 0.05, length)
+    let inv = MatrixInvert(MatrixMultiply(RL.GetCameraMatrix(camera), projection))
+    // Unproject the NDC corners at z = 1, slicing the prism at the target.
+    let corners = [Vector3 { x: 0.0, y: 0.0, z: 0.0 }; 4]
+    for i in 0..4 {
+        let x: f32 = if i == 0 || i == 3 { -1.0 } else { 1.0 }
+        let y: f32 = if i < 2 { -1.0 } else { 1.0 }
+        let w = inv.m3*x + inv.m7*y + inv.m11 + inv.m15
+        corners[i] = Vector3 {
+            x: (inv.m0*x + inv.m4*y + inv.m8 + inv.m12)/w,
+            y: (inv.m1*x + inv.m5*y + inv.m9 + inv.m13)/w,
+            z: (inv.m2*x + inv.m6*y + inv.m10 + inv.m14)/w
+        }
+    }
+    for i in 0..4 { RL.DrawLine3D(corners[i], corners[(i + 1) % 4], color) }
+    for i in 0..4 { RL.DrawLine3D(camera.position, corners[i], color) }
+}
+
+pub fn main() {
+    provide { RL, Buffer } {
+        let screenWidth: i32 = 800
+        let screenHeight: i32 = 450
+        let splitWidth: i32 = (screenWidth / 2)
+        RL.InitWindow(screenWidth, screenHeight, c"raylib [textures] example - framebuffer rendering")
+        let subjectCamera: Camera3D = Camera3D { position: Vector3 { x: 0.0, y: 0.0, z: 0.0 }, target: Vector3 { x: 0.0, y: 0.0, z: 0.0 }, up: Vector3 { x: 0.0, y: 0.0, z: 0.0 }, fovy: 0.0, projection: 0 }
+        subjectCamera.position = Vector3 { x: 5.0, y: 5.0, z: 5.0 }
+        subjectCamera.target = Vector3 { x: 0.0, y: 0.0, z: 0.0 }
+        subjectCamera.up = Vector3 { x: 0.0, y: 1.0, z: 0.0 }
+        subjectCamera.fovy = 45.0
+        subjectCamera.projection = CAMERA_PERSPECTIVE
+        let observerCamera: Camera3D = Camera3D { position: Vector3 { x: 0.0, y: 0.0, z: 0.0 }, target: Vector3 { x: 0.0, y: 0.0, z: 0.0 }, up: Vector3 { x: 0.0, y: 0.0, z: 0.0 }, fovy: 0.0, projection: 0 }
+        observerCamera.position = Vector3 { x: 10.0, y: 10.0, z: 10.0 }
+        observerCamera.target = Vector3 { x: 0.0, y: 0.0, z: 0.0 }
+        observerCamera.up = Vector3 { x: 0.0, y: 1.0, z: 0.0 }
+        observerCamera.fovy = 45.0
+        observerCamera.projection = CAMERA_PERSPECTIVE
+        let rtObserver: RenderTexture = RL.LoadRenderTexture(splitWidth, screenHeight)
+        let observerSource: Rectangle = Rectangle { x: 0.0, y: 0.0, width: (rtObserver.texture.width).to_f32(), height: (-(rtObserver.texture.height).to_f32()) }
+        let observerDest: Rectangle = Rectangle { x: 0.0, y: 0.0, width: (splitWidth).to_f32(), height: (screenHeight).to_f32() }
+        let rtSubject: RenderTexture = RL.LoadRenderTexture(splitWidth, screenHeight)
+        let subjectSource: Rectangle = Rectangle { x: 0.0, y: 0.0, width: (rtSubject.texture.width).to_f32(), height: (-(rtSubject.texture.height).to_f32()) }
+        let subjectDest: Rectangle = Rectangle { x: (splitWidth).to_f32(), y: 0.0, width: (splitWidth).to_f32(), height: (screenHeight).to_f32() }
+        let textureAspectRatio: f32 = ((rtSubject.texture.width).to_f32() / (rtSubject.texture.height).to_f32())
+        let captureSize: f32 = 128.0
+        let cropSource: Rectangle = Rectangle { x: (((rtSubject.texture.width).to_f32() - captureSize) / 2.0), y: (((rtSubject.texture.height).to_f32() - captureSize) / 2.0), width: captureSize, height: (-captureSize) }
+        let cropDest: Rectangle = Rectangle { x: ((splitWidth).to_f32() + 20.0), y: 20.0, width: captureSize, height: captureSize }
+        RL.SetTargetFPS(60)
+        RL.DisableCursor()
+        while (!RL.WindowShouldClose()) {
+            let cameras_29 = [observerCamera]
+            Buffer.UpdateCamera(mut cameras_29, CAMERA_FREE)
+            observerCamera = cameras_29[0]
+            let cameras_32 = [subjectCamera]
+            Buffer.UpdateCamera(mut cameras_32, CAMERA_ORBITAL)
+            subjectCamera = cameras_32[0]
+            if RL.IsKeyPressed(KEY_R) {
+                observerCamera.target = Vector3 { x: 0.0, y: 0.0, z: 0.0 }
+            }
+            RL.BeginTextureMode(rtObserver)
+            RL.ClearBackground(RAYWHITE)
+            RL.BeginMode3D(observerCamera)
+            RL.DrawGrid(10, 1.0)
+            RL.DrawCube(Vector3 { x: 0.0, y: 0.0, z: 0.0 }, 2.0, 2.0, 2.0, GOLD)
+            RL.DrawCubeWires(Vector3 { x: 0.0, y: 0.0, z: 0.0 }, 2.0, 2.0, 2.0, PINK)
+            drawCameraPrism(subjectCamera, textureAspectRatio, GREEN)
+            RL.EndMode3D()
+            RL.DrawText(c"Observer View", 10, (rtObserver.texture.height - 30), 20, BLACK)
+            RL.DrawText(c"WASD + Mouse to Move", 10, 10, 20, DARKGRAY)
+            RL.DrawText(c"Scroll to Zoom", 10, 30, 20, DARKGRAY)
+            RL.DrawText(c"R to Reset Observer Target", 10, 50, 20, DARKGRAY)
+            RL.EndTextureMode()
+            RL.BeginTextureMode(rtSubject)
+            RL.ClearBackground(RAYWHITE)
+            RL.BeginMode3D(subjectCamera)
+            RL.DrawCube(Vector3 { x: 0.0, y: 0.0, z: 0.0 }, 2.0, 2.0, 2.0, GOLD)
+            RL.DrawCubeWires(Vector3 { x: 0.0, y: 0.0, z: 0.0 }, 2.0, 2.0, 2.0, PINK)
+            RL.DrawGrid(10, 1.0)
+            RL.EndMode3D()
+            RL.DrawRectangleLines(((((rtSubject.texture.width).to_f32() - captureSize) / 2.0)).to_i32(), ((((rtSubject.texture.height).to_f32() - captureSize) / 2.0)).to_i32(), (captureSize).to_i32(), (captureSize).to_i32(), GREEN)
+            RL.DrawText(c"Subject View", 10, (rtSubject.texture.height - 30), 20, BLACK)
+            RL.EndTextureMode()
+            RL.BeginDrawing()
+            RL.ClearBackground(BLACK)
+            RL.DrawTexturePro(rtObserver.texture, observerSource, observerDest, Vector2 { x: 0.0, y: 0.0 }, 0.0, WHITE)
+            RL.DrawTexturePro(rtSubject.texture, subjectSource, subjectDest, Vector2 { x: 0.0, y: 0.0 }, 0.0, WHITE)
+            RL.DrawTexturePro(rtSubject.texture, cropSource, cropDest, Vector2 { x: 0.0, y: 0.0 }, 0.0, WHITE)
+            RL.DrawRectangleLinesEx(cropDest, 2.0, BLACK)
+            RL.DrawLine(splitWidth, 0, splitWidth, screenHeight, BLACK)
+            RL.EndDrawing()
+        }
+        RL.UnloadRenderTexture(rtObserver)
+        RL.UnloadRenderTexture(rtSubject)
+        RL.CloseWindow()
+        return
+    }
+}

@@ -1,0 +1,123 @@
+// Blood adaptation of textures/textures_portal_window.c, not the original. See RAYLIB-LICENSE.
+// Copyright (c) 2025 PanicTitan (@PanicTitan)
+namespace raylib
+
+// Off-axis frustum: the window, not the camera direction, defines the view axes.
+priv fn beginPortalMode3D(eye: Vector3, bottomLeft: Vector3, bottomRight: Vector3, topLeft: Vector3) needs { RL, Buffer } {
+    let right = Vector3Normalize(Vector3Subtract(bottomRight, bottomLeft))
+    let up = Vector3Normalize(Vector3Subtract(topLeft, bottomLeft))
+    let normal = Vector3Normalize(Vector3CrossProduct(right, up))
+    let toBL = Vector3Subtract(bottomLeft, eye)
+    let toBR = Vector3Subtract(bottomRight, eye)
+    let toTL = Vector3Subtract(topLeft, eye)
+    let distance = -Vector3DotProduct(toBL, normal)
+    if distance < 0.01 { distance = 0.01 }
+    let nearPlane: f32 = 0.05
+    let scale = nearPlane / distance
+    RL.rlDrawRenderBatchActive()
+    RL.rlMatrixMode(RL_PROJECTION)
+    RL.rlPushMatrix()
+    RL.rlSetMatrixProjection(MatrixFrustum(
+        Vector3DotProduct(right, toBL)*scale, Vector3DotProduct(right, toBR)*scale,
+        Vector3DotProduct(up, toBL)*scale, Vector3DotProduct(up, toTL)*scale,
+        nearPlane, 100.0))
+    RL.rlMatrixMode(RL_MODELVIEW)
+    RL.rlLoadIdentity()
+    let orientation = MatrixToFloatV(MatrixLookAt(eye, Vector3Subtract(eye, normal), up))
+    Buffer.rlMultMatrixf(orientation.v)
+    RL.rlEnableDepthTest()
+}
+
+priv fn endPortalMode3D() needs { RL } {
+    RL.rlDrawRenderBatchActive()
+    RL.rlMatrixMode(RL_PROJECTION)
+    RL.rlPopMatrix()
+    RL.rlMatrixMode(RL_MODELVIEW)
+    RL.rlLoadIdentity()
+    RL.rlDisableDepthTest()
+}
+
+pub fn main() {
+    provide { RL, Buffer } {
+        let screenWidth: i32 = 800
+        let screenHeight: i32 = 450
+        RL.InitWindow(screenWidth, screenHeight, c"raylib [textures] example - portal window")
+        let camera: Camera3D = Camera3D { position: Vector3 { x: 0.0, y: 0.0, z: 0.0 }, target: Vector3 { x: 0.0, y: 0.0, z: 0.0 }, up: Vector3 { x: 0.0, y: 0.0, z: 0.0 }, fovy: 0.0, projection: 0 }
+        camera.position = Vector3 { x: 0.0, y: 2.5, z: 7.0 }
+        camera.target = Vector3 { x: 0.0, y: 1.8, z: 0.0 }
+        camera.up = Vector3 { x: 0.0, y: 1.0, z: 0.0 }
+        camera.fovy = 45.0
+        camera.projection = CAMERA_PERSPECTIVE
+        let archBottomLeft: Vector3 = Vector3 { x: (-1.5), y: 0.0, z: 0.0 }
+        let archBottomRight: Vector3 = Vector3 { x: 1.5, y: 0.0, z: 0.0 }
+        let archTopLeft: Vector3 = Vector3 { x: (-1.5), y: 4.0, z: 0.0 }
+        let portalA: Vector3 = Vector3 { x: 0.0, y: 0.0, z: 0.0 }
+        let portalB: Vector3 = Vector3 { x: 0.0, y: 0.0, z: (-60.0) }
+        let rtPortalView: RenderTexture = RL.LoadRenderTexture(480, 640)
+        RL.DisableCursor()
+        RL.SetTargetFPS(60)
+        while (!RL.WindowShouldClose()) {
+            let cameras_18 = [camera]
+            Buffer.UpdateCamera(mut cameras_18, CAMERA_FREE)
+            camera = cameras_18[0]
+            let time: f32 = (RL.GetTime()).to_f32()
+            let offset: Vector3 = Vector3Subtract(portalB, portalA)
+            let eyeInB: Vector3 = Vector3Add(camera.position, offset)
+            let blInB: Vector3 = Vector3Add(archBottomLeft, offset)
+            let brInB: Vector3 = Vector3Add(archBottomRight, offset)
+            let tlInB: Vector3 = Vector3Add(archTopLeft, offset)
+            RL.BeginTextureMode(rtPortalView)
+            RL.ClearBackground(Color { r: 10, g: 5, b: 20, a: 255 })
+            beginPortalMode3D(eyeInB, blInB, brInB, tlInB)
+            RL.DrawGrid(30, 0.8)
+            let corePos: Vector3 = Vector3Add(portalB, Vector3 { x: 0.0, y: (2.0 + (std.f32.sin((time * 2.5)) * 0.4)), z: (-4.0) })
+            RL.DrawSphere(corePos, 1.2, PURPLE)
+            RL.DrawSphereWires(corePos, 1.25, 16, 16, MAGENTA)
+            let i: i32 = 0
+            while (i < 4) {
+                let angle: f32 = ((time * 1.5) + ((i).to_f32() * (3.1415927 / 2.0)))
+                let pos: Vector3 = Vector3Add(portalB, Vector3 { x: (std.f32.sin(angle) * 2.5), y: (2.0 + (std.f32.cos(((time * 3.0) + (i).to_f32())) * 0.5)), z: ((-4.0) + (std.f32.cos(angle) * 2.5)) })
+                RL.DrawCube(pos, 0.5, 0.5, 0.5, LIME)
+                RL.DrawCubeWires(pos, 0.52, 0.52, 0.52, DARKGREEN)
+                i += 1
+            }
+            endPortalMode3D()
+            RL.EndTextureMode()
+            RL.BeginDrawing()
+            RL.ClearBackground(RAYWHITE)
+            RL.BeginMode3D(camera)
+            RL.DrawGrid(20, 1.0)
+            RL.DrawCube(Vector3 { x: (-3.5), y: 2.0, z: 0.0 }, 0.8, 4.0, 0.8, DARKGRAY)
+            RL.DrawCubeWires(Vector3 { x: (-3.5), y: 2.0, z: 0.0 }, 0.8, 4.0, 0.8, ORANGE)
+            RL.DrawCube(Vector3 { x: 3.5, y: 2.0, z: 0.0 }, 0.8, 4.0, 0.8, DARKGRAY)
+            RL.DrawCubeWires(Vector3 { x: 3.5, y: 2.0, z: 0.0 }, 0.8, 4.0, 0.8, ORANGE)
+            RL.DrawCubeWires(Vector3 { x: 0.0, y: 2.0, z: 0.0 }, 3.2, 4.2, 0.2, GOLD)
+            RL.DrawCube(Vector3 { x: 0.0, y: 0.05, z: 0.0 }, 3.4, 0.1, 0.6, MAROON)
+            RL.DrawCube(Vector3 { x: 0.0, y: 2.0, z: (-0.05) }, 3.1, 4.1, 0.05, MAROON)
+            RL.rlSetTexture(rtPortalView.texture.id)
+            RL.rlBegin(7)
+            RL.rlColor4ub(255, 255, 255, 255)
+            RL.rlNormal3f(0.0, 0.0, 1.0)
+            RL.rlTexCoord2f(0.0, 0.0)
+            RL.rlVertex3f(archBottomLeft.x, archBottomLeft.y, archBottomLeft.z)
+            RL.rlTexCoord2f(1.0, 0.0)
+            RL.rlVertex3f(archBottomRight.x, archBottomRight.y, archBottomRight.z)
+            RL.rlTexCoord2f(1.0, 1.0)
+            RL.rlVertex3f(archBottomRight.x, 4.0, archBottomRight.z)
+            RL.rlTexCoord2f(0.0, 1.0)
+            RL.rlVertex3f(archTopLeft.x, archTopLeft.y, archTopLeft.z)
+            RL.rlEnd()
+            RL.rlSetTexture(0)
+            RL.EndMode3D()
+            RL.DrawRectangle(15, 15, 520, 100, RL.Fade(BLACK, 0.75))
+            RL.DrawRectangleLines(15, 15, 520, 100, GOLD)
+            RL.DrawText(c"PORTAL WINDOW", 28, 25, 20, GOLD)
+            RL.DrawText(c"Look through the golden arch into Dimension B", 28, 52, 20, RAYWHITE)
+            RL.DrawText(c"Controls: Mouse to look | WASD to move", 28, 80, 20, GRAY)
+            RL.EndDrawing()
+        }
+        RL.UnloadRenderTexture(rtPortalView)
+        RL.CloseWindow()
+        return
+    }
+}

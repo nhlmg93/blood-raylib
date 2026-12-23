@@ -1,0 +1,44 @@
+// Blood adaptation of core/core_render_texture.c, not the original. See RAYLIB-LICENSE.
+// Copyright (c) 2025 Ramon Santamaria (@raysan5)
+namespace raylib
+
+pub fn main() {
+    provide { RL } {
+        let screenWidth: i32 = 800
+        let screenHeight: i32 = 450
+        RL.InitWindow(screenWidth, screenHeight, c"raylib [core] example - render texture")
+        let renderTextureWidth: i32 = 300
+        let renderTextureHeight: i32 = 300
+        let target: RenderTexture = RL.LoadRenderTexture(renderTextureWidth, renderTextureHeight)
+        let ballPosition: Vector2 = Vector2 { x: ((renderTextureWidth).to_f32() / 2.0), y: ((renderTextureHeight).to_f32() / 2.0) }
+        let ballSpeed: Vector2 = Vector2 { x: 5.0, y: 4.0 }
+        let ballRadius: i32 = 20
+        let rotation: f32 = 0.0
+        RL.SetTargetFPS(60)
+        while (!RL.WindowShouldClose()) {
+            ballPosition.x += ballSpeed.x
+            ballPosition.y += ballSpeed.y
+            if ((ballPosition.x >= ((renderTextureWidth - ballRadius)).to_f32()) || (ballPosition.x <= (ballRadius).to_f32())) {
+                ballSpeed.x *= (-1.0)
+            }
+            if ((ballPosition.y >= ((renderTextureHeight - ballRadius)).to_f32()) || (ballPosition.y <= (ballRadius).to_f32())) {
+                ballSpeed.y *= (-1.0)
+            }
+            rotation += 0.5
+            RL.BeginTextureMode(target)
+            RL.ClearBackground(SKYBLUE)
+            RL.DrawRectangle(0, 0, 20, 20, RED)
+            RL.DrawCircleV(ballPosition, (ballRadius).to_f32(), MAROON)
+            RL.EndTextureMode()
+            RL.BeginDrawing()
+            RL.ClearBackground(RAYWHITE)
+            RL.DrawTexturePro(target.texture, Rectangle { x: 0.0, y: 0.0, width: (target.texture.width).to_f32(), height: ((-target.texture.height)).to_f32() }, Rectangle { x: ((screenWidth).to_f32() / 2.0), y: ((screenHeight).to_f32() / 2.0), width: (target.texture.width).to_f32(), height: (target.texture.height).to_f32() }, Vector2 { x: ((target.texture.width).to_f32() / 2.0), y: ((target.texture.height).to_f32() / 2.0) }, rotation, WHITE)
+            RL.DrawText(c"DRAWING BOUNCING BALL INSIDE RENDER TEXTURE!", 10, (screenHeight - 40), 20, BLACK)
+            RL.DrawFPS(10, 10)
+            RL.EndDrawing()
+        }
+        RL.UnloadRenderTexture(target)
+        RL.CloseWindow()
+        return
+    }
+}

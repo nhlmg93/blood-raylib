@@ -1,0 +1,125 @@
+// Blood adaptation of core/core_2d_camera_split_screen.c, not the original. See RAYLIB-LICENSE.
+// Copyright (c) 2023-2025 Gabriel dos Santos Sanches (@gabrielssanches)
+namespace raylib
+
+pub fn main() {
+    provide { RL } {
+        let screenWidth: i32 = 800
+        let screenHeight: i32 = 440
+        RL.InitWindow(screenWidth, screenHeight, c"raylib [core] example - 2d camera split screen")
+        let player1: Rectangle = Rectangle { x: 200.0, y: 200.0, width: 40.0, height: 40.0 }
+        let player2: Rectangle = Rectangle { x: 250.0, y: 200.0, width: 40.0, height: 40.0 }
+        let camera1: Camera2D = Camera2D { offset: Vector2 { x: 0.0, y: 0.0 }, target: Vector2 { x: 0.0, y: 0.0 }, rotation: 0.0, zoom: 0.0 }
+        camera1.target = Vector2 { x: player1.x, y: player1.y }
+        camera1.offset = Vector2 { x: 200.0, y: 200.0 }
+        camera1.rotation = 0.0
+        camera1.zoom = 1.0
+        let camera2: Camera2D = Camera2D { offset: Vector2 { x: 0.0, y: 0.0 }, target: Vector2 { x: 0.0, y: 0.0 }, rotation: 0.0, zoom: 0.0 }
+        camera2.target = Vector2 { x: player2.x, y: player2.y }
+        camera2.offset = Vector2 { x: 200.0, y: 200.0 }
+        camera2.rotation = 0.0
+        camera2.zoom = 1.0
+        let rtScreenCamera1: RenderTexture = RL.LoadRenderTexture((screenWidth / 2), screenHeight)
+        let rtScreenCamera2: RenderTexture = RL.LoadRenderTexture((screenWidth / 2), screenHeight)
+        let recSplitScreen: Rectangle = Rectangle { x: 0.0, y: 0.0, width: (rtScreenCamera1.texture.width).to_f32(), height: ((-rtScreenCamera1.texture.height)).to_f32() }
+        RL.SetTargetFPS(60)
+        while (!RL.WindowShouldClose()) {
+            if RL.IsKeyDown(KEY_S) {
+                player1.y += 3.0
+            } else {
+                if RL.IsKeyDown(KEY_W) {
+                    player1.y -= 3.0
+                }
+            }
+            if RL.IsKeyDown(KEY_D) {
+                player1.x += 3.0
+            } else {
+                if RL.IsKeyDown(KEY_A) {
+                    player1.x -= 3.0
+                }
+            }
+            if RL.IsKeyDown(KEY_UP) {
+                player2.y -= 3.0
+            } else {
+                if RL.IsKeyDown(KEY_DOWN) {
+                    player2.y += 3.0
+                }
+            }
+            if RL.IsKeyDown(KEY_RIGHT) {
+                player2.x += 3.0
+            } else {
+                if RL.IsKeyDown(KEY_LEFT) {
+                    player2.x -= 3.0
+                }
+            }
+            camera1.target = Vector2 { x: player1.x, y: player1.y }
+            camera2.target = Vector2 { x: player2.x, y: player2.y }
+            RL.BeginTextureMode(rtScreenCamera1)
+            RL.ClearBackground(RAYWHITE)
+            RL.BeginMode2D(camera1)
+            let i: i32 = 0
+            while (i < ((screenWidth / 40) + 1)) {
+                RL.DrawLineV(Vector2 { x: (40.0 * (i).to_f32()), y: 0.0 }, Vector2 { x: (40.0 * (i).to_f32()), y: (screenHeight).to_f32() }, LIGHTGRAY)
+                i += 1
+            }
+            let i_2: i32 = 0
+            while (i_2 < ((screenHeight / 40) + 1)) {
+                RL.DrawLineV(Vector2 { x: 0.0, y: (40.0 * (i_2).to_f32()) }, Vector2 { x: (screenWidth).to_f32(), y: (40.0 * (i_2).to_f32()) }, LIGHTGRAY)
+                i_2 += 1
+            }
+            let i_3: i32 = 0
+            while (i_3 < (screenWidth / 40)) {
+                let j: i32 = 0
+                while (j < (screenHeight / 40)) {
+                    provide { std.mem.Arena } { RL.DrawText(galleryText(["[", galleryInt(i_3), ",", galleryInt(j), "]"]), (10 + (40 * i_3)), (15 + (40 * j)), 10, LIGHTGRAY) }
+                    j += 1
+                }
+                i_3 += 1
+            }
+            RL.DrawRectangleRec(player1, RED)
+            RL.DrawRectangleRec(player2, BLUE)
+            RL.EndMode2D()
+            RL.DrawRectangle(0, 0, (RL.GetScreenWidth() / 2), 30, RL.Fade(RAYWHITE, 0.6))
+            RL.DrawText(c"PLAYER1: W/S/A/D to move", 10, 10, 10, MAROON)
+            RL.EndTextureMode()
+            RL.BeginTextureMode(rtScreenCamera2)
+            RL.ClearBackground(RAYWHITE)
+            RL.BeginMode2D(camera2)
+            let i_4: i32 = 0
+            while (i_4 < ((screenWidth / 40) + 1)) {
+                RL.DrawLineV(Vector2 { x: (40.0 * (i_4).to_f32()), y: 0.0 }, Vector2 { x: (40.0 * (i_4).to_f32()), y: (screenHeight).to_f32() }, LIGHTGRAY)
+                i_4 += 1
+            }
+            let i_5: i32 = 0
+            while (i_5 < ((screenHeight / 40) + 1)) {
+                RL.DrawLineV(Vector2 { x: 0.0, y: (40.0 * (i_5).to_f32()) }, Vector2 { x: (screenWidth).to_f32(), y: (40.0 * (i_5).to_f32()) }, LIGHTGRAY)
+                i_5 += 1
+            }
+            let i_6: i32 = 0
+            while (i_6 < (screenWidth / 40)) {
+                let j_2: i32 = 0
+                while (j_2 < (screenHeight / 40)) {
+                    provide { std.mem.Arena } { RL.DrawText(galleryText(["[", galleryInt(i_6), ",", galleryInt(j_2), "]"]), (10 + (40 * i_6)), (15 + (40 * j_2)), 10, LIGHTGRAY) }
+                    j_2 += 1
+                }
+                i_6 += 1
+            }
+            RL.DrawRectangleRec(player1, RED)
+            RL.DrawRectangleRec(player2, BLUE)
+            RL.EndMode2D()
+            RL.DrawRectangle(0, 0, (RL.GetScreenWidth() / 2), 30, RL.Fade(RAYWHITE, 0.6))
+            RL.DrawText(c"PLAYER2: UP/DOWN/LEFT/RIGHT to move", 10, 10, 10, DARKBLUE)
+            RL.EndTextureMode()
+            RL.BeginDrawing()
+            RL.ClearBackground(BLACK)
+            RL.DrawTextureRec(rtScreenCamera1.texture, recSplitScreen, Vector2 { x: 0.0, y: 0.0 }, WHITE)
+            RL.DrawTextureRec(rtScreenCamera2.texture, recSplitScreen, Vector2 { x: ((screenWidth).to_f32() / 2.0), y: 0.0 }, WHITE)
+            RL.DrawRectangle(((RL.GetScreenWidth() / 2) - 2), 0, 4, RL.GetScreenHeight(), LIGHTGRAY)
+            RL.EndDrawing()
+        }
+        RL.UnloadRenderTexture(rtScreenCamera1)
+        RL.UnloadRenderTexture(rtScreenCamera2)
+        RL.CloseWindow()
+        return
+    }
+}

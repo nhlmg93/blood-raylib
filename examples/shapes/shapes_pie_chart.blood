@@ -1,0 +1,124 @@
+// Blood adaptation of shapes/shapes_pie_chart.c, not the original. See RAYLIB-LICENSE.
+// Copyright (c) 2025 Gideon Serfontein (@GideonSerf)
+namespace raylib
+
+// A label is an editable fixed-size, NUL-terminated array, not a retained
+// pointer. Borrow one row synchronously for raygui's in-place editor.
+extern service Editor {
+    fn GuiTextBox(move bounds: Rectangle, @ptr mut text: [u8], capacity: i32, editing: bool) -> i32 = "GuiTextBox"
+}
+
+priv fn rect(x: f32, y: f32, w: f32, h: f32) -> Rectangle {
+    Rectangle { x: x, y: y, width: w, height: h }
+}
+
+priv fn sliceColor(i: u64, count: i32) -> Color needs { RL } {
+    RL.ColorFromHSV(i.to_f32()/count.to_f32()*360.0, 0.75, 0.9)
+}
+
+priv fn caption(amount: f32, total: f32, values: bool, percentages: bool) -> str {
+    let text = ""
+    if values { text.push(std.text.fmt_f32_fixed_ties_even(amount, 1)) }
+    if percentages {
+        if values { text.push(" (") }
+        text.push(std.text.fmt_f32_fixed_ties_even(amount/total*100.0, 0))
+        text.push(if values { "%)" } else { "%" })
+    }
+    text
+}
+
+pub fn main() {
+    provide { RL, Gui, Editor } {
+        RL.InitWindow(800, 450, c"raylib [shapes] example - pie chart")
+        let count: [i32; 1] = [7]
+        let inner: [f32; 1] = [25.0]
+        let values: [f32; 10] = [300.0, 100.0, 450.0, 350.0, 600.0, 380.0, 750.0, 0.0, 0.0, 0.0]
+        let editing = [false; 10]
+        let labels: [[u8; 32]; 10] = [[0; 32]; 10]
+        for i in 0..10 {
+            let name = if i < 9 { "Slice 0${i+1}" } else { "Slice 10" }
+            for j in 0..name.len() { labels[i][j] = name.byte(j) }
+        }
+        let showValues = [true]
+        let showPercent = [false]
+        let donut = [false]
+        let scroll = [Vector2 { x: 0.0, y: 0.0 }]
+        let viewport = [rect(0.0, 0.0, 0.0, 0.0)]
+        let panel = rect(525.0, 5.0, 270.0, 440.0)
+        let canvas = rect(0.0, 0.0, panel.x, 450.0)
+        let center = Vector2 { x: canvas.width/2.0, y: canvas.height/2.0 }
+        let radius: f32 = 205.0
+        RL.SetTargetFPS(60)
+        while !RL.WindowShouldClose() {
+            let total: f32 = 0.0
+            for i in 0..count[0].to_u64() { total += values[i] }
+            let mouse = RL.GetMousePosition()
+            let angle: f32 = -1.0
+            if RL.CheckCollisionPointRec(mouse, canvas) {
+                let dx = mouse.x - center.x
+                let dy = mouse.y - center.y
+                let distance = std.f32.sqrt(dx*dx + dy*dy)
+                if distance <= radius && (!donut[0] || distance >= inner[0]) {
+                    angle = std.f32.atan2(dy, dx)*RAD2DEG
+                    if angle < 0.0 { angle += 360.0 }
+                }
+            }
+            RL.BeginDrawing()
+            RL.ClearBackground(RAYWHITE)
+            let start: f32 = 0.0
+            for i in 0..count[0].to_u64() {
+                let sweep = if total > 0.0 { values[i]/total*360.0 } else { 0.0 }
+                let mid = (start + sweep/2.0)*DEG2RAD
+                let color = sliceColor(i, count[0])
+                let outer = if angle >= start && angle < start + sweep { radius + 20.0 } else { radius }
+                if donut[0] {
+                    RL.DrawRing(center, inner[0], outer, start, start + sweep, 120, color)
+                } else {
+                    RL.DrawCircleSector(center, outer, start, start + sweep, 120, color)
+                }
+                if values[i] > 0.0 {
+                    provide { std.mem.Arena } {
+                        let text = galleryText([caption(values[i], total, showValues[0], showPercent[0])])
+                        let size = RL.MeasureTextEx(RL.GetFontDefault(), text, 20.0, 1.0)
+                        let r = if donut[0] { (inner[0] + radius)/2.0 } else { radius*0.7 }
+                        let x = center.x + std.f32.cos(mid)*r - size.x/2.0
+                        let y = center.y + std.f32.sin(mid)*r - size.y/2.0
+                        RL.DrawText(text, x.to_i32(), y.to_i32(), 20, WHITE)
+                    }
+                }
+                start += sweep
+            }
+            RL.DrawRectangleRec(panel, RL.Fade(LIGHTGRAY, 0.5))
+            RL.DrawRectangleLinesEx(panel, 1.0, GRAY)
+            let _ = Gui.GuiSpinner(rect(620.0, 17.0, 125.0, 25.0), c"Slices ", mut count, 1, 10, false)
+            let _ = Gui.GuiCheckBox(rect(545.0, 57.0, 20.0, 20.0), c"Show Values", mut showValues)
+            let _ = Gui.GuiCheckBox(rect(545.0, 87.0, 20.0, 20.0), c"Show Percentages", mut showPercent)
+            let _ = Gui.GuiCheckBox(rect(545.0, 117.0, 20.0, 20.0), c"Make Donut", mut donut)
+            if !donut[0] { Gui.GuiDisable() }
+            let _ = Gui.GuiSliderBar(rect(605.0, 147.0, 170.0, 30.0), .Some(c"Inner Radius"), .None, mut inner, 5.0, radius - 10.0)
+            Gui.GuiEnable()
+            let _ = Gui.GuiLine(rect(535.0, 187.0, 250.0, 1.0), .None)
+            let content = rect(0.0, 0.0, 245.0, count[0].to_f32()*35.0)
+            let _ = Gui.GuiScrollPanel(rect(530.0, 207.0, 260.0, 233.0), .None, content, mut scroll, mut viewport)
+            let clip = viewport[0]
+            let x = clip.x + scroll[0].x
+            let y = clip.y + scroll[0].y
+            RL.BeginScissorMode(clip.x.to_i32(), clip.y.to_i32(), clip.width.to_i32(), clip.height.to_i32())
+            for i in 0..count[0].to_u64() {
+                let row = (y + 5.0 + i.to_f32()*35.0).to_i32()
+                RL.DrawRectangle((x + 15.0).to_i32(), row + 5, 20, 20, sliceColor(i, count[0]))
+                let label = labels[i]
+                if Editor.GuiTextBox(rect(x + 45.0, row.to_f32(), 75.0, 30.0), mut label, 32, editing[i]) != 0 {
+                    editing[i] = !editing[i]
+                }
+                labels[i] = label
+                let slider = [values[i]]
+                let _ = Gui.GuiSliderBar(rect(x + 130.0, row.to_f32(), 110.0, 30.0), .None, .None, mut slider, 0.0, 1000.0)
+                values[i] = slider[0]
+            }
+            RL.EndScissorMode()
+            RL.EndDrawing()
+        }
+        RL.CloseWindow()
+    }
+}

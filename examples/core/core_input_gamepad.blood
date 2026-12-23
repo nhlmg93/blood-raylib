@@ -1,0 +1,302 @@
+// Blood adaptation of core/core_input_gamepad.c, not the original. See RAYLIB-LICENSE.
+// Copyright (c) 2013-2025 Ramon Santamaria (@raysan5)
+namespace raylib
+
+// Copy a borrowed, NUL-terminated raylib string before its owner changes.
+priv fn copyText(address: u64) -> str needs { std.Unsafe } {
+    provide { std.Unsafe } {
+        let bytes = std.bytes.Bytes.new()
+        let p = std.ffi.Ptr<u8>.from_raw(address)
+        while true {
+            let ch = p.add(bytes.len()).read()
+            if ch == 0 { break }
+            bytes.push_byte(ch)
+        }
+        bytes.to_str() ?? ""
+    }
+}
+
+pub fn main() {
+    provide { RL, std.Unsafe } {
+        let screenWidth: i32 = 800
+        let screenHeight: i32 = 450
+        RL.SetConfigFlags(FLAG_MSAA_4X_HINT)
+        RL.InitWindow(screenWidth, screenHeight, c"raylib [core] example - input gamepad")
+        let texPs3Pad: Texture = RL.LoadTexture(c"resources/ps3.png")
+        let texXboxPad: Texture = RL.LoadTexture(c"resources/xbox.png")
+        let leftStickDeadzoneX: f32 = 0.1
+        let leftStickDeadzoneY: f32 = 0.1
+        let rightStickDeadzoneX: f32 = 0.1
+        let rightStickDeadzoneY: f32 = 0.1
+        let leftTriggerDeadzone: f32 = (-0.9)
+        let rightTriggerDeadzone: f32 = (-0.9)
+        let vibrateButton: Rectangle = Rectangle { x: 0.0, y: 0.0, width: 0.0, height: 0.0 }
+        RL.SetTargetFPS(60)
+        let gamepad: i32 = 0
+        while (!RL.WindowShouldClose()) {
+            if (RL.IsKeyPressed(KEY_LEFT) && (gamepad > 0)) {
+                gamepad -= 1
+            }
+            if RL.IsKeyPressed(KEY_RIGHT) {
+                gamepad += 1
+            }
+            let mousePosition: Vector2 = RL.GetMousePosition()
+            vibrateButton = Rectangle { x: 10.0, y: ((70.0 + ((20 * RL.GetGamepadAxisCount(gamepad))).to_f32()) + 20.0), width: 75.0, height: 24.0 }
+            if (RL.IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && RL.CheckCollisionPointRec(mousePosition, vibrateButton)) {
+                RL.SetGamepadVibration(gamepad, 1.0, 1.0, 1.0)
+            }
+            RL.BeginDrawing()
+            RL.ClearBackground(RAYWHITE)
+            if RL.IsGamepadAvailable(gamepad) {
+                let name = if RL.GetGamepadName(gamepad) is .Some(p) { copyText(p.raw()) } else { "" }
+                let lower = provide { std.mem.Arena } {
+                    let text = std.ffi.CStr.from_str(name) ?? c""
+                    if RL.TextToLower(text) is .Some(p) { copyText(p.raw()) } else { "" }
+                }
+                provide { std.mem.Arena } { RL.DrawText(std.ffi.CStr.from_str("GP$gamepad: $name") ?? c"", 10, 10, 10, BLACK) }
+                let leftStickX: f32 = RL.GetGamepadAxisMovement(gamepad, GAMEPAD_AXIS_LEFT_X)
+                let leftStickY: f32 = RL.GetGamepadAxisMovement(gamepad, GAMEPAD_AXIS_LEFT_Y)
+                let rightStickX: f32 = RL.GetGamepadAxisMovement(gamepad, GAMEPAD_AXIS_RIGHT_X)
+                let rightStickY: f32 = RL.GetGamepadAxisMovement(gamepad, GAMEPAD_AXIS_RIGHT_Y)
+                let leftTrigger: f32 = RL.GetGamepadAxisMovement(gamepad, GAMEPAD_AXIS_LEFT_TRIGGER)
+                let rightTrigger: f32 = RL.GetGamepadAxisMovement(gamepad, GAMEPAD_AXIS_RIGHT_TRIGGER)
+                if ((leftStickX > (-leftStickDeadzoneX)) && (leftStickX < leftStickDeadzoneX)) {
+                    leftStickX = 0.0
+                }
+                if ((leftStickY > (-leftStickDeadzoneY)) && (leftStickY < leftStickDeadzoneY)) {
+                    leftStickY = 0.0
+                }
+                if ((rightStickX > (-rightStickDeadzoneX)) && (rightStickX < rightStickDeadzoneX)) {
+                    rightStickX = 0.0
+                }
+                if ((rightStickY > (-rightStickDeadzoneY)) && (rightStickY < rightStickDeadzoneY)) {
+                    rightStickY = 0.0
+                }
+                if (leftTrigger < leftTriggerDeadzone) {
+                    leftTrigger = (-1.0)
+                }
+                if (rightTrigger < rightTriggerDeadzone) {
+                    rightTrigger = (-1.0)
+                }
+                if (lower.contains("xbox") || lower.contains("x-box")) {
+                    RL.DrawTexture(texXboxPad, 0, 0, DARKGRAY)
+                    if RL.IsGamepadButtonDown(gamepad, GAMEPAD_BUTTON_MIDDLE) {
+                        RL.DrawCircle(394, 89, 19.0, RED)
+                    }
+                    if RL.IsGamepadButtonDown(gamepad, GAMEPAD_BUTTON_MIDDLE_RIGHT) {
+                        RL.DrawCircle(436, 150, 9.0, RED)
+                    }
+                    if RL.IsGamepadButtonDown(gamepad, GAMEPAD_BUTTON_MIDDLE_LEFT) {
+                        RL.DrawCircle(352, 150, 9.0, RED)
+                    }
+                    if RL.IsGamepadButtonDown(gamepad, GAMEPAD_BUTTON_RIGHT_FACE_LEFT) {
+                        RL.DrawCircle(501, 151, 15.0, BLUE)
+                    }
+                    if RL.IsGamepadButtonDown(gamepad, GAMEPAD_BUTTON_RIGHT_FACE_DOWN) {
+                        RL.DrawCircle(536, 187, 15.0, LIME)
+                    }
+                    if RL.IsGamepadButtonDown(gamepad, GAMEPAD_BUTTON_RIGHT_FACE_RIGHT) {
+                        RL.DrawCircle(572, 151, 15.0, MAROON)
+                    }
+                    if RL.IsGamepadButtonDown(gamepad, GAMEPAD_BUTTON_RIGHT_FACE_UP) {
+                        RL.DrawCircle(536, 115, 15.0, GOLD)
+                    }
+                    RL.DrawRectangle(317, 202, 19, 71, BLACK)
+                    RL.DrawRectangle(293, 228, 69, 19, BLACK)
+                    if RL.IsGamepadButtonDown(gamepad, GAMEPAD_BUTTON_LEFT_FACE_UP) {
+                        RL.DrawRectangle(317, 202, 19, 26, RED)
+                    }
+                    if RL.IsGamepadButtonDown(gamepad, GAMEPAD_BUTTON_LEFT_FACE_DOWN) {
+                        RL.DrawRectangle(317, (202 + 45), 19, 26, RED)
+                    }
+                    if RL.IsGamepadButtonDown(gamepad, GAMEPAD_BUTTON_LEFT_FACE_LEFT) {
+                        RL.DrawRectangle(292, 228, 25, 19, RED)
+                    }
+                    if RL.IsGamepadButtonDown(gamepad, GAMEPAD_BUTTON_LEFT_FACE_RIGHT) {
+                        RL.DrawRectangle((292 + 44), 228, 26, 19, RED)
+                    }
+                    if RL.IsGamepadButtonDown(gamepad, GAMEPAD_BUTTON_LEFT_TRIGGER_1) {
+                        RL.DrawCircle(259, 61, 20.0, RED)
+                    }
+                    if RL.IsGamepadButtonDown(gamepad, GAMEPAD_BUTTON_RIGHT_TRIGGER_1) {
+                        RL.DrawCircle(536, 61, 20.0, RED)
+                    }
+                    let leftGamepadColor: Color = BLACK
+                    if RL.IsGamepadButtonDown(gamepad, GAMEPAD_BUTTON_LEFT_THUMB) {
+                        leftGamepadColor = RED
+                    }
+                    RL.DrawCircle(259, 152, 39.0, BLACK)
+                    RL.DrawCircle(259, 152, 34.0, LIGHTGRAY)
+                    RL.DrawCircle((259 + ((leftStickX * 20.0)).to_i32()), (152 + ((leftStickY * 20.0)).to_i32()), 25.0, leftGamepadColor)
+                    let rightGamepadColor: Color = BLACK
+                    if RL.IsGamepadButtonDown(gamepad, GAMEPAD_BUTTON_RIGHT_THUMB) {
+                        rightGamepadColor = RED
+                    }
+                    RL.DrawCircle(461, 237, 38.0, BLACK)
+                    RL.DrawCircle(461, 237, 33.0, LIGHTGRAY)
+                    RL.DrawCircle((461 + ((rightStickX * 20.0)).to_i32()), (237 + ((rightStickY * 20.0)).to_i32()), 25.0, rightGamepadColor)
+                    RL.DrawRectangle(170, 30, 15, 70, GRAY)
+                    RL.DrawRectangle(604, 30, 15, 70, GRAY)
+                    RL.DrawRectangle(170, 30, 15, ((((1.0 + leftTrigger) / 2.0) * 70.0)).to_i32(), RED)
+                    RL.DrawRectangle(604, 30, 15, ((((1.0 + rightTrigger) / 2.0) * 70.0)).to_i32(), RED)
+                } else {
+                    if (lower.contains("playstation") || lower.contains("sony")) {
+                        RL.DrawTexture(texPs3Pad, 0, 0, DARKGRAY)
+                        if RL.IsGamepadButtonDown(gamepad, GAMEPAD_BUTTON_MIDDLE) {
+                            RL.DrawCircle(396, 222, 13.0, RED)
+                        }
+                        if RL.IsGamepadButtonDown(gamepad, GAMEPAD_BUTTON_MIDDLE_LEFT) {
+                            RL.DrawRectangle(328, 170, 32, 13, RED)
+                        }
+                        if RL.IsGamepadButtonDown(gamepad, GAMEPAD_BUTTON_MIDDLE_RIGHT) {
+                            RL.DrawTriangle(Vector2 { x: 436.0, y: 168.0 }, Vector2 { x: 436.0, y: 185.0 }, Vector2 { x: 464.0, y: 177.0 }, RED)
+                        }
+                        if RL.IsGamepadButtonDown(gamepad, GAMEPAD_BUTTON_RIGHT_FACE_UP) {
+                            RL.DrawCircle(557, 144, 13.0, LIME)
+                        }
+                        if RL.IsGamepadButtonDown(gamepad, GAMEPAD_BUTTON_RIGHT_FACE_RIGHT) {
+                            RL.DrawCircle(586, 173, 13.0, RED)
+                        }
+                        if RL.IsGamepadButtonDown(gamepad, GAMEPAD_BUTTON_RIGHT_FACE_DOWN) {
+                            RL.DrawCircle(557, 203, 13.0, VIOLET)
+                        }
+                        if RL.IsGamepadButtonDown(gamepad, GAMEPAD_BUTTON_RIGHT_FACE_LEFT) {
+                            RL.DrawCircle(527, 173, 13.0, PINK)
+                        }
+                        RL.DrawRectangle(225, 132, 24, 84, BLACK)
+                        RL.DrawRectangle(195, 161, 84, 25, BLACK)
+                        if RL.IsGamepadButtonDown(gamepad, GAMEPAD_BUTTON_LEFT_FACE_UP) {
+                            RL.DrawRectangle(225, 132, 24, 29, RED)
+                        }
+                        if RL.IsGamepadButtonDown(gamepad, GAMEPAD_BUTTON_LEFT_FACE_DOWN) {
+                            RL.DrawRectangle(225, (132 + 54), 24, 30, RED)
+                        }
+                        if RL.IsGamepadButtonDown(gamepad, GAMEPAD_BUTTON_LEFT_FACE_LEFT) {
+                            RL.DrawRectangle(195, 161, 30, 25, RED)
+                        }
+                        if RL.IsGamepadButtonDown(gamepad, GAMEPAD_BUTTON_LEFT_FACE_RIGHT) {
+                            RL.DrawRectangle((195 + 54), 161, 30, 25, RED)
+                        }
+                        if RL.IsGamepadButtonDown(gamepad, GAMEPAD_BUTTON_LEFT_TRIGGER_1) {
+                            RL.DrawCircle(239, 82, 20.0, RED)
+                        }
+                        if RL.IsGamepadButtonDown(gamepad, GAMEPAD_BUTTON_RIGHT_TRIGGER_1) {
+                            RL.DrawCircle(557, 82, 20.0, RED)
+                        }
+                        let leftGamepadColor_2: Color = BLACK
+                        if RL.IsGamepadButtonDown(gamepad, GAMEPAD_BUTTON_LEFT_THUMB) {
+                            leftGamepadColor_2 = RED
+                        }
+                        RL.DrawCircle(319, 255, 35.0, BLACK)
+                        RL.DrawCircle(319, 255, 31.0, LIGHTGRAY)
+                        RL.DrawCircle((319 + ((leftStickX * 20.0)).to_i32()), (255 + ((leftStickY * 20.0)).to_i32()), 25.0, leftGamepadColor_2)
+                        let rightGamepadColor_2: Color = BLACK
+                        if RL.IsGamepadButtonDown(gamepad, GAMEPAD_BUTTON_RIGHT_THUMB) {
+                            rightGamepadColor_2 = RED
+                        }
+                        RL.DrawCircle(475, 255, 35.0, BLACK)
+                        RL.DrawCircle(475, 255, 31.0, LIGHTGRAY)
+                        RL.DrawCircle((475 + ((rightStickX * 20.0)).to_i32()), (255 + ((rightStickY * 20.0)).to_i32()), 25.0, rightGamepadColor_2)
+                        RL.DrawRectangle(169, 48, 15, 70, GRAY)
+                        RL.DrawRectangle(611, 48, 15, 70, GRAY)
+                        RL.DrawRectangle(169, 48, 15, ((((1.0 + leftTrigger) / 2.0) * 70.0)).to_i32(), RED)
+                        RL.DrawRectangle(611, 48, 15, ((((1.0 + rightTrigger) / 2.0) * 70.0)).to_i32(), RED)
+                    } else {
+                        RL.DrawRectangleRounded(Rectangle { x: 175.0, y: 110.0, width: 460.0, height: 220.0 }, 0.3, 16, DARKGRAY)
+                        RL.DrawCircle(365, 170, 12.0, RAYWHITE)
+                        RL.DrawCircle(405, 170, 12.0, RAYWHITE)
+                        RL.DrawCircle(445, 170, 12.0, RAYWHITE)
+                        RL.DrawCircle(516, 191, 17.0, RAYWHITE)
+                        RL.DrawCircle(551, 227, 17.0, RAYWHITE)
+                        RL.DrawCircle(587, 191, 17.0, RAYWHITE)
+                        RL.DrawCircle(551, 155, 17.0, RAYWHITE)
+                        if RL.IsGamepadButtonDown(gamepad, GAMEPAD_BUTTON_MIDDLE_LEFT) {
+                            RL.DrawCircle(365, 170, 10.0, RED)
+                        }
+                        if RL.IsGamepadButtonDown(gamepad, GAMEPAD_BUTTON_MIDDLE) {
+                            RL.DrawCircle(405, 170, 10.0, GREEN)
+                        }
+                        if RL.IsGamepadButtonDown(gamepad, GAMEPAD_BUTTON_MIDDLE_RIGHT) {
+                            RL.DrawCircle(445, 170, 10.0, BLUE)
+                        }
+                        if RL.IsGamepadButtonDown(gamepad, GAMEPAD_BUTTON_RIGHT_FACE_LEFT) {
+                            RL.DrawCircle(516, 191, 15.0, GOLD)
+                        }
+                        if RL.IsGamepadButtonDown(gamepad, GAMEPAD_BUTTON_RIGHT_FACE_DOWN) {
+                            RL.DrawCircle(551, 227, 15.0, BLUE)
+                        }
+                        if RL.IsGamepadButtonDown(gamepad, GAMEPAD_BUTTON_RIGHT_FACE_RIGHT) {
+                            RL.DrawCircle(587, 191, 15.0, GREEN)
+                        }
+                        if RL.IsGamepadButtonDown(gamepad, GAMEPAD_BUTTON_RIGHT_FACE_UP) {
+                            RL.DrawCircle(551, 155, 15.0, RED)
+                        }
+                        RL.DrawRectangle(245, 145, 28, 88, RAYWHITE)
+                        RL.DrawRectangle(215, 174, 88, 29, RAYWHITE)
+                        RL.DrawRectangle(247, 147, 24, 84, BLACK)
+                        RL.DrawRectangle(217, 176, 84, 25, BLACK)
+                        if RL.IsGamepadButtonDown(gamepad, GAMEPAD_BUTTON_LEFT_FACE_UP) {
+                            RL.DrawRectangle(247, 147, 24, 29, RED)
+                        }
+                        if RL.IsGamepadButtonDown(gamepad, GAMEPAD_BUTTON_LEFT_FACE_DOWN) {
+                            RL.DrawRectangle(247, (147 + 54), 24, 30, RED)
+                        }
+                        if RL.IsGamepadButtonDown(gamepad, GAMEPAD_BUTTON_LEFT_FACE_LEFT) {
+                            RL.DrawRectangle(217, 176, 30, 25, RED)
+                        }
+                        if RL.IsGamepadButtonDown(gamepad, GAMEPAD_BUTTON_LEFT_FACE_RIGHT) {
+                            RL.DrawRectangle((217 + 54), 176, 30, 25, RED)
+                        }
+                        RL.DrawRectangleRounded(Rectangle { x: 215.0, y: 98.0, width: 100.0, height: 10.0 }, 0.5, 16, DARKGRAY)
+                        RL.DrawRectangleRounded(Rectangle { x: 495.0, y: 98.0, width: 100.0, height: 10.0 }, 0.5, 16, DARKGRAY)
+                        if RL.IsGamepadButtonDown(gamepad, GAMEPAD_BUTTON_LEFT_TRIGGER_1) {
+                            RL.DrawRectangleRounded(Rectangle { x: 215.0, y: 98.0, width: 100.0, height: 10.0 }, 0.5, 16, RED)
+                        }
+                        if RL.IsGamepadButtonDown(gamepad, GAMEPAD_BUTTON_RIGHT_TRIGGER_1) {
+                            RL.DrawRectangleRounded(Rectangle { x: 495.0, y: 98.0, width: 100.0, height: 10.0 }, 0.5, 16, RED)
+                        }
+                        let leftGamepadColor_3: Color = BLACK
+                        if RL.IsGamepadButtonDown(gamepad, GAMEPAD_BUTTON_LEFT_THUMB) {
+                            leftGamepadColor_3 = RED
+                        }
+                        RL.DrawCircle(345, 260, 40.0, BLACK)
+                        RL.DrawCircle(345, 260, 35.0, LIGHTGRAY)
+                        RL.DrawCircle((345 + ((leftStickX * 20.0)).to_i32()), (260 + ((leftStickY * 20.0)).to_i32()), 25.0, leftGamepadColor_3)
+                        let rightGamepadColor_3: Color = BLACK
+                        if RL.IsGamepadButtonDown(gamepad, GAMEPAD_BUTTON_RIGHT_THUMB) {
+                            rightGamepadColor_3 = RED
+                        }
+                        RL.DrawCircle(465, 260, 40.0, BLACK)
+                        RL.DrawCircle(465, 260, 35.0, LIGHTGRAY)
+                        RL.DrawCircle((465 + ((rightStickX * 20.0)).to_i32()), (260 + ((rightStickY * 20.0)).to_i32()), 25.0, rightGamepadColor_3)
+                        RL.DrawRectangle(151, 110, 15, 70, GRAY)
+                        RL.DrawRectangle(644, 110, 15, 70, GRAY)
+                        RL.DrawRectangle(151, 110, 15, ((((1.0 + leftTrigger) / 2.0) * 70.0)).to_i32(), RED)
+                        RL.DrawRectangle(644, 110, 15, ((((1.0 + rightTrigger) / 2.0) * 70.0)).to_i32(), RED)
+                    }
+                }
+                provide { std.mem.Arena } { RL.DrawText(std.ffi.CStr.from_str("DETECTED AXIS [${RL.GetGamepadAxisCount(gamepad)}]:") ?? c"", 10, 50, 10, MAROON) }
+                let i: i32 = 0
+                while (i < RL.GetGamepadAxisCount(gamepad)) {
+                    provide { std.mem.Arena } { RL.DrawText(std.ffi.CStr.from_str("AXIS $i: ${std.text.fmt_f64_fixed_ties_even(RL.GetGamepadAxisMovement(gamepad, i).to_f64(), 2)}") ?? c"", 20, (70 + (20 * i)), 10, DARKGRAY) }
+                    i += 1
+                }
+                RL.DrawRectangleRec(vibrateButton, SKYBLUE)
+                RL.DrawText(c"VIBRATE", ((vibrateButton.x + 14.0)).to_i32(), ((vibrateButton.y + 1.0)).to_i32(), 10, DARKGRAY)
+                if (RL.GetGamepadButtonPressed() != GAMEPAD_BUTTON_UNKNOWN) {
+                    provide { std.mem.Arena } { RL.DrawText(std.ffi.CStr.from_str("DETECTED BUTTON: ${RL.GetGamepadButtonPressed()}") ?? c"", 10, 430, 10, RED) }
+                } else {
+                    RL.DrawText(c"DETECTED BUTTON: NONE", 10, 430, 10, GRAY)
+                }
+            } else {
+                provide { std.mem.Arena } { RL.DrawText(std.ffi.CStr.from_str("GP$gamepad: NOT DETECTED") ?? c"", 10, 10, 10, GRAY) }
+                RL.DrawTexture(texXboxPad, 0, 0, LIGHTGRAY)
+            }
+            RL.EndDrawing()
+        }
+        RL.UnloadTexture(texPs3Pad)
+        RL.UnloadTexture(texXboxPad)
+        RL.CloseWindow()
+        return
+    }
+}

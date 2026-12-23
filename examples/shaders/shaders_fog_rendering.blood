@@ -1,0 +1,117 @@
+// Blood adaptation of shaders/shaders_fog_rendering.c, not the original. See RAYLIB-LICENSE.
+// Copyright (c) 2019-2025 Chris Camacho (@chriscamacho) and Ramon Santamaria (@raysan5)
+namespace raylib
+
+fn slot_maps(owner: Material, index: i32) -> std.ffi.MutPtr<MaterialMap> needs { std.Unsafe } {
+    assert index >= 0 && index < 12 && !owner.maps.is_null()
+    std.ffi.MutPtr<MaterialMap>.from_raw(owner.maps.raw()).add(index.to_u64())
+}
+
+fn slot_materials(owner: Model, index: i32) -> std.ffi.MutPtr<Material> needs { std.Unsafe } {
+    assert index >= 0 && index < owner.materialCount && !owner.materials.is_null()
+    std.ffi.MutPtr<Material>.from_raw(owner.materials.raw()).add(index.to_u64())
+}
+
+fn set_MaterialMap_texture(slot: std.ffi.MutPtr<MaterialMap>, next: Texture) needs { std.Unsafe } {
+    let current = slot.read()
+    current.texture = next
+    slot.write(current)
+}
+
+fn slot_locs(owner: Shader, index: i32) -> std.ffi.MutPtr<i32> needs { std.Unsafe } {
+    assert index >= 0 && index < 32 && !owner.locs.is_null()
+    std.ffi.MutPtr<i32>.from_raw(owner.locs.raw()).add(index.to_u64())
+}
+
+fn set_Material_shader(slot: std.ffi.MutPtr<Material>, next: Shader) needs { std.Unsafe } {
+    let current = slot.read()
+    current.shader = next
+    slot.write(current)
+}
+
+extern service Uniform {
+    fn set_Vector4(move shader: Shader, location: i32, @ptr data: [Vector4], kind: i32) = "SetShaderValue"
+    fn set_f32(move shader: Shader, location: i32, @ptr data: [f32], kind: i32) = "SetShaderValue"
+    fn set_Vector3(move shader: Shader, location: i32, @ptr data: [Vector3], kind: i32) = "SetShaderValue"
+}
+
+pub fn main() {
+    provide { RL, LightUniform, Uniform, std.Unsafe, Buffer } {
+        let screenWidth: i32 = 800
+        let screenHeight: i32 = 450
+        RL.SetConfigFlags(FLAG_MSAA_4X_HINT)
+        RL.InitWindow(screenWidth, screenHeight, c"raylib [shaders] example - fog rendering")
+        let camera = Camera3D {
+            position: Vector3 { x: 2.0, y: 2.0, z: 6.0 },
+            target: Vector3 { x: 0.0, y: 0.5, z: 0.0 },
+            up: Vector3 { x: 0.0, y: 1.0, z: 0.0 },
+            fovy: 45.0,
+            projection: CAMERA_PERSPECTIVE
+        }
+        let modelA: Model = RL.LoadModelFromMesh(RL.GenMeshTorus(0.4, 1.0, 16, 32))
+        let modelB: Model = RL.LoadModelFromMesh(RL.GenMeshCube(1.0, 1.0, 1.0))
+        let modelC: Model = RL.LoadModelFromMesh(RL.GenMeshSphere(0.5, 32, 32))
+        let texture: Texture = RL.LoadTexture(c"resources/texel_checker.png")
+        set_MaterialMap_texture(slot_maps(slot_materials(modelA, 0).read(), MATERIAL_MAP_ALBEDO), texture)
+        set_MaterialMap_texture(slot_maps(slot_materials(modelB, 0).read(), MATERIAL_MAP_ALBEDO), texture)
+        set_MaterialMap_texture(slot_maps(slot_materials(modelC, 0).read(), MATERIAL_MAP_ALBEDO), texture)
+        let shader: Shader = RL.LoadShader(c"resources/shaders/glsl330/lighting.vs", c"resources/shaders/glsl330/fog.fs")
+        slot_locs(shader, SHADER_LOC_MATRIX_MODEL).write(RL.GetShaderLocation(shader, c"matModel"))
+        slot_locs(shader, SHADER_LOC_VECTOR_VIEW).write(RL.GetShaderLocation(shader, c"viewPos"))
+        let ambient: Vector4 = Vector4 { x: 0.2, y: 0.2, z: 0.2, w: 1.0 }
+        let ambientLoc: i32 = RL.GetShaderLocation(shader, c"ambient")
+        Uniform.set_Vector4(shader, ambientLoc, [ambient], SHADER_UNIFORM_VEC4)
+        let fogColor: Vector4 = RL.ColorNormalize(GRAY)
+        let fogColorLoc: i32 = RL.GetShaderLocation(shader, c"fogColor")
+        Uniform.set_Vector4(shader, fogColorLoc, [fogColor], SHADER_UNIFORM_VEC4)
+        let fogDensity: f32 = 0.15
+        let fogDensityLoc: i32 = RL.GetShaderLocation(shader, c"fogDensity")
+        Uniform.set_f32(shader, fogDensityLoc, [fogDensity], SHADER_UNIFORM_FLOAT)
+        set_Material_shader(slot_materials(modelA, 0), shader)
+        set_Material_shader(slot_materials(modelB, 0), shader)
+        set_Material_shader(slot_materials(modelC, 0), shader)
+        let _ = createLight(shader, 0, LIGHT_POINT, Vector3 { x: 0.0, y: 2.0, z: 6.0 }, Vector3Zero(), WHITE)
+        RL.SetTargetFPS(60)
+        while !RL.WindowShouldClose() {
+            let cameraBuffer = [camera]
+            Buffer.UpdateCamera(mut cameraBuffer, CAMERA_ORBITAL)
+            camera = cameraBuffer[0]
+            if RL.IsKeyDown(KEY_UP) {
+                fogDensity += 0.001
+                if (fogDensity > 1.0) {
+                    fogDensity = 1.0
+                }
+            }
+            if RL.IsKeyDown(KEY_DOWN) {
+                fogDensity -= 0.001
+                if (fogDensity < 0.0) {
+                    fogDensity = 0.0
+                }
+            }
+            Uniform.set_f32(shader, fogDensityLoc, [fogDensity], SHADER_UNIFORM_FLOAT)
+            modelA.transform = MatrixMultiply(modelA.transform, MatrixRotateX((-0.025)))
+            modelA.transform = MatrixMultiply(modelA.transform, MatrixRotateZ(0.012))
+            Uniform.set_Vector3(shader, slot_locs(shader, SHADER_LOC_VECTOR_VIEW).read(), [camera.position], SHADER_UNIFORM_VEC3)
+            RL.BeginDrawing()
+            RL.ClearBackground(GRAY)
+            RL.BeginMode3D(camera)
+            RL.DrawModel(modelA, Vector3Zero(), 1.0, WHITE)
+            RL.DrawModel(modelB, Vector3 { x: (-2.6), y: 0.0, z: 0.0 }, 1.0, WHITE)
+            RL.DrawModel(modelC, Vector3 { x: 2.6, y: 0.0, z: 0.0 }, 1.0, WHITE)
+            let i: i32 = (-20)
+            while (i < 20) {
+                RL.DrawModel(modelA, Vector3 { x: (i).to_f32(), y: 0.0, z: 2.0 }, 1.0, WHITE)
+                i += 2
+            }
+            RL.EndMode3D()
+            provide { std.mem.Arena } { RL.DrawText(galleryText(["Use KEY_UP/KEY_DOWN to change fog density [", std.text.fmt_f64_fixed_ties_even((fogDensity).to_f64(), 2), "]"]), 10, 10, 20, RAYWHITE) }
+            RL.EndDrawing()
+        }
+        RL.UnloadModel(modelA)
+        RL.UnloadModel(modelB)
+        RL.UnloadModel(modelC)
+        RL.UnloadTexture(texture)
+        RL.UnloadShader(shader)
+        RL.CloseWindow()
+    }
+}

@@ -1,0 +1,46 @@
+// Blood adaptation of shaders/shaders_shapes_textures.c, not the original. See RAYLIB-LICENSE.
+// Copyright (c) 2015-2025 Ramon Santamaria (@raysan5)
+namespace raylib
+
+extern service Fragment {
+    fn LoadShader(vertex: Option<std.ffi.Ptr<u8>>, fragment: std.ffi.CStr) -> Shader = "LoadShader"
+}
+
+fn as_f32_from_i32(v: i32) -> f32 { v.to_f32() }
+pub fn main() {
+    provide { RL, Fragment } {
+        let screenWidth: i32 = 800
+        let screenHeight: i32 = 450
+        RL.InitWindow(screenWidth, screenHeight, c"raylib [shaders] example - shapes textures")
+        let texture: Texture = RL.LoadTexture(c"resources/fudesumi.png")
+        let shader: Shader = Fragment.LoadShader(.None, c"resources/shaders/glsl330/grayscale.fs")
+        RL.SetTargetFPS(60)
+        while (!RL.WindowShouldClose()) {
+            RL.BeginDrawing()
+            RL.ClearBackground(RAYWHITE)
+            RL.DrawText(c"USING DEFAULT SHADER", 20, 40, 10, RED)
+            RL.DrawCircle(80, 120, 35.0, DARKBLUE)
+            RL.DrawCircleGradient(Vector2 { x: 80.0, y: 220.0 }, 60.0, GREEN, SKYBLUE)
+            RL.DrawCircleLines(80, 340, 80.0, DARKBLUE)
+            RL.BeginShaderMode(shader)
+            RL.DrawText(c"USING CUSTOM SHADER", 190, 40, 10, RED)
+            RL.DrawRectangle((250 - 60), 90, 120, 60, RED)
+            RL.DrawRectangleGradientH((250 - 90), 170, 180, 130, MAROON, GOLD)
+            RL.DrawRectangleLines((250 - 40), 320, 80, 60, ORANGE)
+            RL.EndShaderMode()
+            RL.DrawText(c"USING DEFAULT SHADER", 370, 40, 10, RED)
+            RL.DrawTriangle(Vector2 { x: 430.0, y: 80.0 }, Vector2 { x: as_f32_from_i32((430 - 60)), y: 150.0 }, Vector2 { x: as_f32_from_i32((430 + 60)), y: 150.0 }, VIOLET)
+            RL.DrawTriangleLines(Vector2 { x: 430.0, y: 160.0 }, Vector2 { x: as_f32_from_i32((430 - 20)), y: 230.0 }, Vector2 { x: as_f32_from_i32((430 + 20)), y: 230.0 }, DARKBLUE)
+            RL.DrawPoly(Vector2 { x: 430.0, y: 320.0 }, 6, 80.0, 0.0, BROWN)
+            RL.BeginShaderMode(shader)
+            RL.DrawTexture(texture, 500, (-30), WHITE)
+            RL.EndShaderMode()
+            RL.DrawText(c"(c) Fudesumi sprite by Eiden Marsal", 380, (screenHeight - 20), 10, GRAY)
+            RL.EndDrawing()
+        }
+        RL.UnloadShader(shader)
+        RL.UnloadTexture(texture)
+        RL.CloseWindow()
+        return
+    }
+}

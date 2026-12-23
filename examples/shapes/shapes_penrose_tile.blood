@@ -1,0 +1,111 @@
+// Blood adaptation of shapes/shapes_penrose_tile.c, not the original. See RAYLIB-LICENSE.
+// Copyright (c) 2025 David Buzatto (@davidbuzatto)
+namespace raylib
+
+@derive(Copy)
+priv struct Turtle {
+    origin: Vector2
+    angle: f32
+}
+
+priv struct Penrose {
+    production: str
+    length: f32
+    steps: u64
+}
+
+priv fn build(generations: i32, drawLength: f32) -> Penrose {
+    let production = "[X]++[X]++[X]++[X]++[X]"
+    let length = drawLength
+    for _ in 0..generations.to_u64() {
+        let next = ""
+        for i in 0..production.len() {
+            let ch = production.byte(i)
+            if ch == 'W' { next.push("YF++ZF4-XF[-YF4-WF]++") }
+            else if ch == 'X' { next.push("+YF--ZF[3-WF--XF]+") }
+            else if ch == 'Y' { next.push("-WF++XF[+++YF++ZF]-") }
+            else if ch == 'Z' { next.push("--YF++++WF[+ZF++++XF]--XF") }
+            else if ch != 'F' { next.push(production[i..i+1]) }
+        }
+        production = move next
+        length *= 0.5
+    }
+    Penrose { production: move production, length: length, steps: 0 }
+}
+
+priv fn drawPenrose(mut system: Penrose) needs { RL } {
+    let center = Vector2 { x: RL.GetScreenWidth().to_f32()/2.0, y: RL.GetScreenHeight().to_f32()/2.0 }
+    let turtle = Turtle { origin: Vector2Zero(), angle: -90.0 }
+    let stack: Vec<Turtle> = []
+    let repeats: u64 = 1
+    system.steps = std.num.min(system.steps + 12, system.production.len())
+    for i in 0..system.steps {
+        let ch = system.production.byte(i)
+        if ch == 'F' {
+            for _ in 0..repeats {
+                let start = turtle.origin
+                let rad = (3.1415927/180.0)*turtle.angle
+                turtle.origin.x += system.length*std.f32.cos(rad)
+                turtle.origin.y += system.length*std.f32.sin(rad)
+                RL.DrawLineEx(Vector2Add(start, center), Vector2Add(turtle.origin, center), 2.0, RL.Fade(BLACK, 0.2))
+            }
+            repeats = 1
+        } else if ch == '+' || ch == '-' {
+            turtle.angle += repeats.to_f32() * (if ch == '+' { 36.0 } else { -36.0 })
+            repeats = 1
+        } else if ch == '[' {
+            stack.push(turtle)
+        } else if ch == ']' {
+            turtle = stack.pop() ?? turtle
+        } else if ch >= '0' && ch <= '9' {
+            repeats = ch.to_u64() - 48
+        }
+    }
+}
+
+pub fn main() {
+    provide { RL } {
+        let screenWidth: i32 = 800
+        let screenHeight: i32 = 450
+        RL.SetConfigFlags(FLAG_MSAA_4X_HINT)
+        RL.InitWindow(screenWidth, screenHeight, c"raylib [shapes] example - penrose tile")
+        let drawLength: f32 = 460.0
+        let minGenerations: i32 = 0
+        let maxGenerations: i32 = 4
+        let generations: i32 = 1
+        let system = build(generations, drawLength*(generations.to_f32()/maxGenerations.to_f32()))
+        RL.SetTargetFPS(120)
+        while (!RL.WindowShouldClose()) {
+            let rebuild: bool = false
+            if RL.IsKeyPressed(KEY_UP) {
+                if (generations < maxGenerations) {
+                    generations += 1
+                    rebuild = true
+                }
+            } else {
+                if RL.IsKeyPressed(KEY_DOWN) {
+                    if (generations > minGenerations) {
+                        generations -= 1
+                        if (generations > 0) {
+                            rebuild = true
+                        }
+                    }
+                }
+            }
+            if rebuild {
+                system = build(generations, drawLength*(generations.to_f32()/maxGenerations.to_f32()))
+            }
+            RL.BeginDrawing()
+            RL.ClearBackground(RAYWHITE)
+            if (generations > 0) {
+                drawPenrose(mut system)
+            }
+            RL.DrawText(c"penrose l-system", 10, 10, 20, DARKGRAY)
+            RL.DrawText(c"press up or down to change generations", 10, 30, 20, DARKGRAY)
+            provide { std.mem.Arena } { RL.DrawText(galleryText(["generations: ", galleryInt(generations)]), 10, 50, 20, DARKGRAY) }
+            RL.EndDrawing()
+        }
+        RL.CloseWindow()
+        return
+    }
+}

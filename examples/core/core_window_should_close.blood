@@ -1,0 +1,40 @@
+// Blood adaptation of core/core_window_should_close.c, not the original. See RAYLIB-LICENSE.
+// Copyright (c) 2013-2025 Ramon Santamaria (@raysan5)
+namespace raylib
+
+pub fn main() {
+    provide { RL } {
+        let screenWidth: i32 = 800
+        let screenHeight: i32 = 450
+        RL.InitWindow(screenWidth, screenHeight, c"raylib [core] example - window should close")
+        RL.SetExitKey(KEY_NULL)
+        let exitWindowRequested: bool = false
+        let exitWindow: bool = false
+        RL.SetTargetFPS(60)
+        while (!exitWindow) {
+            if (RL.WindowShouldClose() || RL.IsKeyPressed(KEY_ESCAPE)) {
+                exitWindowRequested = true
+            }
+            if exitWindowRequested {
+                if RL.IsKeyPressed(KEY_Y) {
+                    exitWindow = true
+                } else {
+                    if RL.IsKeyPressed(KEY_N) {
+                        exitWindowRequested = false
+                    }
+                }
+            }
+            RL.BeginDrawing()
+            RL.ClearBackground(RAYWHITE)
+            if exitWindowRequested {
+                RL.DrawRectangle(0, 100, screenWidth, 200, BLACK)
+                RL.DrawText(c"Are you sure you want to exit program? [Y/N]", 40, 180, 30, WHITE)
+            } else {
+                RL.DrawText(c"Try to close the window to get confirmation message!", 120, 200, 20, LIGHTGRAY)
+            }
+            RL.EndDrawing()
+        }
+        RL.CloseWindow()
+        return
+    }
+}

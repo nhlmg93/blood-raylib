@@ -1,0 +1,97 @@
+// Blood adaptation of shaders/shaders_lights_bloom.c, not the original. See RAYLIB-LICENSE.
+// Copyright (c) 2025 PanicTitan (@PanicTitan)
+namespace raylib
+
+extern service Fragment {
+    fn LoadShader(vertex: Option<std.ffi.Ptr<u8>>, fragment: std.ffi.CStr) -> Shader = "LoadShader"
+}
+
+fn slot_materials(owner: Model, index: i32) -> std.ffi.MutPtr<Material> needs { std.Unsafe } {
+    assert index >= 0 && index < owner.materialCount && !owner.materials.is_null()
+    std.ffi.MutPtr<Material>.from_raw(owner.materials.raw()).add(index.to_u64())
+}
+
+fn set_Material_shader(slot: std.ffi.MutPtr<Material>, next: Shader) needs { std.Unsafe } {
+    let current = slot.read()
+    current.shader = next
+    slot.write(current)
+}
+
+extern service Uniform {
+    fn set_vectors(move shader: Shader, location: i32, @ptr data: [Vector3], kind: i32, count: i32) = "SetShaderValueV"
+    fn set_Vector3(move shader: Shader, location: i32, @ptr data: [Vector3], kind: i32) = "SetShaderValue"
+}
+
+pub fn main() {
+    provide { RL, Fragment, Uniform, std.Unsafe, Buffer } {
+        let screenWidth: i32 = 800
+        let screenHeight: i32 = 450
+        RL.SetConfigFlags(FLAG_MSAA_4X_HINT | FLAG_VSYNC_HINT)
+        RL.InitWindow(screenWidth, screenHeight, c"raylib [shaders] example - lights bloom")
+        let camera = Camera3D {
+            position: Vector3 { x: 0.0, y: 5.0, z: 9.0 },
+            target: Vector3 { x: 0.0, y: 0.5, z: 0.0 },
+            up: Vector3 { x: 0.0, y: 1.0, z: 0.0 },
+            fovy: 45.0,
+            projection: CAMERA_PERSPECTIVE
+        }
+        let target: RenderTexture = RL.LoadRenderTexture(screenWidth, screenHeight)
+        let lightShader: Shader = RL.LoadShader(c"resources/shaders/glsl330/lights_bloom.vs", c"resources/shaders/glsl330/lights_bloom.fs")
+        let bloomShader: Shader = Fragment.LoadShader(.None, c"resources/shaders/glsl330/lights_bloom_post.fs")
+        let cube: Model = RL.LoadModelFromMesh(RL.GenMeshCube(2.0, 2.0, 2.0))
+        let floor: Model = RL.LoadModelFromMesh(RL.GenMeshPlane(14.0, 14.0, 1, 1))
+        set_Material_shader(slot_materials(cube, 0), lightShader)
+        set_Material_shader(slot_materials(floor, 0), lightShader)
+        let lightPosLoc: i32 = RL.GetShaderLocation(lightShader, c"lightPositions")
+        let lightColLoc: i32 = RL.GetShaderLocation(lightShader, c"lightColors")
+        let viewPosLoc: i32 = RL.GetShaderLocation(lightShader, c"viewPos")
+        let lightPositions: [Vector3; 8] = [Vector3 { x: 0.0, y: 0.0, z: 0.0 }; 8]
+        let lightColors: [Vector3; 8] = [Vector3 { x: 1.0, y: 0.2, z: 0.2 }, Vector3 { x: 0.2, y: 1.0, z: 0.3 }, Vector3 { x: 0.2, y: 0.5, z: 1.0 }, Vector3 { x: 1.0, y: 0.8, z: 0.1 }, Vector3 { x: 1.0, y: 0.1, z: 0.8 }, Vector3 { x: 0.1, y: 1.0, z: 1.0 }, Vector3 { x: 1.0, y: 0.4, z: 0.1 }, Vector3 { x: 0.7, y: 0.2, z: 1.0 }]
+        Uniform.set_vectors(lightShader, lightColLoc, lightColors, SHADER_UNIFORM_VEC3, 8)
+        RL.SetTargetFPS(60)
+        while !RL.WindowShouldClose() {
+            let cameraBuffer = [camera]
+            Buffer.UpdateCamera(mut cameraBuffer, CAMERA_ORBITAL)
+            camera = cameraBuffer[0]
+            let time: f32 = (RL.GetTime()).to_f32()
+            let i: i32 = 0
+            while (i < 8) {
+                let angle: f32 = (((((i).to_f32() / 8.0) * 2.0) * 3.1415927) + (time * 0.6))
+                let radius: f32 = (4.2 + (std.f32.sin(((time * 1.2) + (i).to_f32())) * 0.4))
+                let height: f32 = (1.0 + (std.f32.sin(((time * 1.8) + (i).to_f32())) * 0.6))
+                lightPositions[i.to_u64()] = Vector3 { x: (std.f32.sin(angle) * radius), y: height, z: (std.f32.cos(angle) * radius) }
+                i += 1
+            }
+            Uniform.set_vectors(lightShader, lightPosLoc, lightPositions, SHADER_UNIFORM_VEC3, 8)
+            Uniform.set_Vector3(lightShader, viewPosLoc, [camera.position], SHADER_UNIFORM_VEC3)
+            RL.BeginTextureMode(target)
+            RL.ClearBackground(Color { r: 12, g: 12, b: 18, a: 255 })
+            RL.BeginMode3D(camera)
+            RL.DrawModel(cube, Vector3 { x: 0.0, y: 1.0, z: 0.0 }, 1.0, GRAY)
+            RL.DrawModel(floor, Vector3 { x: 0.0, y: 0.0, z: 0.0 }, 1.0, DARKGRAY)
+            RL.DrawGrid(10, 1.0)
+            let i_2: i32 = 0
+            while (i_2 < 8) {
+                let bulbColor: Color = Color { r: ((lightColors[i_2.to_u64()].x * 255.0)).to_i32().to_u8(), g: ((lightColors[i_2.to_u64()].y * 255.0)).to_i32().to_u8(), b: ((lightColors[i_2.to_u64()].z * 255.0)).to_i32().to_u8(), a: 255 }
+                RL.DrawSphere(lightPositions[i_2.to_u64()], 0.15, bulbColor)
+                i_2 += 1
+            }
+            RL.EndMode3D()
+            RL.EndTextureMode()
+            RL.BeginDrawing()
+            RL.ClearBackground(BLACK)
+            let srcRec: Rectangle = Rectangle { x: 0.0, y: 0.0, width: (target.texture.width).to_f32(), height: ((-target.texture.height)).to_f32() }
+            RL.BeginShaderMode(bloomShader)
+            RL.DrawTextureRec(target.texture, srcRec, Vector2 { x: 0.0, y: 0.0 }, WHITE)
+            RL.EndShaderMode()
+            RL.DrawText(c"BALANCED MULTI-LIGHT + REINHARD TONE MAPPED BLOOM", 20, 20, 20, GREEN)
+            RL.EndDrawing()
+        }
+        RL.UnloadModel(cube)
+        RL.UnloadModel(floor)
+        RL.UnloadShader(lightShader)
+        RL.UnloadShader(bloomShader)
+        RL.UnloadRenderTexture(target)
+        RL.CloseWindow()
+    }
+}

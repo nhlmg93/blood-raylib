@@ -1,0 +1,61 @@
+// Blood adaptation of textures/textures_clipboard_image.c, not the original. See RAYLIB-LICENSE.
+// Copyright (c) 2026 Maicon Santana (@maiconpintoabreu)
+// Original example reviewed by Ramon Santamaria (@raysan5).
+namespace raylib
+
+@derive(Copy)
+priv struct TextureCollection {
+    texture: Texture
+    position: Vector2
+}
+
+pub fn main() {
+    provide { RL } {
+        let screenWidth: i32 = 800
+        let screenHeight: i32 = 450
+        RL.InitWindow(screenWidth, screenHeight, c"raylib [textures] example - clipboard image")
+        let collection: [TextureCollection; 20] = [TextureCollection { texture: Texture { id: 0, width: 0, height: 0, mipmaps: 0, format: 0 }, position: Vector2 { x: 0.0, y: 0.0 } }; 20]
+        let currentCollectionIndex: i32 = 0
+        RL.SetTargetFPS(60)
+        while (!RL.WindowShouldClose()) {
+            if RL.IsKeyPressed(KEY_R) {
+                let i: i32 = 0
+                while (i < currentCollectionIndex) {
+                    RL.UnloadTexture(collection[i.to_u64()].texture)
+                    i += 1
+                }
+                currentCollectionIndex = 0
+            }
+            if ((RL.IsKeyDown(KEY_LEFT_CONTROL) && RL.IsKeyPressed(KEY_V)) && (currentCollectionIndex < 20)) {
+                let image: Image = RL.GetClipboardImage()
+                if RL.IsImageValid(image) {
+                    collection[currentCollectionIndex.to_u64()].texture = RL.LoadTextureFromImage(image)
+                    collection[currentCollectionIndex.to_u64()].position = RL.GetMousePosition()
+                    currentCollectionIndex += 1
+                    RL.UnloadImage(image)
+                } else {
+                    RL.TraceLog(LOG_INFO, c"IMAGE: Could not retrieve image from clipboard")
+                }
+            }
+            RL.BeginDrawing()
+            RL.ClearBackground(RAYWHITE)
+            for i in 0..currentCollectionIndex.to_u64() {
+                let item = collection[i]
+                if RL.IsTextureValid(item.texture) {
+                    let w = item.texture.width.to_f32()
+                    let h = item.texture.height.to_f32()
+                    let src = Rectangle { x: 0.0, y: 0.0, width: w, height: h }
+                    let dst = Rectangle { x: item.position.x, y: item.position.y, width: w, height: h }
+                    RL.DrawTexturePro(item.texture, src, dst, Vector2 { x: w * 0.5, y: h * 0.5 }, 0.0, WHITE)
+                }
+            }
+            RL.DrawRectangle(0, 0, screenWidth, 40, BLACK)
+            RL.DrawText(c"Clipboard Image - Ctrl+V to Paste and R to Reset ", 120, 10, 20, LIGHTGRAY)
+            RL.EndDrawing()
+        }
+        for i in 0..currentCollectionIndex.to_u64() {
+            RL.UnloadTexture(collection[i].texture)
+        }
+        RL.CloseWindow()
+    }
+}

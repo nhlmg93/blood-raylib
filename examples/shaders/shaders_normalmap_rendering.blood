@@ -1,0 +1,125 @@
+// Blood adaptation of shaders/shaders_normalmap_rendering.c, not the original. See RAYLIB-LICENSE.
+// Copyright (c) 2025 Jeremy Montgomery (@Sir_Irk) and Ramon Santamaria (@raysan5)
+namespace raylib
+
+fn slot_locs(owner: Shader, index: i32) -> std.ffi.MutPtr<i32> needs { std.Unsafe } {
+    assert index >= 0 && index < 32 && !owner.locs.is_null()
+    std.ffi.MutPtr<i32>.from_raw(owner.locs.raw()).add(index.to_u64())
+}
+
+fn slot_materials(owner: Model, index: i32) -> std.ffi.MutPtr<Material> needs { std.Unsafe } {
+    assert index >= 0 && index < owner.materialCount && !owner.materials.is_null()
+    std.ffi.MutPtr<Material>.from_raw(owner.materials.raw()).add(index.to_u64())
+}
+
+fn set_Material_shader(slot: std.ffi.MutPtr<Material>, next: Shader) needs { std.Unsafe } {
+    let current = slot.read()
+    current.shader = next
+    slot.write(current)
+}
+
+fn slot_maps(owner: Material, index: i32) -> std.ffi.MutPtr<MaterialMap> needs { std.Unsafe } {
+    assert index >= 0 && index < 12 && !owner.maps.is_null()
+    std.ffi.MutPtr<MaterialMap>.from_raw(owner.maps.raw()).add(index.to_u64())
+}
+
+fn set_MaterialMap_texture(slot: std.ffi.MutPtr<MaterialMap>, next: Texture) needs { std.Unsafe } {
+    let current = slot.read()
+    current.texture = next
+    slot.write(current)
+}
+
+extern service Uniform {
+    fn set_f32(move shader: Shader, location: i32, @ptr data: [f32], kind: i32) = "SetShaderValue"
+    fn set_i32(move shader: Shader, location: i32, @ptr data: [i32], kind: i32) = "SetShaderValue"
+}
+
+pub fn main() {
+    provide { RL, Uniform, Buffer, std.Unsafe } {
+        let screenWidth: i32 = 800
+        let screenHeight: i32 = 450
+        RL.SetConfigFlags(FLAG_MSAA_4X_HINT)
+        RL.InitWindow(screenWidth, screenHeight, c"raylib [shaders] example - normalmap rendering")
+        let camera = Camera3D {
+            position: Vector3 { x: 0.0, y: 2.0, z: (-4.0) },
+            target: Vector3 { x: 0.0, y: 0.0, z: 0.0 },
+            up: Vector3 { x: 0.0, y: 1.0, z: 0.0 },
+            fovy: 45.0,
+            projection: CAMERA_PERSPECTIVE
+        }
+        let shader: Shader = RL.LoadShader(c"resources/shaders/glsl330/normalmap.vs", c"resources/shaders/glsl330/normalmap.fs")
+        slot_locs(shader, SHADER_LOC_MAP_NORMAL).write(RL.GetShaderLocation(shader, c"normalMap"))
+        slot_locs(shader, SHADER_LOC_VECTOR_VIEW).write(RL.GetShaderLocation(shader, c"viewPos"))
+        let lightPosition: Vector3 = Vector3 { x: 0.0, y: 1.0, z: 0.0 }
+        let lightPosLoc: i32 = RL.GetShaderLocation(shader, c"lightPos")
+        let plane = RL.LoadModel(c"resources/models/plane.glb")
+        let material = slot_materials(plane, 0)
+        set_Material_shader(material, shader)
+        let diffuse = [RL.LoadTexture(c"resources/tiles_diffuse.png")]
+        let normal = [RL.LoadTexture(c"resources/tiles_normal.png")]
+        Buffer.GenTextureMipmaps(mut diffuse)
+        Buffer.GenTextureMipmaps(mut normal)
+        RL.SetTextureFilter(diffuse[0], TEXTURE_FILTER_TRILINEAR)
+        RL.SetTextureFilter(normal[0], TEXTURE_FILTER_TRILINEAR)
+        set_MaterialMap_texture(slot_maps(material.read(), MATERIAL_MAP_ALBEDO), diffuse[0])
+        set_MaterialMap_texture(slot_maps(material.read(), MATERIAL_MAP_NORMAL), normal[0])
+        let specularExponent: f32 = 8.0
+        let specularExponentLoc: i32 = RL.GetShaderLocation(shader, c"specularExponent")
+        let useNormalMap: i32 = 1
+        let useNormalMapLoc: i32 = RL.GetShaderLocation(shader, c"useNormalMap")
+        RL.SetTargetFPS(60)
+        while !RL.WindowShouldClose() {
+            let direction: Vector3 = Vector3 { x: 0.0, y: 0.0, z: 0.0 }
+            if RL.IsKeyDown(KEY_W) {
+                direction = Vector3Add(direction, Vector3 { x: 0.0, y: 0.0, z: 1.0 })
+            }
+            if RL.IsKeyDown(KEY_S) {
+                direction = Vector3Add(direction, Vector3 { x: 0.0, y: 0.0, z: (-1.0) })
+            }
+            if RL.IsKeyDown(KEY_D) {
+                direction = Vector3Add(direction, Vector3 { x: (-1.0), y: 0.0, z: 0.0 })
+            }
+            if RL.IsKeyDown(KEY_A) {
+                direction = Vector3Add(direction, Vector3 { x: 1.0, y: 0.0, z: 0.0 })
+            }
+            direction = Vector3Normalize(direction)
+            lightPosition = Vector3Add(lightPosition, Vector3Scale(direction, (RL.GetFrameTime() * 3.0)))
+            if RL.IsKeyDown(KEY_UP) {
+                specularExponent = Clamp((specularExponent + (40.0 * RL.GetFrameTime())), 2.0, 128.0)
+            }
+            if RL.IsKeyDown(KEY_DOWN) {
+                specularExponent = Clamp((specularExponent - (40.0 * RL.GetFrameTime())), 2.0, 128.0)
+            }
+            if RL.IsKeyPressed(KEY_N) {
+                useNormalMap = 1 - useNormalMap
+            }
+            plane.transform = MatrixRotateY(RL.GetTime().to_f32() * 0.5)
+            let lightPos: [f32; 3] = [lightPosition.x, lightPosition.y, lightPosition.z]
+            Uniform.set_f32(shader, lightPosLoc, lightPos, SHADER_UNIFORM_VEC3)
+            let camPos: [f32; 3] = [camera.position.x, camera.position.y, camera.position.z]
+            Uniform.set_f32(shader, slot_locs(shader, SHADER_LOC_VECTOR_VIEW).read(), camPos, SHADER_UNIFORM_VEC3)
+            Uniform.set_f32(shader, specularExponentLoc, [specularExponent], SHADER_UNIFORM_FLOAT)
+            Uniform.set_i32(shader, useNormalMapLoc, [useNormalMap], SHADER_UNIFORM_INT)
+            RL.BeginDrawing()
+            RL.ClearBackground(RAYWHITE)
+            RL.BeginMode3D(camera)
+            RL.BeginShaderMode(shader)
+            RL.DrawModel(plane, Vector3Zero(), 2.0, WHITE)
+            RL.EndShaderMode()
+            RL.DrawSphereWires(lightPosition, 0.2, 8, 8, ORANGE)
+            RL.EndMode3D()
+            let textColor: Color = (if useNormalMap != 0 { DARKGREEN } else { RED })
+            let toggleStr = if useNormalMap != 0 { "On" } else { "Off" }
+            provide { std.mem.Arena } { RL.DrawText(galleryText(["Use key [N] to toggle normal map: ", toggleStr]), 10, 10, 10, textColor) }
+            let yOffset: i32 = 24
+            RL.DrawText(c"Use keys [W][A][S][D] to move the light", 10, (10 + (yOffset * 1)), 10, BLACK)
+            RL.DrawText(c"Use keys [Up][Down] to change specular exponent", 10, (10 + (yOffset * 2)), 10, BLACK)
+            provide { std.mem.Arena } { RL.DrawText(galleryText(["Specular Exponent: ", std.text.fmt_f64_fixed_ties_even((specularExponent).to_f64(), 2)]), 10, (10 + (yOffset * 3)), 10, BLUE) }
+            RL.DrawFPS((screenWidth - 90), 10)
+            RL.EndDrawing()
+        }
+        RL.UnloadShader(shader)
+        RL.UnloadModel(plane)
+        RL.CloseWindow()
+    }
+}

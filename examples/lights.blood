@@ -1,0 +1,72 @@
+// Altered version: Blood port of raylib examples/shaders/rlights.h.
+//
+//   LICENSE: zlib/libpng
+//
+//   Copyright (c) 2017-2024 Victor Fisac (@victorfisac) and Ramon Santamaria (@raysan5)
+//
+//   This software is provided "as-is", without any express or implied warranty. In no event
+//   will the authors be held liable for any damages arising from the use of this software.
+//
+//   Permission is granted to anyone to use this software for any purpose, including commercial
+//   applications, and to alter it and redistribute it freely, subject to the following restrictions:
+//
+//     1. The origin of this software must not be misrepresented; you must not claim that you
+//     wrote the original software. If you use this software in a product, an acknowledgment
+//     in the product documentation would be appreciated but is not required.
+//
+//     2. Altered source versions must be plainly marked as such, and must not be misrepresented
+//     as being the original software.
+//
+//     3. This notice may not be removed or altered from any source distribution.
+namespace raylib
+
+const LIGHT_DIRECTIONAL: i32 = 0
+const LIGHT_POINT: i32 = 1
+
+@derive(Copy)
+struct Light {
+    enabled: bool
+    kind: i32
+    position: Vector3
+    target: Vector3
+    color: Color
+    enabledLoc: i32
+    typeLoc: i32
+    positionLoc: i32
+    targetLoc: i32
+    colorLoc: i32
+}
+
+extern service LightUniform {
+    fn integer(move shader: Shader, location: i32, @ptr data: [i32], kind: i32) = "SetShaderValue"
+    fn vector(move shader: Shader, location: i32, @ptr data: [f32], kind: i32) = "SetShaderValue"
+}
+
+fn updateLightValues(shader: Shader, light: Light) needs { RL, LightUniform } {
+    let enabled: i32 = if light.enabled { 1 } else { 0 }
+    LightUniform.integer(shader, light.enabledLoc, [enabled], SHADER_UNIFORM_INT)
+    LightUniform.integer(shader, light.typeLoc, [light.kind], SHADER_UNIFORM_INT)
+    let p = light.position
+    let t = light.target
+    let c = RL.ColorNormalize(light.color)
+    LightUniform.vector(shader, light.positionLoc, [p.x, p.y, p.z], SHADER_UNIFORM_VEC3)
+    LightUniform.vector(shader, light.targetLoc, [t.x, t.y, t.z], SHADER_UNIFORM_VEC3)
+    LightUniform.vector(shader, light.colorLoc, [c.x, c.y, c.z, c.w], SHADER_UNIFORM_VEC4)
+}
+
+// Use an explicit shader-local index instead of rlights.h's global counter.
+fn createLight(shader: Shader, index: i32, kind: i32, position: Vector3, target: Vector3, color: Color) -> Light needs { RL, LightUniform } {
+    assert index >= 0 && index < 4
+    provide { std.mem.Arena } {
+        let light = Light {
+            enabled: true, kind: kind, position: position, target: target, color: color,
+            enabledLoc: RL.GetShaderLocation(shader, std.ffi.CStr.from_str("lights[$index].enabled") ?? c""),
+            typeLoc: RL.GetShaderLocation(shader, std.ffi.CStr.from_str("lights[$index].type") ?? c""),
+            positionLoc: RL.GetShaderLocation(shader, std.ffi.CStr.from_str("lights[$index].position") ?? c""),
+            targetLoc: RL.GetShaderLocation(shader, std.ffi.CStr.from_str("lights[$index].target") ?? c""),
+            colorLoc: RL.GetShaderLocation(shader, std.ffi.CStr.from_str("lights[$index].color") ?? c"")
+        }
+        updateLightValues(shader, light)
+        light
+    }
+}

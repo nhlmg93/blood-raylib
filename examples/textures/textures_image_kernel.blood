@@ -1,0 +1,77 @@
+// Blood adaptation of textures/textures_image_kernel.c, not the original. See RAYLIB-LICENSE.
+// Copyright (c) 2015-2025 Karim Salem (@kimo-s)
+// Original example reviewed by Ramon Santamaria (@raysan5).
+namespace raylib
+
+priv fn normalizeKernel(mut kernel: [f32; 9]) {
+    let sum: f32 = 0.0
+    for i in 0..9 { sum += kernel[i] }
+    // Edge detectors such as Sobel intentionally have a zero sum.
+    if sum != 0.0 {
+        for i in 0..9 { kernel[i] /= sum }
+    }
+}
+
+pub fn main() {
+    provide { RL, std.Unsafe } {
+        let screenWidth: i32 = 800
+        let screenHeight: i32 = 450
+        RL.InitWindow(screenWidth, screenHeight, c"raylib [textures] example - image kernel")
+        let imCat: Image = RL.LoadImage(c"resources/cat.png")
+        let gaussian: [f32; 9] = [
+            1.0, 2.0, 1.0,
+            2.0, 4.0, 2.0,
+            1.0, 2.0, 1.0
+        ]
+        let sobel: [f32; 9] = [
+            1.0, 0.0, -1.0,
+            2.0, 0.0, -2.0,
+            1.0, 0.0, -1.0
+        ]
+        let sharpen: [f32; 9] = [
+             0.0, -1.0,  0.0,
+            -1.0,  5.0, -1.0,
+             0.0, -1.0,  0.0
+        ]
+        normalizeKernel(mut gaussian)
+        normalizeKernel(mut sharpen)
+        normalizeKernel(mut sobel)
+
+        // Reuse one writable descriptor and one convolution buffer across the four panels.
+        let storage = RL.MemAlloc(std.mem.size_of<Image>().to_u32())
+        let .Some(bytes) = storage else { assert false; return }
+        let image = std.ffi.MutPtr<Image>.from_raw(bytes.raw())
+        let weights = RL.MemAlloc((9 * std.mem.size_of<f32>()).to_u32())
+        let .Some(data) = weights else { assert false; return }
+        let kernel = std.ffi.Ptr<u8>.from_raw(data.raw())
+        let textures: Vec<Texture> = Vec.with_capacity(4)
+        for panel in 0..4 {
+            if panel == 3 {
+                image.write(imCat)
+            } else {
+                image.write(RL.ImageCopy(imCat))
+                for i in 0..9 {
+                    let weight = std.ffi.MutPtr<f32>.from_raw(data.raw() + i * std.mem.size_of<f32>())
+                    weight.write(match panel { 0 => sharpen[i], 1 => sobel[i], _ => gaussian[i] })
+                }
+                let passes: u64 = if panel == 2 { 6 } else { 1 }
+                for _ in 0..passes { RL.ImageKernelConvolution(storage, .Some(kernel), 9) }
+            }
+            RL.ImageCrop(storage, Rectangle { x: 0.0, y: 0.0, width: 200.0, height: 450.0 })
+            let result = image.read()
+            textures.push(RL.LoadTextureFromImage(result))
+            RL.UnloadImage(result)
+        }
+        RL.MemFree(weights)
+        RL.MemFree(storage)
+        RL.SetTargetFPS(60)
+        while (!RL.WindowShouldClose()) {
+            RL.BeginDrawing()
+            RL.ClearBackground(RAYWHITE)
+            for i in 0..4 { RL.DrawTexture(textures[i], 200 * i.to_i32(), 0, WHITE) }
+            RL.EndDrawing()
+        }
+        for i in 0..4 { RL.UnloadTexture(textures[i]) }
+        RL.CloseWindow()
+    }
+}

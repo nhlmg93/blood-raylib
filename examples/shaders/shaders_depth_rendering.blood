@@ -1,0 +1,105 @@
+// Blood adaptation of shaders/shaders_depth_rendering.c, not the original. See RAYLIB-LICENSE.
+// Copyright (c) 2025 Luís Almeida (@luis605)
+// Example contributed by Luís Almeida (@luis605) and reviewed by Ramon Santamaria (@raysan5)
+// License: zlib/libpng.
+namespace raylib
+
+extern service Fragment {
+    fn LoadShader(vertex: Option<std.ffi.Ptr<u8>>, fragment: std.ffi.CStr) -> Shader = "LoadShader"
+}
+
+extern service Uniform {
+    fn set_i32(move shader: Shader, location: i32, @ptr data: [i32], kind: i32) = "SetShaderValue"
+}
+
+// Use a sampleable depth texture instead of the usual renderbuffer.
+fn loadDepthTarget(width: i32, height: i32) -> RenderTexture needs { RL } {
+    let id = RL.rlLoadFramebuffer()
+    let empty = Texture { id: 0, width: 0, height: 0, format: 0, mipmaps: 0 }
+    if id == 0 {
+        RL.TraceLog(LOG_WARNING, c"FBO: Framebuffer object can not be created")
+        return RenderTexture { id: id, texture: empty, depth: empty }
+    }
+    RL.rlEnableFramebuffer(id)
+    let rgba = PIXELFORMAT_UNCOMPRESSED_R8G8B8A8
+    let color = Texture {
+        id: RL.rlLoadTexture(.None, width, height, rgba, 1),
+        width: width, height: height, format: rgba, mipmaps: 1
+    }
+    // DEPTH_COMPONENT_24BIT has no named raylib pixel format.
+    let depth = Texture {
+        id: RL.rlLoadTextureDepth(width, height, false),
+        width: width, height: height, format: 19, mipmaps: 1
+    }
+    RL.rlFramebufferAttach(id, color.id, RL_ATTACHMENT_COLOR_CHANNEL0, RL_ATTACHMENT_TEXTURE2D, 0)
+    RL.rlFramebufferAttach(id, depth.id, RL_ATTACHMENT_DEPTH, RL_ATTACHMENT_TEXTURE2D, 0)
+    if RL.rlFramebufferComplete(id) {
+        provide { std.mem.Arena } {
+            RL.TraceLog(LOG_INFO, galleryText(["FBO: [ID $id] Framebuffer object created successfully"]))
+        }
+    }
+    RL.rlDisableFramebuffer()
+    RenderTexture { id: id, texture: color, depth: depth }
+}
+
+fn unloadDepthTarget(target: RenderTexture) needs { RL } {
+    if target.id > 0 {
+        RL.rlUnloadTexture(target.texture.id)
+        RL.rlUnloadTexture(target.depth.id)
+        RL.rlUnloadFramebuffer(target.id)
+    }
+}
+
+pub fn main() {
+    provide { RL, Fragment, Uniform, Buffer } {
+        let screenWidth: i32 = 800
+        let screenHeight: i32 = 450
+        RL.InitWindow(screenWidth, screenHeight, c"raylib [shaders] example - depth rendering")
+        let camera = Camera3D {
+            position: Vector3 { x: 4.0, y: 1.0, z: 5.0 },
+            target: Vector3 { x: 0.0, y: 0.0, z: 0.0 },
+            up: Vector3 { x: 0.0, y: 1.0, z: 0.0 },
+            fovy: 45.0,
+            projection: CAMERA_PERSPECTIVE
+        }
+        let target: RenderTexture = loadDepthTarget(screenWidth, screenHeight)
+        let depthShader: Shader = Fragment.LoadShader(.None, c"resources/shaders/glsl330/depth_render.fs")
+        let depthLoc: i32 = RL.GetShaderLocation(depthShader, c"depthTexture")
+        let flipTextureLoc: i32 = RL.GetShaderLocation(depthShader, c"flipY")
+        Uniform.set_i32(depthShader, flipTextureLoc, [1], SHADER_UNIFORM_INT)
+        let cube: Model = RL.LoadModelFromMesh(RL.GenMeshCube(1.0, 1.0, 1.0))
+        let floor: Model = RL.LoadModelFromMesh(RL.GenMeshPlane(20.0, 20.0, 1, 1))
+        RL.DisableCursor()
+        RL.SetTargetFPS(60)
+        while !RL.WindowShouldClose() {
+            let cameras = [camera]
+            Buffer.UpdateCamera(mut cameras, CAMERA_FREE)
+            camera = cameras[0]
+            RL.BeginTextureMode(target)
+            RL.ClearBackground(WHITE)
+            RL.BeginMode3D(camera)
+            RL.DrawModel(cube, Vector3 { x: 0.0, y: 0.0, z: 0.0 }, 3.0, YELLOW)
+            RL.DrawModel(floor, Vector3 { x: 10.0, y: 0.0, z: 2.0 }, 2.0, RED)
+            RL.EndMode3D()
+            RL.EndTextureMode()
+            RL.BeginDrawing()
+            RL.ClearBackground(RAYWHITE)
+            RL.BeginShaderMode(depthShader)
+            RL.SetShaderValueTexture(depthShader, depthLoc, target.depth)
+            RL.DrawTexture(target.depth, 0, 0, WHITE)
+            RL.EndShaderMode()
+            RL.DrawRectangle(10, 10, 320, 93, RL.Fade(SKYBLUE, 0.5))
+            RL.DrawRectangleLines(10, 10, 320, 93, BLUE)
+            RL.DrawText(c"Camera Controls:", 20, 20, 10, BLACK)
+            RL.DrawText(c"- WASD to move", 40, 40, 10, DARKGRAY)
+            RL.DrawText(c"- Mouse Wheel Pressed to Pan", 40, 60, 10, DARKGRAY)
+            RL.DrawText(c"- Z to zoom to (0, 0, 0)", 40, 80, 10, DARKGRAY)
+            RL.EndDrawing()
+        }
+        RL.UnloadModel(cube)
+        RL.UnloadModel(floor)
+        unloadDepthTarget(target)
+        RL.UnloadShader(depthShader)
+        RL.CloseWindow()
+    }
+}

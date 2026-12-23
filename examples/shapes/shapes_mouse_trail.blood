@@ -1,0 +1,39 @@
+// Blood adaptation of shapes/shapes_mouse_trail.c, not the original. See RAYLIB-LICENSE.
+// Copyright (c) 2025 Balamurugan R (@Bala050814)
+namespace raylib
+
+pub fn main() {
+    provide { RL } {
+        let screenWidth: i32 = 800
+        let screenHeight: i32 = 450
+        RL.InitWindow(screenWidth, screenHeight, c"raylib [shapes] example - mouse trail")
+        let trailPositions: [Vector2; 30] = [Vector2 { x: 0.0, y: 0.0 }; 30]
+        RL.SetTargetFPS(60)
+        while (!RL.WindowShouldClose()) {
+            let mousePosition: Vector2 = RL.GetMousePosition()
+            let i: i32 = (30 - 1)
+            while (i > 0) {
+                trailPositions[i.to_u64()] = trailPositions[(i - 1).to_u64()]
+                i -= 1
+            }
+            trailPositions[0] = mousePosition
+            RL.BeginDrawing()
+            RL.ClearBackground(BLACK)
+            let i_2: i32 = 0
+            while (i_2 < 30) {
+                if ((trailPositions[i_2.to_u64()].x != 0.0) || (trailPositions[i_2.to_u64()].y != 0.0)) {
+                    let ratio: f32 = (((30 - i_2)).to_f32() / 30.0)
+                    let trailColor: Color = RL.Fade(SKYBLUE, ((ratio * 0.5) + 0.5))
+                    let trailRadius: f32 = (15.0 * ratio)
+                    RL.DrawCircleV(trailPositions[i_2.to_u64()], trailRadius, trailColor)
+                }
+                i_2 += 1
+            }
+            RL.DrawCircleV(mousePosition, 15.0, WHITE)
+            RL.DrawText(c"Move the mouse to see the trail effect!", 10, (screenHeight - 30), 20, LIGHTGRAY)
+            RL.EndDrawing()
+        }
+        RL.CloseWindow()
+        return
+    }
+}

@@ -1,0 +1,117 @@
+// Blood adaptation of shapes/shapes_clock_of_clocks.c, not the original. See RAYLIB-LICENSE.
+// Copyright (c) 2025 JP Mortiboys (@themushroompirates)
+namespace raylib
+
+// Keep the host's local timezone. strftime reads the opaque struct tm; no
+// assumption about its layout and no retained pointers into libc storage.
+extern service Clock {
+    fn time(out: Option<std.ffi.MutPtr<i64>>) -> i64 = "time"
+    fn localtime(@ptr seconds: [i64]) -> Option<std.ffi.Ptr<u8>> = "localtime"
+    fn strftime(@ptr mut out: [u8], size: std.ffi.CSize, pattern: std.ffi.CStr, local: std.ffi.Ptr<u8>) -> std.ffi.CSize = "strftime"
+}
+
+priv fn localDigits() -> [u8; 6] needs { Clock } {
+    let stamp = Clock.time(.None)
+    let .Some(local) = Clock.localtime([stamp]) else { return [0; 6] }
+    let buf: [u8; 7] = [0; 7]
+    let count = Clock.strftime(mut buf, std.ffi.CSize.from_u64(7), c"%H%M%S", local)
+    if count.to_u64() != 6 { return [0; 6] }
+    let digits: [u8; 6] = [0; 6]
+    for i in 0..6 { digits[i] = buf[i] - 48 }
+    digits
+}
+
+pub fn main() {
+    provide { RL, Clock } {
+        RL.SetConfigFlags(FLAG_MSAA_4X_HINT)
+        RL.InitWindow(800, 450, c"raylib [shapes] example - clock of clocks")
+        let bg = RL.ColorLerp(DARKBLUE, BLACK, 0.75)
+        let hands = RL.ColorLerp(YELLOW, RAYWHITE, 0.25)
+
+        let TL = Vector2 { x: 0.0, y: 90.0 }
+        let TR = Vector2 { x: 90.0, y: 180.0 }
+        let BR = Vector2 { x: 180.0, y: 270.0 }
+        let BL = Vector2 { x: 0.0, y: 270.0 }
+        let HH = Vector2 { x: 0.0, y: 180.0 }
+        let VV = Vector2 { x: 90.0, y: 270.0 }
+        let ZZ = Vector2 { x: 135.0, y: 135.0 }
+        // Four columns by six rows of paired clock-hand angles per digit.
+        let patterns: [[Vector2; 24]; 10] = [
+            [TL, HH, HH, TR, VV, TL, TR, VV, VV, VV, VV, VV, VV, VV, VV, VV, VV, BL, BR, VV, BL, HH, HH, BR],
+            [TL, HH, TR, ZZ, BL, TR, VV, ZZ, ZZ, VV, VV, ZZ, ZZ, VV, VV, ZZ, TL, BR, BL, TR, BL, HH, HH, BR],
+            [TL, HH, HH, TR, BL, HH, TR, VV, TL, HH, BR, VV, VV, TL, HH, BR, VV, BL, HH, TR, BL, HH, HH, BR],
+            [TL, HH, HH, TR, BL, HH, TR, VV, TL, HH, BR, VV, BL, HH, TR, VV, TL, HH, BR, VV, BL, HH, HH, BR],
+            [TL, TR, TL, TR, VV, VV, VV, VV, VV, BL, BR, VV, BL, HH, TR, VV, ZZ, ZZ, VV, VV, ZZ, ZZ, BL, BR],
+            [TL, HH, HH, TR, VV, TL, HH, BR, VV, BL, HH, TR, BL, HH, TR, VV, TL, HH, BR, VV, BL, HH, HH, BR],
+            [TL, HH, HH, TR, VV, TL, HH, BR, VV, BL, HH, TR, VV, TL, TR, VV, VV, BL, BR, VV, BL, HH, HH, BR],
+            [TL, HH, HH, TR, BL, HH, TR, VV, ZZ, ZZ, VV, VV, ZZ, ZZ, VV, VV, ZZ, ZZ, VV, VV, ZZ, ZZ, BL, BR],
+            [TL, HH, HH, TR, VV, TL, TR, VV, VV, BL, BR, VV, VV, TL, TR, VV, VV, BL, BR, VV, BL, HH, HH, BR],
+            [TL, HH, HH, TR, VV, TL, TR, VV, VV, BL, BR, VV, BL, HH, TR, VV, TL, HH, BR, VV, BL, HH, HH, BR],
+        ]
+        let current: [[Vector2; 24]; 6] = [[Vector2 { x: 0.0, y: 0.0 }; 24]; 6]
+        let src = current
+        let dst = current
+        let previous: i32 = -1
+        let elapsed: f32 = 0.0
+        let mode: i32 = 24
+        RL.SetTargetFPS(60)
+        while !RL.WindowShouldClose() {
+            let digits = localDigits()
+            let seconds = digits[4].to_i32()*10 + digits[5].to_i32()
+            if seconds != previous {
+                previous = seconds
+                let hour = (digits[0].to_i32()*10 + digits[1].to_i32()) % mode
+                digits[0] = (hour/10).to_u8()
+                digits[1] = (hour%10).to_u8()
+                for d in 0..6 {
+                    for cell in 0..24 {
+                        let target = if d == 0 && mode == 12 && digits[0] == 0 { ZZ } else { patterns[digits[d].to_u64()][cell] }
+                        let start = current[d][cell]
+                        if start.x > target.x { start.x -= 360.0 }
+                        if start.y > target.y { start.y -= 360.0 }
+                        src[d][cell] = start
+                        dst[d][cell] = target
+                    }
+                }
+                elapsed = -RL.GetFrameTime()
+            }
+            if elapsed < 0.5 {
+                elapsed = Clamp(elapsed + RL.GetFrameTime(), 0.0, 0.5)
+                let t = elapsed / 0.5
+                t = t*t*(3.0 - 2.0*t)
+                for d in 0..6 {
+                    for cell in 0..24 {
+                        let a = src[d][cell]
+                        let b = dst[d][cell]
+                        current[d][cell] = Vector2 { x: Lerp(a.x, b.x, t), y: Lerp(a.y, b.y, t) }
+                    }
+                }
+            }
+            if RL.IsKeyPressed(KEY_SPACE) { mode = 36 - mode }
+            RL.BeginDrawing()
+            RL.ClearBackground(bg)
+            let caption = if mode == 24 { c"24-h mode, space to change" } else { c"12-h mode, space to change" }
+            RL.DrawText(caption, 10, 30, 20, RAYWHITE)
+            let offset: f32 = 4.0
+            for d in 0..6 {
+                for cell in 0..24 {
+                    let x = offset + (cell%4).to_f32()*32.0 + 12.0
+                    let y: f32 = 112.0 + (cell/4).to_f32()*32.0
+                    let pivot = Vector2 { x: 2.0, y: 2.0 }
+                    RL.DrawRing(Vector2 { x: x, y: y }, 10.0, 12.0, 0.0, 360.0, 24, DARKGRAY)
+                    RL.DrawRectanglePro(Rectangle { x: x, y: y, width: 16.0, height: 4.0 }, pivot, current[d][cell].x, hands)
+                    RL.DrawRectanglePro(Rectangle { x: x, y: y, width: 14.0, height: 4.0 }, pivot, current[d][cell].y, hands)
+                }
+                offset += 128.0
+                if d%2 == 1 {
+                    RL.DrawRing(Vector2 { x: offset + 4.0, y: 160.0 }, 6.0, 8.0, 0.0, 360.0, 24, hands)
+                    RL.DrawRing(Vector2 { x: offset + 4.0, y: 225.0 }, 6.0, 8.0, 0.0, 360.0, 24, hands)
+                    offset += 16.0
+                }
+            }
+            RL.DrawFPS(10, 10)
+            RL.EndDrawing()
+        }
+        RL.CloseWindow()
+    }
+}

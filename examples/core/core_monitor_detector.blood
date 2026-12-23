@@ -1,0 +1,75 @@
+// Blood adaptation of core/core_monitor_detector.c, not the original. See RAYLIB-LICENSE.
+// Copyright (c) 2025 Maicon Santana (@maiconpintoabreu)
+namespace raylib
+
+extern service Monitor {
+    fn GetMonitorName(index: i32) -> std.ffi.CStr = "GetMonitorName"
+}
+
+pub fn main() {
+    provide { RL, Monitor } {
+        let screenWidth: i32 = 800
+        let screenHeight: i32 = 450
+        RL.InitWindow(screenWidth, screenHeight, c"raylib [core] example - monitor detector")
+        let currentMonitorIndex: i32 = RL.GetCurrentMonitor()
+        let monitorCount: i32 = 0
+        RL.SetTargetFPS(60)
+        while (!RL.WindowShouldClose()) {
+            let maxWidth: i32 = 1
+            let maxHeight: i32 = 1
+            let monitorOffsetX: i32 = 0
+            monitorCount = RL.GetMonitorCount()
+            let i: i32 = 0
+            while (i < monitorCount) {
+                if (RL.GetMonitorPosition(i).x < (monitorOffsetX).to_f32()) {
+                    monitorOffsetX = (-(RL.GetMonitorPosition(i).x).to_i32())
+                }
+                let width: i32 = ((RL.GetMonitorPosition(i).x).to_i32() + RL.GetMonitorWidth(i))
+                let height: i32 = ((RL.GetMonitorPosition(i).y).to_i32() + RL.GetMonitorHeight(i))
+                if (maxWidth < width) {
+                    maxWidth = width
+                }
+                if (maxHeight < height) {
+                    maxHeight = height
+                }
+                i += 1
+            }
+            if (RL.IsKeyPressed(KEY_ENTER) && (monitorCount > 1)) {
+                currentMonitorIndex += 1
+                if (currentMonitorIndex == monitorCount) {
+                    currentMonitorIndex = 0
+                }
+                RL.SetWindowMonitor(currentMonitorIndex)
+            } else {
+                currentMonitorIndex = RL.GetCurrentMonitor()
+            }
+            let monitorScale: f32 = 0.6
+            if (maxHeight > (maxWidth + monitorOffsetX)) {
+                monitorScale *= ((screenHeight).to_f32() / (maxHeight).to_f32())
+            } else {
+                monitorScale *= ((screenWidth).to_f32() / ((maxWidth + monitorOffsetX)).to_f32())
+            }
+            RL.BeginDrawing()
+            RL.ClearBackground(RAYWHITE)
+            RL.DrawText(c"Press [Enter] to move window to next monitor available", 20, 20, 20, DARKGRAY)
+            RL.DrawRectangleLines(20, 60, (screenWidth - 40), (screenHeight - 100), DARKGRAY)
+            i = 0
+            while (i < monitorCount) {
+                let rec: Rectangle = Rectangle { x: (((RL.GetMonitorPosition(i).x + (monitorOffsetX).to_f32()) * monitorScale) + 140.0), y: ((RL.GetMonitorPosition(i).y * monitorScale) + 80.0), width: ((RL.GetMonitorWidth(i)).to_f32() * monitorScale), height: ((RL.GetMonitorHeight(i)).to_f32() * monitorScale) }
+                provide { std.mem.Arena } { RL.DrawText(galleryText(["[", galleryInt(i), "] ", (Monitor.GetMonitorName(i).to_str() ?? "")]), ((rec.x).to_i32() + 10), ((rec.y).to_i32() + ((100.0 * monitorScale)).to_i32()), ((120.0 * monitorScale)).to_i32(), BLUE) }
+                provide { std.mem.Arena } { RL.DrawText(galleryText(["Resolution: [", galleryInt(RL.GetMonitorWidth(i)), "px x ", galleryInt(RL.GetMonitorHeight(i)), "px]\nRefreshRate: [", galleryInt(RL.GetMonitorRefreshRate(i)), "hz]\nPhysical Size: [", galleryInt(RL.GetMonitorPhysicalWidth(i)), "mm x ", galleryInt(RL.GetMonitorPhysicalHeight(i)), "mm]\nPosition: ", galleryPad(std.text.fmt_f64_fixed_ties_even((RL.GetMonitorPosition(i).x).to_f64(), 0), 3, false), " x ", galleryPad(std.text.fmt_f64_fixed_ties_even((RL.GetMonitorPosition(i).y).to_f64(), 0), 3, false)]), ((rec.x).to_i32() + 10), ((rec.y).to_i32() + ((200.0 * monitorScale)).to_i32()), ((120.0 * monitorScale)).to_i32(), DARKGRAY) }
+                if (i == currentMonitorIndex) {
+                    RL.DrawRectangleLinesEx(rec, 5.0, RED)
+                    let windowPosition: Vector2 = Vector2 { x: (((RL.GetWindowPosition().x + (monitorOffsetX).to_f32()) * monitorScale) + 140.0), y: ((RL.GetWindowPosition().y * monitorScale) + 80.0) }
+                    RL.DrawRectangleV(windowPosition, Vector2 { x: ((screenWidth).to_f32() * monitorScale), y: ((screenHeight).to_f32() * monitorScale) }, RL.Fade(GREEN, 0.5))
+                } else {
+                    RL.DrawRectangleLinesEx(rec, 5.0, GRAY)
+                }
+                i += 1
+            }
+            RL.EndDrawing()
+        }
+        RL.CloseWindow()
+        return
+    }
+}

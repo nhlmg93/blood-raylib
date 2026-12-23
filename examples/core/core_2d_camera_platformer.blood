@@ -1,0 +1,130 @@
+// Blood adaptation of core/core_2d_camera_platformer.c, not the original. See RAYLIB-LICENSE.
+// Copyright (c) 2019-2025 arvyy (@arvyy)
+namespace raylib
+
+@derive(Copy)
+priv struct Player { pos: Vector2, speed: f32, grounded: bool }
+
+priv fn spawn() -> Player {
+    Player { pos: Vector2 { x: 400.0, y: 280.0 }, speed: 0.0, grounded: false }
+}
+
+priv fn center() -> Vector2 needs { RL } {
+    Vector2 { x: RL.GetRenderWidth().to_f32() / 2.0, y: RL.GetRenderHeight().to_f32() / 2.0 }
+}
+
+priv fn update(mut player: Player, platforms: [Rectangle], dt: f32) needs { RL } {
+    if RL.IsKeyDown(KEY_LEFT) { player.pos.x -= 200.0 * dt }
+    if RL.IsKeyDown(KEY_RIGHT) { player.pos.x += 200.0 * dt }
+    if RL.IsKeyDown(KEY_SPACE) && player.grounded { player.speed = -350.0 }
+    let nextY = player.pos.y + player.speed * dt
+    for r in platforms {
+        if r.x <= player.pos.x && player.pos.x <= r.x + r.width && player.pos.y <= r.y && r.y <= nextY {
+            player.pos.y = r.y
+            player.speed = 0.0
+            player.grounded = true
+            return
+        }
+    }
+    player.pos.y = nextY
+    player.speed += 400.0 * dt
+    player.grounded = false
+}
+
+priv fn clampMap(mut camera: Camera2D) needs { RL } {
+    // The backdrop and floor together span [0, 1000] x [0, 600].
+    let hi = RL.GetWorldToScreen2D(Vector2 { x: 1000.0, y: 600.0 }, camera)
+    let lo = RL.GetWorldToScreen2D(Vector2 { x: 0.0, y: 0.0 }, camera)
+    if hi.x < 800.0 { camera.offset.x = 800.0 - (hi.x - 400.0) }
+    if hi.y < 450.0 { camera.offset.y = 450.0 - (hi.y - 225.0) }
+    if lo.x > 0.0 { camera.offset.x = 400.0 - lo.x }
+    if lo.y > 0.0 { camera.offset.y = 225.0 - lo.y }
+}
+
+pub fn main() {
+    provide { RL } {
+        let screenWidth: i32 = 800
+        let screenHeight: i32 = 450
+        RL.InitWindow(screenWidth, screenHeight, c"raylib [core] example - 2d camera platformer")
+        let player = spawn()
+        let platforms = [
+            Rectangle { x: 0.0, y: 400.0, width: 1000.0, height: 200.0 },
+            Rectangle { x: 300.0, y: 200.0, width: 400.0, height: 10.0 },
+            Rectangle { x: 250.0, y: 300.0, width: 100.0, height: 10.0 },
+            Rectangle { x: 650.0, y: 300.0, width: 100.0, height: 10.0 }
+        ]
+        let camera = Camera2D { target: player.pos, offset: center(), rotation: 0.0, zoom: 1.0 }
+        let descriptions = [
+            c"Follow player center",
+            c"Follow player center, but clamp to map edges",
+            c"Follow player center; smoothed",
+            c"Follow player center horizontally; update player center vertically after landing",
+            c"Player push camera on getting too close to screen edge"
+        ]
+        let mode: u64 = 0
+        let landing: Option<f32> = .None
+        RL.SetTargetFPS(60)
+        while !RL.WindowShouldClose() {
+            let dt = RL.GetFrameTime()
+            update(mut player, platforms, dt)
+            camera.zoom = Clamp(camera.zoom + RL.GetMouseWheelMove() * 0.05, 0.25, 3.0)
+            if RL.IsKeyPressed(KEY_R) {
+                camera.zoom = 1.0
+                player.pos = spawn().pos
+            }
+            if RL.IsKeyPressed(KEY_C) { mode = (mode + 1) % 5 }
+            let pos = player.pos
+            if mode != 4 { camera.offset = Vector2 { x: 400.0, y: 225.0 } }
+            if mode <= 1 {
+                camera.target = pos
+                if mode == 1 { clampMap(mut camera) }
+            } else if mode == 2 {
+                let diff = Vector2Subtract(pos, camera.target)
+                let length = Vector2Length(diff)
+                if length > 10.0 {
+                    let speed = std.num.max(0.8 * length, 30.0)
+                    camera.target = Vector2Add(camera.target, Vector2Scale(diff, speed * dt / length))
+                }
+            } else if mode == 3 {
+                camera.target.x = pos.x
+                if landing is .Some(y) {
+                    let descending = y > camera.target.y
+                    camera.target.y += (if descending { 700.0 } else { -700.0 }) * dt
+                    if (descending && camera.target.y > y) || (!descending && camera.target.y < y) {
+                        camera.target.y = y
+                        landing = .None
+                    }
+                } else if player.grounded && pos.y != camera.target.y { landing = .Some(pos.y) }
+            } else {
+                // Push the camera only when leaving the central 20% box.
+                let corner = Vector2 { x: 320.0, y: 180.0 }
+                let lo = RL.GetScreenToWorld2D(corner, camera)
+                let hi = RL.GetScreenToWorld2D(Vector2 { x: 0.6 * 800.0, y: 0.6 * 450.0 }, camera)
+                camera.offset = corner
+                if pos.x < lo.x { camera.target.x = pos.x }
+                if pos.y < lo.y { camera.target.y = pos.y }
+                if pos.x > hi.x { camera.target.x = lo.x + (pos.x - hi.x) }
+                if pos.y > hi.y { camera.target.y = lo.y + (pos.y - hi.y) }
+            }
+            RL.BeginDrawing()
+            RL.ClearBackground(LIGHTGRAY)
+            RL.BeginMode2D(camera)
+            RL.DrawRectangle(0, 0, 1000, 400, LIGHTGRAY)
+            for r in platforms { RL.DrawRectangleRec(r, GRAY) }
+            RL.DrawRectangleRec(Rectangle { x: player.pos.x - 20.0, y: player.pos.y - 40.0, width: 40.0, height: 40.0 }, RED)
+            RL.DrawCircleV(player.pos, 5.0, GOLD)
+            RL.EndMode2D()
+            RL.DrawText(c"Controls:", 20, 20, 10, BLACK)
+            RL.DrawText(c"- Right/Left to move", 40, 40, 10, DARKGRAY)
+            RL.DrawText(c"- Space to jump", 40, 60, 10, DARKGRAY)
+            RL.DrawText(c"- Mouse Wheel to Zoom in-out", 40, 80, 10, DARKGRAY)
+            RL.DrawText(c"- R to reset position + zoom", 40, 100, 10, DARKGRAY)
+            RL.DrawText(c"- C to change camera mode", 40, 120, 10, DARKGRAY)
+            RL.DrawText(c"Current camera mode:", 20, 140, 10, BLACK)
+            RL.DrawText(descriptions[mode], 40, 160, 10, DARKGRAY)
+            RL.EndDrawing()
+        }
+        RL.CloseWindow()
+        return
+    }
+}

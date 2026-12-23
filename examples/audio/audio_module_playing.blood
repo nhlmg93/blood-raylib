@@ -1,0 +1,98 @@
+// Blood adaptation of audio/audio_module_playing.c, not the original. See RAYLIB-LICENSE.
+// Copyright (c) 2016-2025 Ramon Santamaria (@raysan5)
+namespace raylib
+
+@derive(Copy)
+struct CircleWave {
+    position: Vector2
+    radius: f32
+    alpha: f32
+    speed: f32
+    color: Color
+}
+
+fn newCircle(initial: bool) -> CircleWave needs { RL } {
+    let colors = [ORANGE, RED, GOLD, LIME, BLUE, VIOLET, BROWN, LIGHTGRAY, PINK, YELLOW, GREEN, SKYBLUE, PURPLE, BEIGE]
+    let radius = RL.GetRandomValue(10, 40)
+    let x = RL.GetRandomValue(radius, 800 - radius).to_f32()
+    let y = RL.GetRandomValue(radius, 450 - radius).to_f32()
+    let speed: f32 = 0.0
+    if initial { speed = RL.GetRandomValue(1, 100).to_f32() / 2000.0 }
+    let color = colors[RL.GetRandomValue(0, 13).to_u64()]
+    if !initial { speed = RL.GetRandomValue(1, 100).to_f32() / 2000.0 }
+    CircleWave { position: Vector2 { x: x, y: y }, radius: radius.to_f32(), alpha: 0.0, speed: speed, color: color }
+}
+
+pub fn main() {
+    provide { RL } {
+        let screenWidth: i32 = 800
+        let screenHeight: i32 = 450
+        RL.SetConfigFlags(FLAG_MSAA_4X_HINT)
+        RL.InitWindow(screenWidth, screenHeight, c"raylib [audio] example - module playing")
+        RL.InitAudioDevice()
+        let circles: Vec<CircleWave> = []
+        for _ in 0..64 { circles.push(newCircle(true)) }
+        let music: Music = RL.LoadMusicStream(c"resources/mini1111.xm")
+        music.looping = false
+        let pitch: f32 = 1.0
+        RL.PlayMusicStream(music)
+        let timePlayed: f32 = 0.0
+        let pause: bool = false
+        RL.SetTargetFPS(60)
+        while (!RL.WindowShouldClose()) {
+            RL.UpdateMusicStream(music)
+            if RL.IsKeyPressed(KEY_SPACE) {
+                RL.StopMusicStream(music)
+                RL.PlayMusicStream(music)
+                pause = false
+            }
+            if RL.IsKeyPressed(KEY_P) {
+                pause = (!pause)
+                if pause {
+                    RL.PauseMusicStream(music)
+                } else {
+                    RL.ResumeMusicStream(music)
+                }
+            }
+            if RL.IsKeyDown(KEY_DOWN) {
+                pitch -= 0.01
+            } else {
+                if RL.IsKeyDown(KEY_UP) {
+                    pitch += 0.01
+                }
+            }
+            if (pitch < 0.1) {
+                pitch = 0.1
+            }
+            RL.SetMusicPitch(music, pitch)
+            timePlayed = ((RL.GetMusicTimePlayed(music) / RL.GetMusicTimeLength(music)) * ((screenWidth - 40)).to_f32())
+            if !pause {
+                for c in mut circles {
+                    c.alpha += c.speed
+                    c.radius += c.speed * 10.0
+                    if c.alpha > 1.0 { c.speed *= -1.0 }
+                    if c.alpha <= 0.0 { c = newCircle(false) }
+                }
+            }
+            RL.BeginDrawing()
+            RL.ClearBackground(RAYWHITE)
+            for c in circles { RL.DrawCircleV(c.position, c.radius, RL.Fade(c.color, c.alpha)) }
+            RL.DrawRectangle(20, ((screenHeight - 20) - 12), (screenWidth - 40), 12, LIGHTGRAY)
+            RL.DrawRectangle(20, ((screenHeight - 20) - 12), (timePlayed).to_i32(), 12, MAROON)
+            RL.DrawRectangleLines(20, ((screenHeight - 20) - 12), (screenWidth - 40), 12, GRAY)
+            RL.DrawRectangle(20, 20, 425, 145, WHITE)
+            RL.DrawRectangleLines(20, 20, 425, 145, GRAY)
+            RL.DrawText(c"PRESS SPACE TO RESTART MUSIC", 40, 40, 20, BLACK)
+            RL.DrawText(c"PRESS P TO PAUSE/RESUME", 40, 70, 20, BLACK)
+            RL.DrawText(c"PRESS UP/DOWN TO CHANGE SPEED", 40, 100, 20, BLACK)
+            provide { std.mem.Arena } {
+                RL.DrawText(galleryText(["SPEED: ", std.text.fmt_f64_fixed_ties_even(pitch.to_f64(), 6)]), 40, 130, 20, MAROON)
+            }
+            RL.EndDrawing()
+        }
+        RL.UnloadMusicStream(music)
+        RL.CloseAudioDevice()
+        RL.CloseWindow()
+        return
+    }
+}

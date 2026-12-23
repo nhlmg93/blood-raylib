@@ -1,0 +1,51 @@
+// Pinned raygui 5.1-dev (Raylib examples/*/raygui.h), controls used by the gallery.
+// Mutable state slices must each supply one element. Controls borrow them only
+// for the duration of the call. TextBox requires a writable textSize-byte buffer
+// when editable. ListViewEx takes count NUL-terminated strings in a char**.
+namespace raylib
+
+pub const GUI_STATE_NORMAL: i32 = 0
+pub const GUI_STATE_FOCUSED: i32 = 1
+pub const GUI_STATE_DISABLED: i32 = 3
+pub const GUI_TEXT_ALIGN_LEFT: i32 = 0
+pub const GUI_TEXT_ALIGN_CENTER: i32 = 1
+pub const GUI_DEFAULT: i32 = 0
+pub const GUI_LABEL: i32 = 1
+pub const GUI_PROGRESSBAR: i32 = 5
+pub const GUI_DROPDOWNBOX: i32 = 8
+pub const GUI_TEXTBOX: i32 = 9
+pub const GUI_LISTVIEW: i32 = 12
+pub const GUI_TEXT_COLOR_NORMAL: i32 = 2
+pub const GUI_TEXT_PADDING: i32 = 13
+pub const GUI_TEXT_ALIGNMENT: i32 = 14
+pub const GUI_TEXT_SIZE: i32 = 16
+pub const GUI_TEXT_SPACING: i32 = 17
+pub const GUI_PROGRESS_SIDE: i32 = 17
+pub const GUI_DROPDOWN_ITEMS_SPACING: i32 = 17
+pub const GUI_TEXT_READONLY: i32 = 16
+
+pub extern service Gui {
+    fn GuiEnable() = "GuiEnable"
+    fn GuiDisable() = "GuiDisable"
+    fn GuiLock() = "GuiLock"
+    fn GuiUnlock() = "GuiUnlock"
+    fn GuiSetState(state: i32) = "GuiSetState"
+    fn GuiGetFont() -> Font = "GuiGetFont"
+    fn GuiSetStyle(control: i32, property: i32, value: i32) = "GuiSetStyle"
+    fn GuiSetIconScale(scale: i32) = "GuiSetIconScale"
+    fn GuiGroupBox(move bounds: Rectangle, text: std.ffi.CStr) -> i32 = "GuiGroupBox"
+    fn GuiLine(move bounds: Rectangle, text: Option<std.ffi.CStr>) -> i32 = "GuiLine"
+    fn GuiScrollPanel(move bounds: Rectangle, text: Option<std.ffi.CStr>, move content: Rectangle, @ptr mut scroll: [Vector2], @ptr mut viewport: [Rectangle]) -> i32 = "GuiScrollPanel"
+    fn GuiLabel(move bounds: Rectangle, text: std.ffi.CStr) -> i32 = "GuiLabel"
+    fn GuiButton(move bounds: Rectangle, text: std.ffi.CStr) -> i32 = "GuiButton"
+    fn GuiToggle(move bounds: Rectangle, text: std.ffi.CStr, @ptr mut active: [bool]) -> i32 = "GuiToggle"
+    fn GuiToggleGroup(move bounds: Rectangle, text: std.ffi.CStr, @ptr mut active: [i32]) -> i32 = "GuiToggleGroup"
+    fn GuiCheckBox(move bounds: Rectangle, text: std.ffi.CStr, @ptr mut checked: [bool]) -> i32 = "GuiCheckBox"
+    fn GuiDropdownBox(move bounds: Rectangle, text: std.ffi.CStr, @ptr mut active: [i32], editMode: bool) -> i32 = "GuiDropdownBox"
+    fn GuiSpinner(move bounds: Rectangle, text: std.ffi.CStr, @ptr mut value: [i32], minValue: i32, maxValue: i32, editMode: bool) -> i32 = "GuiSpinner"
+    fn GuiTextBox(move bounds: Rectangle, text: Option<std.ffi.MutPtr<u8>>, textSize: i32, editMode: bool) -> i32 = "GuiTextBox"
+    fn GuiSlider(move bounds: Rectangle, left: Option<std.ffi.CStr>, right: Option<std.ffi.CStr>, @ptr mut value: [f32], minValue: f32, maxValue: f32) -> i32 = "GuiSlider"
+    fn GuiSliderBar(move bounds: Rectangle, left: Option<std.ffi.CStr>, right: Option<std.ffi.CStr>, @ptr mut value: [f32], minValue: f32, maxValue: f32) -> i32 = "GuiSliderBar"
+    fn GuiProgressBar(move bounds: Rectangle, left: Option<std.ffi.CStr>, right: Option<std.ffi.CStr>, @ptr mut value: [f32], minValue: f32, maxValue: f32) -> i32 = "GuiProgressBar"
+    fn GuiListViewEx(move bounds: Rectangle, text: std.ffi.MutPtr<u8>, count: i32, @ptr mut scrollIndex: [i32], @ptr mut active: [i32], @ptr mut focus: [i32]) -> i32 = "GuiListViewEx"
+}

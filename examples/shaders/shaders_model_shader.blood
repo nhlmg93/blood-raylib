@@ -1,0 +1,71 @@
+// Blood adaptation of shaders/shaders_model_shader.c, not the original. See RAYLIB-LICENSE.
+// Copyright (c) 2014-2025 Ramon Santamaria (@raysan5)
+namespace raylib
+
+extern service Fragment {
+    fn LoadShader(vertex: Option<std.ffi.Ptr<u8>>, fragment: std.ffi.CStr) -> Shader = "LoadShader"
+}
+
+fn slot_materials(owner: Model, index: i32) -> std.ffi.MutPtr<Material> needs { std.Unsafe } {
+    assert index >= 0 && index < owner.materialCount && !owner.materials.is_null()
+    std.ffi.MutPtr<Material>.from_raw(owner.materials.raw()).add(index.to_u64())
+}
+
+fn set_Material_shader(slot: std.ffi.MutPtr<Material>, next: Shader) needs { std.Unsafe } {
+    let current = slot.read()
+    current.shader = next
+    slot.write(current)
+}
+
+fn slot_maps(owner: Material, index: i32) -> std.ffi.MutPtr<MaterialMap> needs { std.Unsafe } {
+    assert index >= 0 && index < 12 && !owner.maps.is_null()
+    std.ffi.MutPtr<MaterialMap>.from_raw(owner.maps.raw()).add(index.to_u64())
+}
+
+fn set_MaterialMap_texture(slot: std.ffi.MutPtr<MaterialMap>, next: Texture) needs { std.Unsafe } {
+    let current = slot.read()
+    current.texture = next
+    slot.write(current)
+}
+
+pub fn main() {
+    provide { RL, Fragment, std.Unsafe, Buffer } {
+        let screenWidth: i32 = 800
+        let screenHeight: i32 = 450
+        RL.SetConfigFlags(FLAG_MSAA_4X_HINT)
+        RL.InitWindow(screenWidth, screenHeight, c"raylib [shaders] example - model shader")
+        let camera: Camera3D = Camera3D { position: Vector3 { x: 0.0, y: 0.0, z: 0.0 }, target: Vector3 { x: 0.0, y: 0.0, z: 0.0 }, up: Vector3 { x: 0.0, y: 0.0, z: 0.0 }, fovy: 0.0, projection: 0 }
+        camera.position = Vector3 { x: 4.0, y: 4.0, z: 4.0 }
+        camera.target = Vector3 { x: 0.0, y: 1.0, z: (-1.0) }
+        camera.up = Vector3 { x: 0.0, y: 1.0, z: 0.0 }
+        camera.fovy = 45.0
+        camera.projection = CAMERA_PERSPECTIVE
+        let model: Model = RL.LoadModel(c"resources/models/watermill.obj")
+        let texture: Texture = RL.LoadTexture(c"resources/models/watermill_diffuse.png")
+        let shader: Shader = Fragment.LoadShader(.None, c"resources/shaders/glsl330/grayscale.fs")
+        set_Material_shader(slot_materials(model, 0), shader)
+        set_MaterialMap_texture(slot_maps(slot_materials(model, 0).read(), MATERIAL_MAP_ALBEDO), texture)
+        let position: Vector3 = Vector3 { x: 0.0, y: 0.0, z: 0.0 }
+        RL.DisableCursor()
+        RL.SetTargetFPS(60)
+        while (!RL.WindowShouldClose()) {
+            let cameras_19 = [camera]
+            Buffer.UpdateCamera(mut cameras_19, CAMERA_FREE)
+            camera = cameras_19[0]
+            RL.BeginDrawing()
+            RL.ClearBackground(RAYWHITE)
+            RL.BeginMode3D(camera)
+            RL.DrawModel(model, position, 0.2, WHITE)
+            RL.DrawGrid(10, 1.0)
+            RL.EndMode3D()
+            RL.DrawText(c"(c) Watermill 3D model by Alberto Cano", (screenWidth - 210), (screenHeight - 20), 10, GRAY)
+            RL.DrawFPS(10, 10)
+            RL.EndDrawing()
+        }
+        RL.UnloadShader(shader)
+        RL.UnloadTexture(texture)
+        RL.UnloadModel(model)
+        RL.CloseWindow()
+        return
+    }
+}

@@ -1,0 +1,150 @@
+// Blood adaptation of models/models_skybox_rendering.c, not the original. See RAYLIB-LICENSE.
+// Copyright (c) 2017-2025 Ramon Santamaria (@raysan5)
+namespace raylib
+
+pub fn main() {
+    provide { RL, Buffer, std.Unsafe } {
+        let screenWidth: i32 = 800
+        let screenHeight: i32 = 450
+        RL.InitWindow(screenWidth, screenHeight, c"raylib [models] example - skybox rendering")
+        let camera: Camera3D = Camera3D { position: Vector3 { x: 0.0, y: 0.0, z: 0.0 }, target: Vector3 { x: 0.0, y: 0.0, z: 0.0 }, up: Vector3 { x: 0.0, y: 0.0, z: 0.0 }, fovy: 0.0, projection: 0 }
+        camera.position = Vector3 { x: 1.0, y: 1.0, z: 1.0 }
+        camera.target = Vector3 { x: 4.0, y: 1.0, z: 4.0 }
+        camera.up = Vector3 { x: 0.0, y: 1.0, z: 0.0 }
+        camera.fovy = 45.0
+        camera.projection = CAMERA_PERSPECTIVE
+        let mesh: Mesh = RL.GenMeshCube(1.0, 1.0, 1.0)
+        let modelSkybox: Model = RL.LoadModelFromMesh(mesh)
+        let useHDR = false
+        let shader = RL.LoadShader(c"resources/shaders/glsl330/skybox.vs", c"resources/shaders/glsl330/skybox.fs")
+        let slot = std.ffi.MutPtr<Material>.from_raw(modelSkybox.materials.raw())
+        let material = slot.read()
+        material.shader = shader
+        slot.write(material)
+        let hdr: i32 = if useHDR { 1 } else { 0 }
+        setInt(shader, c"environmentMap", MATERIAL_MAP_CUBEMAP)
+        setInt(shader, c"doGamma", hdr)
+        setInt(shader, c"vflipped", hdr)
+        let converter = RL.LoadShader(c"resources/shaders/glsl330/cubemap.vs", c"resources/shaders/glsl330/cubemap.fs")
+        setInt(converter, c"equirectangularMap", 0)
+        let name = if useHDR { "dresden_square_2k.hdr" } else { "" }
+        let initial = if useHDR { c"resources/dresden_square_2k.hdr" } else { c"resources/skybox.png" }
+        let cubemap = loadSky(initial, converter, useHDR)
+        RL.SetMaterialTexture(.Some(modelSkybox.materials), MATERIAL_MAP_CUBEMAP, cubemap)
+        RL.DisableCursor()
+        RL.SetTargetFPS(60)
+        while (!RL.WindowShouldClose()) {
+            let cameras_32 = [camera]
+            Buffer.UpdateCamera(mut cameras_32, CAMERA_FIRST_PERSON)
+            camera = cameras_32[0]
+            if RL.IsFileDropped() {
+                let files = RL.LoadDroppedFiles()
+                if files.count == 1 {
+                    provide { std.mem.Arena } {
+                        let address = std.ffi.Ptr<u64>.from_raw(files.paths.raw()).read()
+                        let path = std.ffi.CStr.from_str(copyText(address)) ?? c""
+                        if RL.IsFileExtension(path, c".png;.jpg;.hdr;.bmp;.tga") {
+                            RL.UnloadTexture(cubemap)
+                            cubemap = loadSky(path, converter, useHDR)
+                            RL.SetMaterialTexture(.Some(modelSkybox.materials), MATERIAL_MAP_CUBEMAP, cubemap)
+                            if RL.GetFileName(path) is .Some(p) { name = copyText(p.raw()) }
+                        }
+                    }
+                }
+                RL.UnloadDroppedFiles(files)
+            }
+            RL.BeginDrawing()
+            RL.ClearBackground(RAYWHITE)
+            RL.BeginMode3D(camera)
+            RL.rlDisableBackfaceCulling()
+            RL.rlDisableDepthMask()
+            RL.DrawModel(modelSkybox, Vector3 { x: 0.0, y: 0.0, z: 0.0 }, 1.0, WHITE)
+            RL.rlEnableBackfaceCulling()
+            RL.rlEnableDepthMask()
+            RL.DrawGrid(10, 1.0)
+            RL.EndMode3D()
+            provide { std.mem.Arena } {
+                let label = if useHDR { "Panorama image from hdrihaven.com: " } else { ": " }
+                RL.DrawText(galleryText([label, name.clone()]), 10, RL.GetScreenHeight() - 20, 10, BLACK)
+            }
+            RL.DrawFPS(10, 10)
+            RL.EndDrawing()
+        }
+        RL.UnloadShader(shader)
+        RL.UnloadTexture(cubemap)
+        RL.UnloadModel(modelSkybox)
+        RL.UnloadShader(converter)
+        RL.CloseWindow()
+    }
+}
+
+fn setInt(shader: Shader, key: std.ffi.CStr, value: i32) needs { RL, std.Unsafe } {
+    let .Some(storage) = RL.MemAlloc(4) else { return }
+    std.ffi.MutPtr<i32>.from_raw(storage.raw()).write(value)
+    RL.SetShaderValue(shader, RL.GetShaderLocation(shader, key), .Some(std.ffi.Ptr<u8>.from_raw(storage.raw())), SHADER_UNIFORM_INT)
+    RL.MemFree(.Some(storage))
+}
+
+fn loadSky(path: std.ffi.CStr, converter: Shader, hdr: bool) -> Texture needs { RL, std.Unsafe } {
+    if hdr {
+        let panorama = RL.LoadTexture(path)
+        defer { RL.UnloadTexture(panorama) }
+        return genTextureCubemap(converter, panorama, 1024, PIXELFORMAT_UNCOMPRESSED_R8G8B8A8)
+    }
+    let image = RL.LoadImage(path)
+    defer { RL.UnloadImage(image) }
+    RL.LoadTextureCubemap(image, CUBEMAP_LAYOUT_AUTO_DETECT)
+}
+
+// Capture the equirectangular panorama from the six cardinal directions.
+fn genTextureCubemap(shader: Shader, panorama: Texture, size: i32, format: i32) -> Texture needs { RL, std.Unsafe } {
+    RL.rlDisableBackfaceCulling()
+    let depth = RL.rlLoadTextureDepth(size, size, true)
+    let id = RL.rlLoadTextureCubemap(.None, size, format, 1)
+    let fbo = RL.rlLoadFramebuffer()
+    RL.rlFramebufferAttach(fbo, depth, RL_ATTACHMENT_DEPTH, RL_ATTACHMENT_RENDERBUFFER, 0)
+    RL.rlFramebufferAttach(fbo, id, RL_ATTACHMENT_COLOR_CHANNEL0, RL_ATTACHMENT_CUBEMAP_POSITIVE_X, 0)
+    if RL.rlFramebufferComplete(fbo) { RL.TraceLog(LOG_INFO, c"FBO: Framebuffer object created successfully") }
+    RL.rlEnableShader(shader.id)
+    let locs = std.ffi.Ptr<i32>.from_raw(shader.locs.raw())
+    let projection = MatrixPerspective(90.0 * DEG2RAD, 1.0, RL.rlGetCullDistanceNear(), RL.rlGetCullDistanceFar())
+    RL.rlSetUniformMatrix(locs.add(SHADER_LOC_MATRIX_PROJECTION.to_u64()).read(), projection)
+    let x = Vector3 { x: 1.0, y: 0.0, z: 0.0 }
+    let y = Vector3 { x: 0.0, y: 1.0, z: 0.0 }
+    let z = Vector3 { x: 0.0, y: 0.0, z: 1.0 }
+    let down = Vector3Negate(y)
+    let directions = [x, Vector3Negate(x), y, down, z, Vector3Negate(z)]
+    let up = [down, down, z, Vector3Negate(z), down, down]
+    RL.rlViewport(0, 0, size, size)
+    RL.rlActiveTextureSlot(0)
+    RL.rlEnableTexture(panorama.id)
+    for i in 0..6 {
+        let face = MatrixLookAt(Vector3Zero(), directions[i], up[i])
+        RL.rlSetUniformMatrix(locs.add(SHADER_LOC_MATRIX_VIEW.to_u64()).read(), face)
+        RL.rlFramebufferAttach(fbo, id, RL_ATTACHMENT_COLOR_CHANNEL0, RL_ATTACHMENT_CUBEMAP_POSITIVE_X + i.to_i32(), 0)
+        RL.rlEnableFramebuffer(fbo)
+        RL.rlClearScreenBuffers()
+        RL.rlLoadDrawCube()
+    }
+    RL.rlDisableShader()
+    RL.rlDisableTexture()
+    RL.rlDisableFramebuffer()
+    RL.rlUnloadFramebuffer(fbo)
+    RL.rlViewport(0, 0, RL.rlGetFramebufferWidth(), RL.rlGetFramebufferHeight())
+    RL.rlEnableBackfaceCulling()
+    Texture { id: id, width: size, height: size, mipmaps: 1, format: format }
+}
+
+// Copy a borrowed, NUL-terminated raylib string before its owner changes.
+priv fn copyText(address: u64) -> str needs { std.Unsafe } {
+    provide { std.Unsafe } {
+        let bytes = std.bytes.Bytes.new()
+        let p = std.ffi.Ptr<u8>.from_raw(address)
+        while true {
+            let ch = p.add(bytes.len()).read()
+            if ch == 0 { break }
+            bytes.push_byte(ch)
+        }
+        bytes.to_str() ?? ""
+    }
+}

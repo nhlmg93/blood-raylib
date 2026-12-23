@@ -1,0 +1,50 @@
+// Blood adaptation of shapes/shapes_dashed_line.c, not the original. See RAYLIB-LICENSE.
+// Copyright (c) 2025 Luís Almeida (@luis605)
+namespace raylib
+
+pub fn main() {
+    provide { RL } {
+        let screenWidth: i32 = 800
+        let screenHeight: i32 = 450
+        RL.InitWindow(screenWidth, screenHeight, c"raylib [shapes] example - dashed line")
+        let lineStartPosition: Vector2 = Vector2 { x: 20.0, y: 50.0 }
+        let lineEndPosition: Vector2 = Vector2 { x: 780.0, y: 400.0 }
+        let dashLength: f32 = 25.0
+        let blankLength: f32 = 15.0
+        let colors = [RED, ORANGE, GOLD, GREEN, BLUE, VIOLET, PINK, BLACK]
+        let colorIndex: u64 = 0
+        RL.SetTargetFPS(60)
+        while (!RL.WindowShouldClose()) {
+            lineEndPosition = RL.GetMousePosition()
+            if RL.IsKeyDown(KEY_UP) {
+                dashLength += 1.0
+            }
+            if (RL.IsKeyDown(KEY_DOWN) && (dashLength > 1.0)) {
+                dashLength -= 1.0
+            }
+            if RL.IsKeyDown(KEY_RIGHT) {
+                blankLength += 1.0
+            }
+            if (RL.IsKeyDown(KEY_LEFT) && (blankLength > 1.0)) {
+                blankLength -= 1.0
+            }
+            if RL.IsKeyPressed(KEY_C) {
+                colorIndex = (colorIndex + 1) % 8
+            }
+            RL.BeginDrawing()
+            RL.ClearBackground(RAYWHITE)
+            RL.DrawLineDashed(lineStartPosition, lineEndPosition, (dashLength).to_i32(), (blankLength).to_i32(), colors[colorIndex])
+            RL.DrawRectangle(5, 5, 265, 95, RL.Fade(SKYBLUE, 0.5))
+            RL.DrawRectangleLines(5, 5, 265, 95, BLUE)
+            RL.DrawText(c"CONTROLS:", 15, 15, 10, BLACK)
+            RL.DrawText(c"UP/DOWN: Change Dash Length", 15, 35, 10, BLACK)
+            RL.DrawText(c"LEFT/RIGHT: Change Space Length", 15, 55, 10, BLACK)
+            RL.DrawText(c"C: Cycle Color", 15, 75, 10, BLACK)
+            provide { std.mem.Arena } { RL.DrawText(galleryText(["Dash: ", std.text.fmt_f64_fixed_ties_even((dashLength).to_f64(), 0), " | Space: ", std.text.fmt_f64_fixed_ties_even((blankLength).to_f64(), 0)]), 15, 115, 10, DARKGRAY) }
+            RL.DrawFPS((screenWidth - 80), 10)
+            RL.EndDrawing()
+        }
+        RL.CloseWindow()
+        return
+    }
+}

@@ -1,0 +1,82 @@
+// Blood adaptation of shaders/shaders_texture_tiling.c, not the original. See RAYLIB-LICENSE.
+// Copyright (c) 2023-2025 Luis Almeida (@luis605)
+namespace raylib
+
+fn slot_maps(owner: Material, index: i32) -> std.ffi.MutPtr<MaterialMap> needs { std.Unsafe } {
+    assert index >= 0 && index < 12 && !owner.maps.is_null()
+    std.ffi.MutPtr<MaterialMap>.from_raw(owner.maps.raw()).add(index.to_u64())
+}
+
+fn slot_materials(owner: Model, index: i32) -> std.ffi.MutPtr<Material> needs { std.Unsafe } {
+    assert index >= 0 && index < owner.materialCount && !owner.materials.is_null()
+    std.ffi.MutPtr<Material>.from_raw(owner.materials.raw()).add(index.to_u64())
+}
+
+fn set_MaterialMap_texture(slot: std.ffi.MutPtr<MaterialMap>, next: Texture) needs { std.Unsafe } {
+    let current = slot.read()
+    current.texture = next
+    slot.write(current)
+}
+
+extern service Fragment {
+    fn LoadShader(vertex: Option<std.ffi.Ptr<u8>>, fragment: std.ffi.CStr) -> Shader = "LoadShader"
+}
+
+extern service ArrayUniform {
+    fn SetShaderValue(move shader: Shader, location: i32, @ptr data: [f32], kind: i32) = "SetShaderValue"
+    fn SetShaderValueV(move shader: Shader, location: i32, @ptr data: [Vector3], kind: i32, count: i32) = "SetShaderValueV"
+}
+
+fn set_Material_shader(slot: std.ffi.MutPtr<Material>, next: Shader) needs { std.Unsafe } {
+    let current = slot.read()
+    current.shader = next
+    slot.write(current)
+}
+
+pub fn main() {
+    provide { RL, ArrayUniform, Fragment, std.Unsafe, Buffer } {
+        let screenWidth: i32 = 800
+        let screenHeight: i32 = 450
+        RL.InitWindow(screenWidth, screenHeight, c"raylib [shaders] example - texture tiling")
+        let camera: Camera3D = Camera3D { position: Vector3 { x: 0.0, y: 0.0, z: 0.0 }, target: Vector3 { x: 0.0, y: 0.0, z: 0.0 }, up: Vector3 { x: 0.0, y: 0.0, z: 0.0 }, fovy: 0.0, projection: 0 }
+        camera.position = Vector3 { x: 4.0, y: 4.0, z: 4.0 }
+        camera.target = Vector3 { x: 0.0, y: 0.5, z: 0.0 }
+        camera.up = Vector3 { x: 0.0, y: 1.0, z: 0.0 }
+        camera.fovy = 45.0
+        camera.projection = CAMERA_PERSPECTIVE
+        let mesh: Mesh = RL.GenMeshCube(1.0, 1.0, 1.0)
+        let model: Model = RL.LoadModelFromMesh(mesh)
+        let texture: Texture = RL.LoadTexture(c"resources/cubicmap_atlas.png")
+        set_MaterialMap_texture(slot_maps(slot_materials(model, 0).read(), MATERIAL_MAP_ALBEDO), texture)
+        let tiling: [f32; 2] = [3.0, 3.0]
+        let shader: Shader = Fragment.LoadShader(.None, c"resources/shaders/glsl330/tiling.fs")
+        RL.SetTextureWrap(texture, TEXTURE_WRAP_REPEAT)
+        ArrayUniform.SetShaderValue(shader, RL.GetShaderLocation(shader, c"tiling"), tiling, SHADER_UNIFORM_VEC2)
+        set_Material_shader(slot_materials(model, 0), shader)
+        RL.DisableCursor()
+        RL.SetTargetFPS(60)
+        while (!RL.WindowShouldClose()) {
+            let cameras_21 = [camera]
+            Buffer.UpdateCamera(mut cameras_21, CAMERA_FREE)
+            camera = cameras_21[0]
+            if RL.IsKeyPressed(90) {
+                camera.target = Vector3 { x: 0.0, y: 0.5, z: 0.0 }
+            }
+            RL.BeginDrawing()
+            RL.ClearBackground(RAYWHITE)
+            RL.BeginMode3D(camera)
+            RL.BeginShaderMode(shader)
+            RL.DrawModel(model, Vector3 { x: 0.0, y: 0.0, z: 0.0 }, 2.0, WHITE)
+            RL.EndShaderMode()
+            RL.DrawGrid(10, 1.0)
+            RL.EndMode3D()
+            RL.DrawText(c"Use mouse to rotate the camera", 10, 10, 20, DARKGRAY)
+            RL.EndDrawing()
+        }
+        RL.UnloadModel(model)
+        RL.UnloadShader(shader)
+        RL.UnloadTexture(texture)
+        RL.CloseWindow()
+        return
+    }
+}

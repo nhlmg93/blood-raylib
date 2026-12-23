@@ -1,0 +1,48 @@
+// Blood adaptation of text/text_words_alignment.c, not the original. See RAYLIB-LICENSE.
+// Copyright (c) 2025 JP Mortiboys (@themushroompirates)
+// Example contributed by JP Mortiboys (@themushroompirates) and reviewed by Ramon Santamaria (@raysan5)
+namespace raylib
+
+pub fn main() {
+    provide { RL } {
+        let screenWidth: i32 = 800
+        let screenHeight: i32 = 450
+        RL.InitWindow(screenWidth, screenHeight, c"raylib [text] example - words alignment")
+        let w = screenWidth.to_f32()
+        let h = screenHeight.to_f32()
+        let textContainerRect = Rectangle { x: w / 4.0, y: h / 2.0 - h / 3.0, width: w / 2.0, height: h * 2.0 / 3.0 }
+        let textAlignNameH: [std.ffi.CStr; 3] = [c"Left", c"Centre", c"Right"]
+        let textAlignNameV: [std.ffi.CStr; 3] = [c"Top", c"Middle", c"Bottom"]
+        let words = "raylib is a simple and easy-to-use library to enjoy videogames programming".split(" ")
+        let fontSize: f32 = 40.0
+        let spacing = fontSize * 0.1
+        let font = RL.GetFontDefault()
+        let hAlign: i32 = 1
+        let vAlign: i32 = 1
+        RL.SetTargetFPS(60)
+        while !RL.WindowShouldClose() {
+            if RL.IsKeyPressed(KEY_LEFT) && hAlign > 0 { hAlign -= 1 }
+            if RL.IsKeyPressed(KEY_RIGHT) && hAlign < 2 { hAlign += 1 }
+            if RL.IsKeyPressed(KEY_UP) && vAlign > 0 { vAlign -= 1 }
+            if RL.IsKeyPressed(KEY_DOWN) && vAlign < 2 { vAlign += 1 }
+            let wordIndex = RL.GetTime().to_u64() % words.len()
+            RL.BeginDrawing()
+            RL.ClearBackground(DARKBLUE)
+            RL.DrawText(c"Use Arrow Keys to change the text alignment", 20, 20, 20, LIGHTGRAY)
+            provide { std.mem.Arena } { RL.DrawText(galleryText(["Alignment: Horizontal = ", (textAlignNameH[hAlign.to_u64()].to_str() ?? ""), ", Vertical = ", (textAlignNameV[vAlign.to_u64()].to_str() ?? "")]), 20, 40, 20, LIGHTGRAY) }
+            RL.DrawRectangleRec(textContainerRect, BLUE)
+            provide { std.mem.Arena } {
+                let word = std.ffi.CStr.from_str(words[wordIndex]) ?? c""
+                let textSize = RL.MeasureTextEx(font, word, fontSize, spacing)
+                let textPos = Vector2 {
+                    x: textContainerRect.x + Lerp(0.0, textContainerRect.width - textSize.x, hAlign.to_f32() * 0.5),
+                    y: textContainerRect.y + Lerp(0.0, textContainerRect.height - textSize.y, vAlign.to_f32() * 0.5)
+                }
+                RL.DrawTextEx(font, word, textPos, fontSize, spacing, RAYWHITE)
+            }
+            RL.EndDrawing()
+        }
+        RL.CloseWindow()
+        return
+    }
+}

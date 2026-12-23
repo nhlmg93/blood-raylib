@@ -1,0 +1,160 @@
+// Blood adaptation of textures/textures_mouse_painting.c, not the original. See RAYLIB-LICENSE.
+// Copyright (c) 2019-2025 Chris Dill (@MysteriousSpace) and Ramon Santamaria (@raysan5)
+namespace raylib
+
+pub fn main() {
+    provide { RL, std.Unsafe } {
+        let screenWidth: i32 = 800
+        let screenHeight: i32 = 450
+        RL.InitWindow(screenWidth, screenHeight, c"raylib [textures] example - mouse painting")
+        let colors: [Color; 23] = [RAYWHITE, YELLOW, GOLD, ORANGE, PINK, RED, MAROON, GREEN, LIME, DARKGREEN, SKYBLUE, BLUE, DARKBLUE, PURPLE, VIOLET, DARKPURPLE, BEIGE, BROWN, DARKBROWN, LIGHTGRAY, GRAY, DARKGRAY, BLACK]
+        let colorsRecs: [Rectangle; 23] = [Rectangle { x: 0.0, y: 0.0, width: 0.0, height: 0.0 }; 23]
+        let i: i32 = 0
+        while (i < 23) {
+            colorsRecs[i.to_u64()].x = ((10.0 + (30.0 * (i).to_f32())) + ((2 * i)).to_f32())
+            colorsRecs[i.to_u64()].y = 10.0
+            colorsRecs[i.to_u64()].width = 30.0
+            colorsRecs[i.to_u64()].height = 30.0
+            i += 1
+        }
+        let colorSelected: i32 = 0
+        let colorSelectedPrev: i32 = colorSelected
+        let colorMouseHover: i32 = 0
+        let brushSize: f32 = 20.0
+        let mouseWasPressed: bool = false
+        let btnSaveRec: Rectangle = Rectangle { x: 750.0, y: 10.0, width: 40.0, height: 30.0 }
+        let btnSaveMouseHover: bool = false
+        let showSaveMessage: bool = false
+        let saveMessageCounter: i32 = 0
+        let target: RenderTexture = RL.LoadRenderTexture(screenWidth, screenHeight)
+        RL.BeginTextureMode(target)
+        RL.ClearBackground(colors[0])
+        RL.EndTextureMode()
+        RL.SetTargetFPS(120)
+        while (!RL.WindowShouldClose()) {
+            let mousePos: Vector2 = RL.GetMousePosition()
+            if RL.IsKeyPressed(KEY_RIGHT) {
+                colorSelected += 1
+            } else {
+                if RL.IsKeyPressed(KEY_LEFT) {
+                    colorSelected -= 1
+                }
+            }
+            if (colorSelected >= 23) {
+                colorSelected = (23 - 1)
+            } else {
+                if (colorSelected < 0) {
+                    colorSelected = 0
+                }
+            }
+            let i_2: i32 = 0
+            while (i_2 < 23) {
+                if RL.CheckCollisionPointRec(mousePos, colorsRecs[i_2.to_u64()]) {
+                    colorMouseHover = i_2
+                    break
+                } else {
+                    colorMouseHover = (-1)
+                }
+                i_2 += 1
+            }
+            if ((colorMouseHover >= 0) && RL.IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) {
+                colorSelected = colorMouseHover
+                colorSelectedPrev = colorSelected
+            }
+            brushSize += (RL.GetMouseWheelMove() * 5.0)
+            if (brushSize < 2.0) {
+                brushSize = 2.0
+            }
+            if (brushSize > 50.0) {
+                brushSize = 50.0
+            }
+            if RL.IsKeyPressed(KEY_C) {
+                RL.BeginTextureMode(target)
+                RL.ClearBackground(colors[0])
+                RL.EndTextureMode()
+            }
+            if (RL.IsMouseButtonDown(MOUSE_BUTTON_LEFT) || RL.IsGestureDetected(GESTURE_DRAG)) {
+                RL.BeginTextureMode(target)
+                if (mousePos.y > 50.0) {
+                    RL.DrawCircle((mousePos.x).to_i32(), (mousePos.y).to_i32(), brushSize, colors[colorSelected.to_u64()])
+                }
+                RL.EndTextureMode()
+            }
+            if RL.IsMouseButtonDown(MOUSE_BUTTON_RIGHT) {
+                if (!mouseWasPressed) {
+                    colorSelectedPrev = colorSelected
+                    colorSelected = 0
+                }
+                mouseWasPressed = true
+                RL.BeginTextureMode(target)
+                if (mousePos.y > 50.0) {
+                    RL.DrawCircle((mousePos.x).to_i32(), (mousePos.y).to_i32(), brushSize, colors[0])
+                }
+                RL.EndTextureMode()
+            } else {
+                if (RL.IsMouseButtonReleased(MOUSE_BUTTON_RIGHT) && mouseWasPressed) {
+                    colorSelected = colorSelectedPrev
+                    mouseWasPressed = false
+                }
+            }
+            if RL.CheckCollisionPointRec(mousePos, btnSaveRec) {
+                btnSaveMouseHover = true
+            } else {
+                btnSaveMouseHover = false
+            }
+            if ((btnSaveMouseHover && RL.IsMouseButtonReleased(MOUSE_BUTTON_LEFT)) || RL.IsKeyPressed(KEY_S)) {
+                let image: Image = RL.LoadImageFromTexture(target.texture)
+                let storage100 = RL.MemAlloc(std.mem.size_of<Image>().to_u32())
+                let .Some(storage100Bytes) = storage100 else { assert false; return }
+                let storage100Ptr = std.ffi.MutPtr<Image>.from_raw(storage100Bytes.raw())
+                storage100Ptr.write(image)
+                RL.ImageFlipVertical(storage100)
+                image = storage100Ptr.read()
+                RL.MemFree(storage100)
+                let _ = RL.ExportImage(image, c"my_amazing_texture_painting.png")
+                RL.UnloadImage(image)
+                showSaveMessage = true
+            }
+            if showSaveMessage {
+                saveMessageCounter += 1
+                if (saveMessageCounter > 240) {
+                    showSaveMessage = false
+                    saveMessageCounter = 0
+                }
+            }
+            RL.BeginDrawing()
+            RL.ClearBackground(RAYWHITE)
+            RL.DrawTextureRec(target.texture, Rectangle { x: 0.0, y: 0.0, width: (target.texture.width).to_f32(), height: ((-target.texture.height)).to_f32() }, Vector2 { x: 0.0, y: 0.0 }, WHITE)
+            if (mousePos.y > 50.0) {
+                if RL.IsMouseButtonDown(MOUSE_BUTTON_RIGHT) {
+                    RL.DrawCircleLines((mousePos.x).to_i32(), (mousePos.y).to_i32(), brushSize, GRAY)
+                } else {
+                    RL.DrawCircle(RL.GetMouseX(), RL.GetMouseY(), brushSize, colors[colorSelected.to_u64()])
+                }
+            }
+            RL.DrawRectangle(0, 0, RL.GetScreenWidth(), 50, RAYWHITE)
+            RL.DrawLine(0, 50, RL.GetScreenWidth(), 50, LIGHTGRAY)
+            let i_3: i32 = 0
+            while (i_3 < 23) {
+                RL.DrawRectangleRec(colorsRecs[i_3.to_u64()], colors[i_3.to_u64()])
+                i_3 += 1
+            }
+            RL.DrawRectangleLines(10, 10, 30, 30, LIGHTGRAY)
+            if (colorMouseHover >= 0) {
+                RL.DrawRectangleRec(colorsRecs[colorMouseHover.to_u64()], RL.Fade(WHITE, 0.6))
+            }
+            RL.DrawRectangleLinesEx(Rectangle { x: (colorsRecs[colorSelected.to_u64()].x - 2.0), y: (colorsRecs[colorSelected.to_u64()].y - 2.0), width: (colorsRecs[colorSelected.to_u64()].width + 4.0), height: (colorsRecs[colorSelected.to_u64()].height + 4.0) }, 2.0, BLACK)
+            RL.DrawRectangleLinesEx(btnSaveRec, 2.0, (if btnSaveMouseHover { RED } else { BLACK }))
+            RL.DrawText(c"SAVE!", 755, 20, 10, (if btnSaveMouseHover { RED } else { BLACK }))
+            if showSaveMessage {
+                RL.DrawRectangle(0, 0, RL.GetScreenWidth(), RL.GetScreenHeight(), RL.Fade(RAYWHITE, 0.8))
+                RL.DrawRectangle(0, 150, RL.GetScreenWidth(), 80, BLACK)
+                RL.DrawText(c"IMAGE SAVED!", 150, 180, 20, RAYWHITE)
+            }
+            RL.EndDrawing()
+        }
+        RL.UnloadRenderTexture(target)
+        RL.CloseWindow()
+        return
+    }
+}

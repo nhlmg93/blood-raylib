@@ -1,0 +1,46 @@
+// Blood adaptation of shapes/shapes_easings_rectangles.c, not the original. See RAYLIB-LICENSE.
+// Copyright (c) 2014-2025 Ramon Santamaria (@raysan5)
+namespace raylib
+
+pub fn main() {
+    provide { RL } {
+        RL.InitWindow(800, 450, c"raylib [shapes] example - easings rectangles")
+        RL.SetTargetFPS(60)
+        // All cells shrink and rotate together around fixed centers.
+        let duration: f32 = 240.0
+        let frame: f32 = 0.0
+        let size: f32 = 50.0
+        let rotation: f32 = 0.0
+        while !RL.WindowShouldClose() {
+            if size > 0.0 {
+                frame += 1.0
+                size = std.num.max(EaseCircOut(frame, 50.0, -50.0, duration), 0.0)
+                rotation = EaseLinearIn(frame, 0.0, 360.0, duration)
+            } else if RL.IsKeyPressed(KEY_SPACE) {
+                frame = 0.0
+                size = 50.0
+            }
+
+            RL.BeginDrawing()
+            RL.ClearBackground(RAYWHITE)
+            if size > 0.0 {
+                let origin = Vector2 { x: size/2.0, y: size/2.0 }
+                for y in 0..9 {
+                    for x in 0..16 {
+                        let rec = Rectangle {
+                            x: 25.0 + 50.0*x.to_f32()
+                            y: 25.0 + 50.0*y.to_f32()
+                            width: size
+                            height: size
+                        }
+                        RL.DrawRectanglePro(rec, origin, rotation, RED)
+                    }
+                }
+            } else {
+                RL.DrawText(c"PRESS [SPACE] TO PLAY AGAIN!", 240, 200, 20, GRAY)
+            }
+            RL.EndDrawing()
+        }
+        RL.CloseWindow()
+    }
+}

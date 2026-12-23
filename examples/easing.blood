@@ -1,0 +1,209 @@
+// Blood adaptation of raylib examples/shapes/reasings.h (modified from the C original).
+//   Robert Penner License
+//   ---------------------------------------------------------------------------------
+//   Open source under the BSD License.
+//
+//   Copyright (c) 2001 Robert Penner. All rights reserved.
+//
+//   Redistribution and use in source and binary forms, with or without modification,
+//   are permitted provided that the following conditions are met:
+//
+//       - Redistributions of source code must retain the above copyright notice,
+//         this list of conditions and the following disclaimer.
+//       - Redistributions in binary form must reproduce the above copyright notice,
+//         this list of conditions and the following disclaimer in the documentation
+//         and/or other materials provided with the distribution.
+//       - Neither the name of the author nor the names of contributors may be used
+//         to endorse or promote products derived from this software without specific
+//         prior written permission.
+//
+//   THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND
+//   ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED
+//   WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED.
+//   IN NO EVENT SHALL THE COPYRIGHT OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT,
+//   INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING,
+//   BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+//   DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF
+//   LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE
+//   OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED
+//   OF THE POSSIBILITY OF SUCH DAMAGE.
+//   ---------------------------------------------------------------------------------
+//
+//   Copyright (c) 2015-2024 Ramon Santamaria (@raysan5)
+//
+//   This software is provided "as-is", without any express or implied warranty. In no event
+//   will the authors be held liable for any damages arising from the use of this software.
+//
+//   Permission is granted to anyone to use this software for any purpose, including commercial
+//   applications, and to alter it and redistribute it freely, subject to the following restrictions:
+//
+//     1. The origin of this software must not be misrepresented; you must not claim that you
+//     wrote the original software. If you use this software in a product, an acknowledgment
+//     in the product documentation would be appreciated but is not required.
+//
+//     2. Altered source versions must be plainly marked as such, and must not be misrepresented
+//     as being the original software.
+//
+//     3. This notice may not be removed or altered from any source distribution.
+namespace raylib
+
+// t: elapsed time, b: starting value, c: change (not target), d: duration.
+// Leave time unclamped: the testbed can deliberately run past d.
+fn EaseLinearNone(t: f32, b: f32, c: f32, d: f32) -> f32 { c*t/d + b }
+fn EaseLinearIn(t: f32, b: f32, c: f32, d: f32) -> f32 { c*t/d + b }
+fn EaseLinearOut(t: f32, b: f32, c: f32, d: f32) -> f32 { c*t/d + b }
+fn EaseLinearInOut(t: f32, b: f32, c: f32, d: f32) -> f32 { c*t/d + b }
+
+fn EaseSineIn(t: f32, b: f32, c: f32, d: f32) -> f32 {
+    -c*std.f32.cos(t/d*(PI/2.0)) + c + b
+}
+
+fn EaseSineOut(t: f32, b: f32, c: f32, d: f32) -> f32 {
+    c*std.f32.sin(t/d*(PI/2.0)) + b
+}
+
+fn EaseSineInOut(t: f32, b: f32, c: f32, d: f32) -> f32 {
+    -c/2.0*(std.f32.cos(PI*t/d) - 1.0) + b
+}
+
+fn EaseCircIn(t: f32, b: f32, c: f32, d: f32) -> f32 {
+    let u = t/d
+    -c*(std.f32.sqrt(1.0 - u*u) - 1.0) + b
+}
+
+fn EaseCircOut(t: f32, b: f32, c: f32, d: f32) -> f32 {
+    let u = t/d - 1.0
+    c*std.f32.sqrt(1.0 - u*u) + b
+}
+
+fn EaseCircInOut(t: f32, b: f32, c: f32, d: f32) -> f32 {
+    let u = t/(d/2.0)
+    if u < 1.0 { return -c/2.0*(std.f32.sqrt(1.0 - u*u) - 1.0) + b }
+    u -= 2.0
+    c/2.0*(std.f32.sqrt(1.0 - u*u) + 1.0) + b
+}
+
+fn EaseCubicIn(t: f32, b: f32, c: f32, d: f32) -> f32 {
+    let u = t/d
+    c*u*u*u + b
+}
+
+fn EaseCubicOut(t: f32, b: f32, c: f32, d: f32) -> f32 {
+    let u = t/d - 1.0
+    c*(u*u*u + 1.0) + b
+}
+
+fn EaseCubicInOut(t: f32, b: f32, c: f32, d: f32) -> f32 {
+    let u = t/(d/2.0)
+    if u < 1.0 { return c/2.0*u*u*u + b }
+    u -= 2.0
+    c/2.0*(u*u*u + 2.0) + b
+}
+
+fn EaseQuadIn(t: f32, b: f32, c: f32, d: f32) -> f32 {
+    let u = t/d
+    c*u*u + b
+}
+
+fn EaseQuadOut(t: f32, b: f32, c: f32, d: f32) -> f32 {
+    let u = t/d
+    -c*u*(u - 2.0) + b
+}
+
+fn EaseQuadInOut(t: f32, b: f32, c: f32, d: f32) -> f32 {
+    let u = t/(d/2.0)
+    if u < 1.0 { return c/2.0*(u*u) + b }
+    -c/2.0*((u - 1.0)*(u - 3.0) - 1.0) + b
+}
+
+fn EaseExpoIn(t: f32, b: f32, c: f32, d: f32) -> f32 {
+    if t == 0.0 { return b }
+    c*std.f32.pow(2.0, 10.0*(t/d - 1.0)) + b
+}
+
+fn EaseExpoOut(t: f32, b: f32, c: f32, d: f32) -> f32 {
+    if t == d { return b + c }
+    c*(-std.f32.pow(2.0, -10.0*t/d) + 1.0) + b
+}
+
+fn EaseExpoInOut(t: f32, b: f32, c: f32, d: f32) -> f32 {
+    if t == 0.0 { return b }
+    if t == d { return b + c }
+    let u = t/(d/2.0)
+    if u < 1.0 { return c/2.0*std.f32.pow(2.0, 10.0*(u - 1.0)) + b }
+    c/2.0*(-std.f32.pow(2.0, -10.0*(u - 1.0)) + 2.0) + b
+}
+
+fn EaseBackIn(t: f32, b: f32, c: f32, d: f32) -> f32 {
+    let s: f32 = 1.70158
+    let u = t/d
+    c*u*u*((s + 1.0)*u - s) + b
+}
+
+fn EaseBackOut(t: f32, b: f32, c: f32, d: f32) -> f32 {
+    let s: f32 = 1.70158
+    let u = t/d - 1.0
+    c*(u*u*((s + 1.0)*u + s) + 1.0) + b
+}
+
+fn EaseBackInOut(t: f32, b: f32, c: f32, d: f32) -> f32 {
+    let s: f32 = 1.70158*1.525
+    let u = t/(d/2.0)
+    if u < 1.0 { return c/2.0*(u*u*((s + 1.0)*u - s)) + b }
+    u -= 2.0
+    c/2.0*(u*u*((s + 1.0)*u + s) + 2.0) + b
+}
+
+fn EaseBounceOut(t: f32, b: f32, c: f32, d: f32) -> f32 {
+    let u = t/d
+    if u < 1.0/2.75 { return c*(7.5625*u*u) + b }
+    if u < 2.0/2.75 {
+        u -= 1.5/2.75
+        return c*(7.5625*u*u + 0.75) + b
+    }
+    if u.to_f64() < 2.5/2.75 {
+        u -= 2.25/2.75
+        return c*(7.5625*u*u + 0.9375) + b
+    }
+    u -= 2.625/2.75
+    c*(7.5625*u*u + 0.984375) + b
+}
+
+fn EaseBounceIn(t: f32, b: f32, c: f32, d: f32) -> f32 {
+    c - EaseBounceOut(d - t, 0.0, c, d) + b
+}
+
+fn EaseBounceInOut(t: f32, b: f32, c: f32, d: f32) -> f32 {
+    if t < d/2.0 { return EaseBounceIn(t*2.0, 0.0, c, d)*0.5 + b }
+    EaseBounceOut(t*2.0 - d, 0.0, c, d)*0.5 + c*0.5 + b
+}
+
+fn EaseElasticIn(t: f32, b: f32, c: f32, d: f32) -> f32 {
+    if t == 0.0 { return b }
+    let u = t/d
+    if u == 1.0 { return b + c }
+    let p = d*0.3
+    u -= 1.0
+    let amplitude = c*std.f32.pow(2.0, 10.0*u)
+    -(amplitude*std.f32.sin((u*d - p/4.0)*(2.0*PI)/p)) + b
+}
+
+fn EaseElasticOut(t: f32, b: f32, c: f32, d: f32) -> f32 {
+    if t == 0.0 { return b }
+    let u = t/d
+    if u == 1.0 { return b + c }
+    let p = d*0.3
+    let amplitude = c*std.f32.pow(2.0, -10.0*u)
+    amplitude*std.f32.sin((u*d - p/4.0)*(2.0*PI)/p) + c + b
+}
+
+fn EaseElasticInOut(t: f32, b: f32, c: f32, d: f32) -> f32 {
+    if t == 0.0 { return b }
+    let u = t/(d/2.0)
+    if u == 2.0 { return b + c }
+    let p = d*(0.3*1.5)
+    u -= 1.0
+    let wave = std.f32.sin((u*d - p/4.0)*(2.0*PI)/p)
+    if u < 0.0 { return -0.5*(c*std.f32.pow(2.0, 10.0*u)*wave) + b }
+    c*std.f32.pow(2.0, -10.0*u)*wave*0.5 + c + b
+}

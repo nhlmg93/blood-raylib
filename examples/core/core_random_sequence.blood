@@ -1,0 +1,75 @@
+// Blood adaptation of core/core_random_sequence.c, not the original. See RAYLIB-LICENSE.
+// Copyright (c) 2023-2025 Dalton Overmyer (@REDl3east)
+namespace raylib
+
+@derive(Copy)
+priv struct Bar { height: f32, color: Color }
+
+priv fn generate(count: i32) -> Vec<Bar> needs { RL, std.Unsafe } {
+    let bars: Vec<Bar> = []
+    let seq = RL.LoadRandomSequence(count.to_u32(), 0, count - 1)
+    let .Some(p) = seq else { return bars }
+    let order = std.ffi.Ptr<i32>.from_raw(p.raw())
+    for i in 0..count.to_u64() {
+        let height = Remap(order.add(i).read().to_f32(), 0.0, (count - 1).to_f32(), 0.0, 337.5).to_i32()
+        let r = RL.GetRandomValue(0, 255).to_u8()
+        let g = RL.GetRandomValue(0, 255).to_u8()
+        let b = RL.GetRandomValue(0, 255).to_u8()
+        bars.push(Bar { height: height.to_f32(), color: Color { r: r, g: g, b: b, a: 255 } })
+    }
+    RL.UnloadRandomSequence(seq)
+    bars
+}
+
+priv fn shuffle(mut bars: Vec<Bar>) needs { RL, std.Unsafe } {
+    if bars.is_empty() { return }
+    let seq = RL.LoadRandomSequence(bars.len().to_u32(), 0, bars.len().to_i32() - 1)
+    let .Some(p) = seq else { return }
+    let order = std.ffi.Ptr<i32>.from_raw(p.raw())
+    for i in 0..bars.len() {
+        let j = order.add(i).read().to_u64()
+        let a = bars[i]
+        let b = bars[j]
+        bars[i] = b
+        bars[j] = a
+    }
+    RL.UnloadRandomSequence(seq)
+}
+
+pub fn main() {
+    provide { RL, std.Unsafe } {
+        let screenWidth: i32 = 800
+        let screenHeight: i32 = 450
+        RL.InitWindow(screenWidth, screenHeight, c"raylib [core] example - random sequence")
+        let rectCount: i32 = 20
+        let bars = generate(rectCount)
+        RL.SetTargetFPS(60)
+        while !RL.WindowShouldClose() {
+            if RL.IsKeyPressed(KEY_SPACE) { shuffle(mut bars) }
+            if RL.IsKeyPressed(KEY_UP) {
+                rectCount += 1
+                bars = generate(rectCount)
+            }
+            if RL.IsKeyPressed(KEY_DOWN) && rectCount >= 4 {
+                rectCount -= 1
+                bars = generate(rectCount)
+            }
+            RL.BeginDrawing()
+            RL.ClearBackground(RAYWHITE)
+            let width = screenWidth.to_f32() / rectCount.to_f32()
+            let start = (screenWidth.to_f32() - rectCount.to_f32() * width) * 0.5
+            for i in 0..bars.len() {
+                let h = bars[i].height
+                RL.DrawRectangleRec(Rectangle { x: start + i.to_f32() * width, y: 337.5 - h, width: width, height: h }, bars[i].color)
+            }
+            RL.DrawText(c"Press SPACE to shuffle the current sequence", 10, (screenHeight - 96), 20, BLACK)
+            RL.DrawText(c"Press UP to add a rectangle and generate a new sequence", 10, (screenHeight - 64), 20, BLACK)
+            RL.DrawText(c"Press DOWN to remove a rectangle and generate a new sequence", 10, (screenHeight - 32), 20, BLACK)
+            provide { std.mem.Arena } { RL.DrawText(std.ffi.CStr.from_str("Count: $rectCount rectangles") ?? c"", 10, 10, 20, MAROON) }
+            RL.DrawFPS((screenWidth - 80), 10)
+            RL.EndDrawing()
+        }
+        RL.CloseWindow()
+        return
+    }
+}

@@ -1,0 +1,125 @@
+// Blood adaptation of models/models_mesh_generation.c, not the original. See RAYLIB-LICENSE.
+// Copyright (c) 2017-2025 Ramon Santamaria (@raysan5)
+namespace raylib
+
+pub fn main() {
+    provide { RL, Buffer, std.Unsafe } {
+        let screenWidth: i32 = 800
+        let screenHeight: i32 = 450
+        RL.InitWindow(screenWidth, screenHeight, c"raylib [models] example - mesh generation")
+        let checked: Image = RL.GenImageChecked(2, 2, 1, 1, RED, GREEN)
+        let texture: Texture = RL.LoadTextureFromImage(checked)
+        RL.UnloadImage(checked)
+        let models: Vec<Model> = []
+        models.push(RL.LoadModelFromMesh(RL.GenMeshPlane(2.0, 2.0, 4, 3)))
+        models.push(RL.LoadModelFromMesh(RL.GenMeshCube(2.0, 1.0, 2.0)))
+        models.push(RL.LoadModelFromMesh(RL.GenMeshSphere(2.0, 32, 32)))
+        models.push(RL.LoadModelFromMesh(RL.GenMeshHemiSphere(2.0, 16, 16)))
+        models.push(RL.LoadModelFromMesh(RL.GenMeshCylinder(1.0, 2.0, 16)))
+        models.push(RL.LoadModelFromMesh(RL.GenMeshTorus(0.25, 4.0, 16, 32)))
+        models.push(RL.LoadModelFromMesh(RL.GenMeshKnot(1.0, 2.0, 16, 128)))
+        models.push(RL.LoadModelFromMesh(RL.GenMeshPoly(5, 2.0)))
+        models.push(RL.LoadModelFromMesh(genMeshCustom()))
+        let i: i32 = 0
+        while (i < 9) {
+            RL.SetMaterialTexture(.Some(models[i.to_u64()].materials), MATERIAL_MAP_ALBEDO, texture)
+            i += 1
+        }
+        let camera: Camera3D = Camera3D { position: Vector3 { x: 5.0, y: 5.0, z: 5.0 }, target: Vector3 { x: 0.0, y: 0.0, z: 0.0 }, up: Vector3 { x: 0.0, y: 1.0, z: 0.0 }, fovy: 45.0, projection: 0 }
+        let position: Vector3 = Vector3 { x: 0.0, y: 0.0, z: 0.0 }
+        let currentModel: i32 = 0
+        RL.SetTargetFPS(60)
+        while (!RL.WindowShouldClose()) {
+            let cameras_26 = [camera]
+            Buffer.UpdateCamera(mut cameras_26, CAMERA_ORBITAL)
+            camera = cameras_26[0]
+            if RL.IsMouseButtonPressed(MOUSE_BUTTON_LEFT) {
+                currentModel = ((currentModel + 1) % 9)
+            }
+            if RL.IsKeyPressed(KEY_RIGHT) {
+                currentModel += 1
+                if (currentModel >= 9) {
+                    currentModel = 0
+                }
+            } else {
+                if RL.IsKeyPressed(KEY_LEFT) {
+                    currentModel -= 1
+                    if (currentModel < 0) {
+                        currentModel = (9 - 1)
+                    }
+                }
+            }
+            RL.BeginDrawing()
+            RL.ClearBackground(RAYWHITE)
+            RL.BeginMode3D(camera)
+            RL.DrawModel(models[currentModel.to_u64()], position, 1.0, WHITE)
+            RL.DrawGrid(10, 1.0)
+            RL.EndMode3D()
+            RL.DrawRectangle(30, 400, 310, 30, RL.Fade(SKYBLUE, 0.5))
+            RL.DrawRectangleLines(30, 400, 310, 30, RL.Fade(DARKBLUE, 0.5))
+            RL.DrawText(c"MOUSE LEFT BUTTON to CYCLE PROCEDURAL MODELS", 40, 410, 10, BLUE)
+            let labels = [c"PLANE", c"CUBE", c"SPHERE", c"HEMISPHERE", c"CYLINDER", c"TORUS", c"KNOT", c"POLY", c"Custom (triangle)"]
+            let x: i32 = if currentModel == 3 { 640 } else if currentModel == 8 { 580 } else { 680 }
+            RL.DrawText(labels[currentModel.to_u64()], x, 10, 20, DARKBLUE)
+            RL.EndDrawing()
+        }
+        RL.UnloadTexture(texture)
+        let i_2: i32 = 0
+        while (i_2 < 9) {
+            RL.UnloadModel(models[i_2.to_u64()])
+            i_2 += 1
+        }
+        RL.CloseWindow()
+        return
+    }
+}
+
+// Raylib owns all mesh buffers once LoadModelFromMesh succeeds.
+fn emptyMesh() -> Mesh {
+    let nil = std.ffi.MutPtr<u8>.null()
+    Mesh {
+        vertexCount: 0, triangleCount: 0, vertices: nil, texcoords: nil, texcoords2: nil,
+        normals: nil, tangents: nil, colors: nil, indices: nil, boneCount: 0,
+        boneIndices: nil, boneWeights: nil, animVertices: nil, animNormals: nil,
+        vaoId: 0, vboId: nil
+    }
+}
+
+fn upload(mesh: Mesh) -> Mesh needs { RL, std.Unsafe } {
+    let .Some(bytes) = RL.MemAlloc(std.mem.size_of<Mesh>().to_u32()) else {
+        RL.UnloadMesh(mesh)
+        return emptyMesh()
+    }
+    let slot = std.ffi.MutPtr<Mesh>.from_raw(bytes.raw())
+    slot.write(mesh)
+    RL.UploadMesh(.Some(bytes), false)
+    let result = slot.read()
+    RL.MemFree(.Some(bytes))
+    result
+}
+
+fn genMeshCustom() -> Mesh needs { RL, std.Unsafe } {
+    let mesh = emptyMesh()
+    mesh.triangleCount = 1
+    mesh.vertexCount = 3
+    let .Some(xyz) = RL.MemAlloc(36) else { return emptyMesh() }
+    mesh.vertices = xyz
+    let .Some(uv) = RL.MemAlloc(24) else {
+        RL.UnloadMesh(mesh)
+        return emptyMesh()
+    }
+    mesh.texcoords = uv
+    let .Some(normals) = RL.MemAlloc(36) else {
+        RL.UnloadMesh(mesh)
+        return emptyMesh()
+    }
+    mesh.normals = normals
+    for i in 0..3 {
+        let x = i.to_f32()
+        let z: f32 = if i == 1 { 2.0 } else { 0.0 }
+        std.ffi.MutPtr<Vector3>.from_raw(xyz.raw()).add(i).write(Vector3 { x: x, y: 0.0, z: z })
+        std.ffi.MutPtr<Vector3>.from_raw(normals.raw()).add(i).write(Vector3 { x: 0.0, y: 1.0, z: 0.0 })
+        std.ffi.MutPtr<Vector2>.from_raw(uv.raw()).add(i).write(Vector2 { x: x / 2.0, y: z / 2.0 })
+    }
+    upload(mesh)
+}

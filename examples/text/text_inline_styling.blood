@@ -1,0 +1,102 @@
+// Blood adaptation of text/text_inline_styling.c, not the original. See RAYLIB-LICENSE.
+// Copyright (c) 2025 Wagner Barongello (@SultansOfCode) and Ramon Santamaria (@raysan5)
+namespace raylib
+
+// Parse tags once for both drawing and measuring. Like the original, inline
+// RGBA values replace the base alpha too, until the next [r].
+priv fn drawStyled(font: Font, text: str, y: f32, size: f32, base: Color) -> Vector2 needs { RL } {
+    let chars: Vec<i32> = []
+    for c in text.chars() { chars.push(c.to_i32()) }
+    let front = base
+    let back = BLANK
+    let pos = Vector2 { x: 100.0, y: y }
+    let scale = size/font.baseSize.to_f32()
+    let spacing: f32 = 2.0
+    let measured: f32 = 0.0
+    let count: i32 = 0
+    let i: u64 = 0
+    while i < chars.len() {
+        let cp = chars[i]
+        i += 1
+        if cp == '\n' {
+            pos.y += size
+            pos.x = 100.0
+            continue
+        }
+        if cp == '[' && i+1 < chars.len() {
+            let tag = chars[i]
+            if tag == 'r' && chars[i+1] == ']' {
+                front = base
+                back = BLANK
+                i += 2
+                continue
+            }
+            if tag == 'c' || tag == 'b' {
+                i += 1
+                let value: i64 = 0
+                let end = i + 8
+                while i < chars.len() && i < end {
+                    let digit = chars[i]
+                    if digit >= '0' && digit <= '9' { value = value*16 + (digit - '0').to_i64() }
+                    else if digit >= 'a' && digit <= 'f' { value = value*16 + (digit - 'a' + 10).to_i64() }
+                    else if digit >= 'A' && digit <= 'F' { value = value*16 + (digit - 'A' + 10).to_i64() }
+                    else { break }
+                    i += 1
+                }
+                if tag == 'c' { front = RL.GetColor(value.to_u32()) } else { back = RL.GetColor(value.to_u32()) }
+                if i < chars.len() && chars[i] == ']' { i += 1 }
+                continue
+            }
+        }
+        let glyph = RL.GetGlyphInfo(font, cp)
+        let width = if glyph.advanceX == 0 { RL.GetGlyphAtlasRec(font, cp).width } else { glyph.advanceX.to_f32() }
+        let step = width*scale + spacing
+        if back.a > 0 {
+            RL.DrawRectangleRec(Rectangle { x: pos.x, y: pos.y - 4.0, width: step, height: size + 8.0 }, back)
+        }
+        if cp != ' ' && cp != '\t' { RL.DrawTextCodepoint(font, cp, pos, size, front) }
+        pos.x += step
+        measured += width
+        if glyph.advanceX == 0 { measured += glyph.offsetX.to_f32() }
+        count += 1
+    }
+    Vector2 { x: measured*scale + (count - 1).to_f32()*spacing, y: size }
+}
+
+pub fn main() {
+    provide { RL } {
+        let screenWidth: i32 = 800
+        let screenHeight: i32 = 450
+        RL.InitWindow(screenWidth, screenHeight, c"raylib [text] example - inline styling")
+        let colRandom: Color = RED
+        let frameCounter: i32 = 0
+        RL.SetTargetFPS(60)
+        while (!RL.WindowShouldClose()) {
+            frameCounter += 1
+            if ((frameCounter % 20) == 0) {
+                colRandom.r = RL.GetRandomValue(0, 255).to_u8()
+                colRandom.g = RL.GetRandomValue(0, 255).to_u8()
+                colRandom.b = RL.GetRandomValue(0, 255).to_u8()
+                colRandom.a = 255
+            }
+            RL.BeginDrawing()
+            RL.ClearBackground(RAYWHITE)
+            let font = RL.GetFontDefault()
+            let _ = drawStyled(font, "This changes the [cFF0000FF]foreground color[r] of provided text!!!", 80.0, 20.0, BLACK)
+            let _ = drawStyled(font, "This changes the [bFF00FFFF]background color[r] of provided text!!!", 120.0, 20.0, BLACK)
+            let _ = drawStyled(font, "This changes the [c00ff00ff][bff0000ff]foreground and background colors[r]!!!", 160.0, 20.0, BLACK)
+            let _ = drawStyled(font, "This changes the [c00ff00ff]alpha[r] relative [cffffffff][b000000ff]from source[r] [cff000088]color[r]!!!", 200.0, 20.0, Color { r: 0, g: 0, b: 0, a: 100 })
+            let r = galleryHex(colRandom.r.to_i32(), false)
+            let g = galleryHex(colRandom.g.to_i32(), false)
+            let b = galleryHex(colRandom.b.to_i32(), false)
+            provide { std.mem.Arena } {
+                let text = galleryText(["Let's be [c", r, g, b, "FF]CREATIVE[r] !!!"])
+                let textSize = drawStyled(font, text.to_str() ?? "", 240.0, 40.0, BLACK)
+                RL.DrawRectangleLines(100, 240, textSize.x.to_i32(), textSize.y.to_i32(), GREEN)
+            }
+            RL.EndDrawing()
+        }
+        RL.CloseWindow()
+        return
+    }
+}

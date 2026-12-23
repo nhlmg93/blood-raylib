@@ -1,0 +1,74 @@
+// Blood adaptation of core/core_storage_values.c, not the original. See RAYLIB-LICENSE.
+// Copyright (c) 2015-2025 Ramon Santamaria (@raysan5)
+namespace raylib
+
+// The storage file is a sequence of native 32-bit scores. Grow it on
+// demand, preserving any other slots, and reject incomplete reads.
+priv fn saveValue(slot: u64, value: i32) needs { RL, Buffer, std.Unsafe } {
+    let size: [i32; 1] = [0]
+    let data = Buffer.LoadFileData(c"storage.data", mut size)
+    let required = ((slot + 1) * 4).to_i32()
+    if data.is_none() || size[0] < required {
+        let grown = RL.MemRealloc(data, required.to_u32())
+        if grown.is_none() {
+            RL.UnloadFileData(data)
+            RL.TraceLog(LOG_WARNING, c"Could not grow storage.data")
+            return
+        }
+        data = grown
+        size[0] = required
+    }
+    if data is .Some(p) {
+        std.ffi.MutPtr<i32>.from_raw(p.raw()).add(slot).write(value)
+        let _ = RL.SaveFileData(c"storage.data", .Some(std.ffi.Ptr<u8>.from_raw(p.raw())), size[0])
+        RL.UnloadFileData(data)
+    }
+}
+
+priv fn loadValue(slot: u64) -> i32 needs { RL, Buffer, std.Unsafe } {
+    let size: [i32; 1] = [0]
+    let data = Buffer.LoadFileData(c"storage.data", mut size)
+    let .Some(p) = data else { return 0 }
+    defer RL.UnloadFileData(data)
+    if size[0] < ((slot + 1) * 4).to_i32() { return 0 }
+    std.ffi.Ptr<i32>.from_raw(p.raw()).add(slot).read()
+}
+
+pub fn main() {
+    provide { RL, Buffer, std.Unsafe } {
+        let screenWidth: i32 = 800
+        let screenHeight: i32 = 450
+        RL.InitWindow(screenWidth, screenHeight, c"raylib [core] example - storage values")
+        let score: i32 = 0
+        let hiscore: i32 = 0
+        let framesCounter: i32 = 0
+        RL.SetTargetFPS(60)
+        while (!RL.WindowShouldClose()) {
+            if RL.IsKeyPressed(KEY_R) {
+                score = RL.GetRandomValue(1000, 2000)
+                hiscore = RL.GetRandomValue(2000, 4000)
+            }
+            if RL.IsKeyPressed(KEY_ENTER) {
+                saveValue(0, score)
+                saveValue(1, hiscore)
+            } else {
+                if RL.IsKeyPressed(KEY_SPACE) {
+                    score = loadValue(0)
+                    hiscore = loadValue(1)
+                }
+            }
+            framesCounter += 1
+            RL.BeginDrawing()
+            RL.ClearBackground(RAYWHITE)
+            provide { std.mem.Arena } { RL.DrawText(std.ffi.CStr.from_str("SCORE: $score") ?? c"", 280, 130, 40, MAROON) }
+            provide { std.mem.Arena } { RL.DrawText(std.ffi.CStr.from_str("HI-SCORE: $hiscore") ?? c"", 210, 200, 50, BLACK) }
+            provide { std.mem.Arena } { RL.DrawText(std.ffi.CStr.from_str("frames: $framesCounter") ?? c"", 10, 10, 20, LIME) }
+            RL.DrawText(c"Press R to generate random numbers", 220, 40, 20, LIGHTGRAY)
+            RL.DrawText(c"Press ENTER to SAVE values", 250, 310, 20, LIGHTGRAY)
+            RL.DrawText(c"Press SPACE to LOAD values", 252, 350, 20, LIGHTGRAY)
+            RL.EndDrawing()
+        }
+        RL.CloseWindow()
+        return
+    }
+}

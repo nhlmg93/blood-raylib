@@ -1,0 +1,59 @@
+// Blood adaptation of shapes/shapes_easings_box.c, not the original. See RAYLIB-LICENSE.
+// Copyright (c) 2014-2025 Ramon Santamaria (@raysan5)
+namespace raylib
+
+priv fn initialBox() -> Rectangle needs { RL } {
+    Rectangle { x: RL.GetScreenWidth().to_f32()/2.0, y: -100.0, width: 100.0, height: 100.0 }
+}
+
+pub fn main() {
+    provide { RL } {
+        RL.InitWindow(800, 450, c"raylib [shapes] example - easings box")
+        RL.SetTargetFPS(60)
+        let rec = initialBox()
+        let rotation: f32 = 0.0
+        let alpha: f32 = 1.0
+        let durations: Vec<f32> = [120.0, 120.0, 240.0, 120.0, 160.0]
+        let state: u64 = 0
+        let frame: f32 = 0.0
+
+        while !RL.WindowShouldClose() {
+            if state < durations.len() {
+                frame += 1.0
+                let d = durations[state]
+                // The third easing parameter is the change, not the final value.
+                if state == 0 {
+                    rec.y = EaseElasticOut(frame, -100.0, RL.GetScreenHeight().to_f32()/2.0 + 100.0, d)
+                } else if state == 1 {
+                    rec.height = EaseBounceOut(frame, 100.0, -90.0, d)
+                    rec.width = EaseBounceOut(frame, 100.0, RL.GetScreenWidth().to_f32(), d)
+                } else if state == 2 {
+                    rotation = EaseQuadOut(frame, 0.0, 270.0, d)
+                } else if state == 3 {
+                    rec.height = EaseCircOut(frame, 10.0, RL.GetScreenWidth().to_f32(), d)
+                } else {
+                    alpha = EaseSineOut(frame, 1.0, -1.0, d)
+                }
+                if frame >= d {
+                    frame = 0.0
+                    state += 1
+                }
+            }
+            if RL.IsKeyPressed(KEY_SPACE) {
+                rec = initialBox()
+                rotation = 0.0
+                alpha = 1.0
+                state = 0
+                frame = 0.0
+            }
+
+            RL.BeginDrawing()
+            RL.ClearBackground(RAYWHITE)
+            let origin = Vector2 { x: rec.width/2.0, y: rec.height/2.0 }
+            RL.DrawRectanglePro(rec, origin, rotation, RL.Fade(BLACK, alpha))
+            RL.DrawText(c"PRESS [SPACE] TO RESET BOX ANIMATION!", 10, RL.GetScreenHeight() - 25, 20, LIGHTGRAY)
+            RL.EndDrawing()
+        }
+        RL.CloseWindow()
+    }
+}

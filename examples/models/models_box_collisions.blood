@@ -1,0 +1,65 @@
+// Blood adaptation of models/models_box_collisions.c, not the original. See RAYLIB-LICENSE.
+// Copyright (c) 2015-2025 Ramon Santamaria (@raysan5)
+namespace raylib
+
+pub fn main() {
+    provide { RL } {
+        let screenWidth: i32 = 800
+        let screenHeight: i32 = 450
+        RL.InitWindow(screenWidth, screenHeight, c"raylib [models] example - box collisions")
+        let camera: Camera3D = Camera3D { position: Vector3 { x: 0.0, y: 10.0, z: 10.0 }, target: Vector3 { x: 0.0, y: 0.0, z: 0.0 }, up: Vector3 { x: 0.0, y: 1.0, z: 0.0 }, fovy: 45.0, projection: 0 }
+        let playerPosition: Vector3 = Vector3 { x: 0.0, y: 1.0, z: 2.0 }
+        let playerSize: Vector3 = Vector3 { x: 1.0, y: 2.0, z: 1.0 }
+        let playerColor: Color = GREEN
+        let enemyBoxPos: Vector3 = Vector3 { x: (-4.0), y: 1.0, z: 0.0 }
+        let enemyBoxSize: Vector3 = Vector3 { x: 2.0, y: 2.0, z: 2.0 }
+        let enemySpherePos: Vector3 = Vector3 { x: 4.0, y: 0.0, z: 0.0 }
+        let enemySphereSize: f32 = 1.5
+        let collision: bool = false
+        RL.SetTargetFPS(60)
+        while (!RL.WindowShouldClose()) {
+            if RL.IsKeyDown(KEY_RIGHT) {
+                playerPosition.x += 0.2
+            } else {
+                if RL.IsKeyDown(KEY_LEFT) {
+                    playerPosition.x -= 0.2
+                } else {
+                    if RL.IsKeyDown(KEY_DOWN) {
+                        playerPosition.z += 0.2
+                    } else {
+                        if RL.IsKeyDown(KEY_UP) {
+                            playerPosition.z -= 0.2
+                        }
+                    }
+                }
+            }
+            collision = false
+            if RL.CheckCollisionBoxes(BoundingBox { min: Vector3 { x: (playerPosition.x - (playerSize.x / 2.0)), y: (playerPosition.y - (playerSize.y / 2.0)), z: (playerPosition.z - (playerSize.z / 2.0)) }, max: Vector3 { x: (playerPosition.x + (playerSize.x / 2.0)), y: (playerPosition.y + (playerSize.y / 2.0)), z: (playerPosition.z + (playerSize.z / 2.0)) } }, BoundingBox { min: Vector3 { x: (enemyBoxPos.x - (enemyBoxSize.x / 2.0)), y: (enemyBoxPos.y - (enemyBoxSize.y / 2.0)), z: (enemyBoxPos.z - (enemyBoxSize.z / 2.0)) }, max: Vector3 { x: (enemyBoxPos.x + (enemyBoxSize.x / 2.0)), y: (enemyBoxPos.y + (enemyBoxSize.y / 2.0)), z: (enemyBoxPos.z + (enemyBoxSize.z / 2.0)) } }) {
+                collision = true
+            }
+            if RL.CheckCollisionBoxSphere(BoundingBox { min: Vector3 { x: (playerPosition.x - (playerSize.x / 2.0)), y: (playerPosition.y - (playerSize.y / 2.0)), z: (playerPosition.z - (playerSize.z / 2.0)) }, max: Vector3 { x: (playerPosition.x + (playerSize.x / 2.0)), y: (playerPosition.y + (playerSize.y / 2.0)), z: (playerPosition.z + (playerSize.z / 2.0)) } }, enemySpherePos, enemySphereSize) {
+                collision = true
+            }
+            if collision {
+                playerColor = RED
+            } else {
+                playerColor = GREEN
+            }
+            RL.BeginDrawing()
+            RL.ClearBackground(RAYWHITE)
+            RL.BeginMode3D(camera)
+            RL.DrawCube(enemyBoxPos, enemyBoxSize.x, enemyBoxSize.y, enemyBoxSize.z, GRAY)
+            RL.DrawCubeWires(enemyBoxPos, enemyBoxSize.x, enemyBoxSize.y, enemyBoxSize.z, DARKGRAY)
+            RL.DrawSphere(enemySpherePos, enemySphereSize, GRAY)
+            RL.DrawSphereWires(enemySpherePos, enemySphereSize, 16, 16, DARKGRAY)
+            RL.DrawCubeV(playerPosition, playerSize, playerColor)
+            RL.DrawGrid(10, 1.0)
+            RL.EndMode3D()
+            RL.DrawText(c"Move player with arrow keys to collide", 220, 40, 20, GRAY)
+            RL.DrawFPS(10, 10)
+            RL.EndDrawing()
+        }
+        RL.CloseWindow()
+        return
+    }
+}

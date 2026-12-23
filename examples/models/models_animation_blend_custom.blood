@@ -1,0 +1,165 @@
+// Blood adaptation of models/models_animation_blend_custom.c, not the original. See RAYLIB-LICENSE.
+// Copyright (c) 2026 dmitrii-brand (@dmitrii-brand)
+namespace raylib
+
+pub fn main() {
+    provide { RL, Buffer, std.Unsafe } {
+        let screenWidth: i32 = 800
+        let screenHeight: i32 = 450
+        RL.InitWindow(screenWidth, screenHeight, c"raylib [models] example - animation blend custom")
+        defer { RL.CloseWindow() }
+        let camera: Camera3D = Camera3D { position: Vector3 { x: 0.0, y: 0.0, z: 0.0 }, target: Vector3 { x: 0.0, y: 0.0, z: 0.0 }, up: Vector3 { x: 0.0, y: 0.0, z: 0.0 }, fovy: 0.0, projection: 0 }
+        camera.position = Vector3 { x: 4.0, y: 4.0, z: 4.0 }
+        camera.target = Vector3 { x: 0.0, y: 1.0, z: 0.0 }
+        camera.up = Vector3 { x: 0.0, y: 1.0, z: 0.0 }
+        camera.fovy = 45.0
+        camera.projection = CAMERA_PERSPECTIVE
+        let model = RL.LoadModel(c"resources/models/gltf/greenman.glb")
+        let position: Vector3 = Vector3 { x: 0.0, y: 0.0, z: 0.0 }
+        let skinningShader: Shader = RL.LoadShader(c"resources/shaders/glsl330/skinning.vs", c"resources/shaders/glsl330/skinning.fs")
+        defer { RL.UnloadShader(skinningShader) }
+        defer { RL.UnloadModel(model) }
+        if model.materialCount < 2 { return }
+        let slot = std.ffi.MutPtr<Material>.from_raw(model.materials.raw()).add(1)
+        let material = slot.read()
+        material.shader = skinningShader
+        slot.write(material)
+        let .Some(count) = RL.MemAlloc(4) else { return }
+        let data = RL.LoadModelAnimations(c"resources/models/gltf/greenman.glb", .Some(count))
+        let animCount = std.ffi.MutPtr<i32>.from_raw(count.raw()).read()
+        RL.MemFree(.Some(count))
+        let .Some(raw) = data else { return }
+        defer { RL.UnloadModelAnimations(data, animCount) }
+        if animCount == 0 { return }
+        let anims = std.ffi.MutPtr<ModelAnimation>.from_raw(raw.raw())
+        let animIndex0: i32 = 2
+        let animIndex1: i32 = 3
+        let animCurrentFrame0: i32 = 0
+        let animCurrentFrame1: i32 = 0
+        if (animIndex0 >= animCount) {
+            animIndex0 = 0
+        }
+        if (animIndex1 >= animCount) {
+            animIndex1 = (if (animCount > 1) { 1 } else { 0 })
+        }
+        let upperBodyBlend: bool = true
+        RL.SetTargetFPS(60)
+        while (!RL.WindowShouldClose()) {
+            let cameras_28 = [camera]
+            Buffer.UpdateCamera(mut cameras_28, CAMERA_ORBITAL)
+            camera = cameras_28[0]
+            if RL.IsKeyPressed(KEY_SPACE) {
+                upperBodyBlend = (!upperBodyBlend)
+            }
+            let anim0 = anims.add(animIndex0.to_u64()).read()
+            let anim1 = anims.add(animIndex1.to_u64()).read()
+            animCurrentFrame0 = ((animCurrentFrame0 + 1) % anim0.keyframeCount)
+            animCurrentFrame1 = ((animCurrentFrame1 + 1) % anim1.keyframeCount)
+            let blendFactor: f32 = (if upperBodyBlend { 1.0 } else { 0.5 })
+            blendBones(model, anim0, animCurrentFrame0, anim1, animCurrentFrame1, blendFactor, upperBodyBlend)
+            RL.BeginDrawing()
+            RL.ClearBackground(RAYWHITE)
+            RL.BeginMode3D(camera)
+            RL.DrawModel(model, position, 1.0, WHITE)
+            RL.DrawGrid(10, 1.0)
+            RL.EndMode3D()
+            provide { std.mem.Arena } {
+                RL.DrawText(galleryText(["ANIM 0: ", nameOf(anim0.name)]), 10, 10, 20, GRAY)
+                RL.DrawText(galleryText(["ANIM 1: ", nameOf(anim1.name)]), 10, 40, 20, GRAY)
+                let mode = if upperBodyBlend { "Upper/Lower Body Blending" } else { "Uniform Blending" }
+                RL.DrawText(galleryText(["[SPACE] Toggle blending mode: ", mode]), 10, RL.GetScreenHeight() - 30, 20, DARKGRAY)
+            }
+            RL.EndDrawing()
+        }
+    }
+}
+
+fn nameOf(name: [i8; 32]) -> str {
+    let bytes = std.bytes.Bytes.new()
+    for i in 0..32 {
+        if name[i] == 0 { break }
+        bytes.push_byte((name[i].to_i32() & 255).to_u8())
+    }
+    bytes.to_str() ?? ""
+}
+
+fn upper(name: str) -> bool {
+    for part in ["spine", "chest", "neck", "head", "shoulder", "arm", "hand", "clavicle"] {
+        if name.contains(part) { return true }
+    }
+    // These use capitals and won't match the case-sensitive substring test.
+    for exact in ["upperChest", "upperArm", "upperArm_L", "upperArm_R", "lowerArm", "lowerArm_L", "lowerArm_R"] { if exact == name { return true } }
+    false
+}
+
+fn poseMatrix(t: Transform) -> Matrix {
+    let scale = MatrixScale(t.scale.x, t.scale.y, t.scale.z)
+    let shift = MatrixTranslate(t.translation.x, t.translation.y, t.translation.z)
+    MatrixMultiply(MatrixMultiply(scale, QuaternionToMatrix(t.rotation)), shift)
+}
+
+fn pose(anim: ModelAnimation, frame: i32) -> std.ffi.MutPtr<Transform> needs { std.Unsafe } {
+    let index = std.num.clamp(frame, 0, anim.keyframeCount - 1)
+    std.ffi.MutPtr<std.ffi.MutPtr<Transform>>.from_raw(anim.keyframePoses.raw()).add(index.to_u64()).read()
+}
+
+fn blendBones(model: Model, a: ModelAnimation, frameA: i32, b: ModelAnimation, frameB: i32, blend: f32, selective: bool) needs { RL, std.Unsafe } {
+    let skeleton = model.skeleton
+    let count = std.num.min(skeleton.boneCount, std.num.min(a.boneCount, b.boneCount))
+    if count == 0 || a.keyframePoses.is_null() || b.keyframePoses.is_null() || skeleton.bindPose.is_null() { return }
+    let bones = std.ffi.MutPtr<BoneInfo>.from_raw(skeleton.bones.raw())
+    let bind = std.ffi.MutPtr<Transform>.from_raw(skeleton.bindPose.raw())
+    let matrices = std.ffi.MutPtr<Matrix>.from_raw(model.boneMatrices.raw())
+    let first = pose(a, frameA)
+    let second = pose(b, frameB)
+    for i in 0..count.to_u64() {
+        let t = Clamp(blend, 0.0, 1.0)
+        if selective && !upper(nameOf(bones.add(i).read().name)) { t = 1.0 - t }
+        let x = first.add(i).read()
+        let y = second.add(i).read()
+        let blended = Transform {
+            translation: Vector3Lerp(x.translation, y.translation, t),
+            rotation: QuaternionSlerp(x.rotation, y.rotation, t),
+            scale: Vector3Lerp(x.scale, y.scale, t)
+        }
+        matrices.add(i).write(MatrixMultiply(MatrixInvert(poseMatrix(bind.add(i).read())), poseMatrix(blended)))
+    }
+    let meshes = std.ffi.MutPtr<Mesh>.from_raw(model.meshes.raw())
+    for m in 0..model.meshCount.to_u64() { skinMesh(meshes.add(m).read(), matrices) }
+}
+
+// CPU fallback: accumulate the four weighted transforms of each rest vertex.
+fn skinMesh(mesh: Mesh, matrices: std.ffi.MutPtr<Matrix>) needs { RL, std.Unsafe } {
+    if mesh.boneWeights.is_null() || mesh.boneIndices.is_null() || mesh.animVertices.is_null() || mesh.animNormals.is_null() { return }
+    let weights = std.ffi.MutPtr<f32>.from_raw(mesh.boneWeights.raw())
+    let vertices = std.ffi.MutPtr<Vector3>.from_raw(mesh.vertices.raw())
+    let positions = std.ffi.MutPtr<Vector3>.from_raw(mesh.animVertices.raw())
+    let normals = std.ffi.MutPtr<Vector3>.from_raw(mesh.animNormals.raw())
+    let updated = false
+    for v in 0..mesh.vertexCount.to_u64() {
+        let p = Vector3Zero()
+        let n = Vector3Zero()
+        for j in 0..4 {
+            let index = 4 * v + j
+            let weight = weights.add(index).read()
+            if weight == 0.0 { continue }
+            let matrix = matrices.add(mesh.boneIndices.add(index).read().to_u64()).read()
+            p = Vector3Add(p, Vector3Scale(Vector3Transform(vertices.add(v).read(), matrix), weight))
+            if !mesh.normals.is_null() {
+                let base = std.ffi.MutPtr<Vector3>.from_raw(mesh.normals.raw()).add(v).read()
+                n = Vector3Add(n, Vector3Scale(Vector3Transform(base, MatrixTranspose(MatrixInvert(matrix))), weight))
+            }
+            updated = true
+        }
+        positions.add(v).write(p)
+        normals.add(v).write(n)
+    }
+    if updated {
+        let buffers = std.ffi.MutPtr<u32>.from_raw(mesh.vboId.raw())
+        let size = mesh.vertexCount * 12
+        RL.rlUpdateVertexBuffer(buffers.add(SHADER_LOC_VERTEX_POSITION.to_u64()).read(), .Some(std.ffi.Ptr<u8>.from_raw(mesh.animVertices.raw())), size, 0)
+        if !mesh.normals.is_null() {
+            RL.rlUpdateVertexBuffer(buffers.add(SHADER_LOC_VERTEX_NORMAL.to_u64()).read(), .Some(std.ffi.Ptr<u8>.from_raw(mesh.animNormals.raw())), size, 0)
+        }
+    }
+}

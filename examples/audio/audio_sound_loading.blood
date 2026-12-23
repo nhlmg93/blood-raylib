@@ -1,0 +1,33 @@
+// Blood adaptation of audio/audio_sound_loading.c, not the original. See RAYLIB-LICENSE.
+// Copyright (c) 2014-2025 Ramon Santamaria (@raysan5)
+namespace raylib
+
+pub fn main() {
+    provide { RL } {
+        let screenWidth: i32 = 800
+        let screenHeight: i32 = 450
+        RL.InitWindow(screenWidth, screenHeight, c"raylib [audio] example - sound loading")
+        RL.InitAudioDevice()
+        let fxWav: Sound = RL.LoadSound(c"resources/sound.wav")
+        let fxOgg: Sound = RL.LoadSound(c"resources/target.ogg")
+        RL.SetTargetFPS(60)
+        while (!RL.WindowShouldClose()) {
+            if RL.IsKeyPressed(KEY_SPACE) {
+                RL.PlaySound(fxWav)
+            }
+            if RL.IsKeyPressed(KEY_ENTER) {
+                RL.PlaySound(fxOgg)
+            }
+            RL.BeginDrawing()
+            RL.ClearBackground(RAYWHITE)
+            RL.DrawText(c"Press SPACE to PLAY the WAV sound!", 200, 180, 20, LIGHTGRAY)
+            RL.DrawText(c"Press ENTER to PLAY the OGG sound!", 200, 220, 20, LIGHTGRAY)
+            RL.EndDrawing()
+        }
+        RL.UnloadSound(fxWav)
+        RL.UnloadSound(fxOgg)
+        RL.CloseAudioDevice()
+        RL.CloseWindow()
+        return
+    }
+}

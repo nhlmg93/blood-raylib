@@ -1,0 +1,60 @@
+// Blood adaptation of shaders/shaders_multi_sample2d.c, not the original. See RAYLIB-LICENSE.
+// Copyright (c) 2020-2025 Ramon Santamaria (@raysan5)
+namespace raylib
+
+extern service Fragment {
+    fn LoadShader(vertex: Option<std.ffi.Ptr<u8>>, fragment: std.ffi.CStr) -> Shader = "LoadShader"
+}
+
+extern service Uniform {
+    fn set_f32(move shader: Shader, location: i32, @ptr data: [f32], kind: i32) = "SetShaderValue"
+}
+
+pub fn main() {
+    provide { RL, Fragment, Uniform } {
+        let screenWidth: i32 = 800
+        let screenHeight: i32 = 450
+        RL.InitWindow(screenWidth, screenHeight, c"raylib [shaders] example - multi sample2d")
+        let imRed: Image = RL.GenImageColor(800, 450, Color { r: 255, g: 0, b: 0, a: 255 })
+        let texRed: Texture = RL.LoadTextureFromImage(imRed)
+        RL.UnloadImage(imRed)
+        let imBlue: Image = RL.GenImageColor(800, 450, Color { r: 0, g: 0, b: 255, a: 255 })
+        let texBlue: Texture = RL.LoadTextureFromImage(imBlue)
+        RL.UnloadImage(imBlue)
+        let shader: Shader = Fragment.LoadShader(.None, c"resources/shaders/glsl330/color_mix.fs")
+        let texBlueLoc: i32 = RL.GetShaderLocation(shader, c"texture1")
+        let dividerLoc: i32 = RL.GetShaderLocation(shader, c"divider")
+        let dividerValue: f32 = 0.5
+        RL.SetTargetFPS(60)
+        while (!RL.WindowShouldClose()) {
+            if RL.IsKeyDown(KEY_RIGHT) {
+                dividerValue += 0.01
+            } else {
+                if RL.IsKeyDown(KEY_LEFT) {
+                    dividerValue -= 0.01
+                }
+            }
+            if (dividerValue < 0.0) {
+                dividerValue = 0.0
+            } else {
+                if (dividerValue > 1.0) {
+                    dividerValue = 1.0
+                }
+            }
+            Uniform.set_f32(shader, dividerLoc, [dividerValue], SHADER_UNIFORM_FLOAT)
+            RL.BeginDrawing()
+            RL.ClearBackground(RAYWHITE)
+            RL.BeginShaderMode(shader)
+            RL.SetShaderValueTexture(shader, texBlueLoc, texBlue)
+            RL.DrawTexture(texRed, 0, 0, WHITE)
+            RL.EndShaderMode()
+            RL.DrawText(c"Use KEY_LEFT/KEY_RIGHT to move texture mixing in shader!", 80, (RL.GetScreenHeight() - 40), 20, RAYWHITE)
+            RL.EndDrawing()
+        }
+        RL.UnloadShader(shader)
+        RL.UnloadTexture(texRed)
+        RL.UnloadTexture(texBlue)
+        RL.CloseWindow()
+        return
+    }
+}

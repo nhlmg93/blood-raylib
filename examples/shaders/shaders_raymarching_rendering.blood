@@ -1,0 +1,68 @@
+// Blood adaptation of shaders/shaders_raymarching_rendering.c, not the original. See RAYLIB-LICENSE.
+// Copyright (c) 2018-2025 Ramon Santamaria (@raysan5)
+// Licensed under the unmodified zlib/libpng license.
+namespace raylib
+
+extern service Fragment {
+    fn LoadShader(vertex: Option<std.ffi.Ptr<u8>>, fragment: std.ffi.CStr) -> Shader = "LoadShader"
+}
+
+extern service ArrayUniform {
+    fn SetShaderValue(move shader: Shader, location: i32, @ptr data: [f32], kind: i32) = "SetShaderValue"
+}
+
+extern service Uniform {
+    fn set_f32(move shader: Shader, location: i32, @ptr data: [f32], kind: i32) = "SetShaderValue"
+}
+
+pub fn main() {
+    provide { RL, ArrayUniform, Fragment, Uniform, Buffer } {
+        let screenWidth: i32 = 800
+        let screenHeight: i32 = 450
+        RL.SetConfigFlags(FLAG_WINDOW_RESIZABLE)
+        RL.InitWindow(screenWidth, screenHeight, c"raylib [shaders] example - raymarching rendering")
+        let camera = Camera3D {
+            position: Vector3 { x: 2.5, y: 2.5, z: 3.0 },
+            target: Vector3 { x: 0.0, y: 0.0, z: 0.7 },
+            up: Vector3 { x: 0.0, y: 1.0, z: 0.0 },
+            fovy: 65.0,
+            projection: CAMERA_PERSPECTIVE,
+        }
+        let shader: Shader = Fragment.LoadShader(.None, c"resources/shaders/glsl330/raymarching.fs")
+        let viewEyeLoc: i32 = RL.GetShaderLocation(shader, c"viewEye")
+        let viewCenterLoc: i32 = RL.GetShaderLocation(shader, c"viewCenter")
+        let runTimeLoc: i32 = RL.GetShaderLocation(shader, c"runTime")
+        let resolutionLoc: i32 = RL.GetShaderLocation(shader, c"resolution")
+        let resolution: [f32; 2] = [(screenWidth).to_f32(), (screenHeight).to_f32()]
+        ArrayUniform.SetShaderValue(shader, resolutionLoc, resolution, SHADER_UNIFORM_VEC2)
+        let runTime: f32 = 0.0
+        RL.DisableCursor()
+        RL.SetTargetFPS(60)
+        while !RL.WindowShouldClose() {
+            let cameras = [camera]
+            Buffer.UpdateCamera(mut cameras, CAMERA_FIRST_PERSON)
+            camera = cameras[0]
+            let cameraPos: [f32; 3] = [camera.position.x, camera.position.y, camera.position.z]
+            let cameraTarget: [f32; 3] = [camera.target.x, camera.target.y, camera.target.z]
+            let deltaTime: f32 = RL.GetFrameTime()
+            runTime += deltaTime
+            ArrayUniform.SetShaderValue(shader, viewEyeLoc, cameraPos, SHADER_UNIFORM_VEC3)
+            ArrayUniform.SetShaderValue(shader, viewCenterLoc, cameraTarget, SHADER_UNIFORM_VEC3)
+            Uniform.set_f32(shader, runTimeLoc, [runTime], SHADER_UNIFORM_FLOAT)
+            if RL.IsWindowResized() {
+                resolution[0] = (RL.GetScreenWidth()).to_f32()
+                resolution[1] = (RL.GetScreenHeight()).to_f32()
+                ArrayUniform.SetShaderValue(shader, resolutionLoc, resolution, SHADER_UNIFORM_VEC2)
+            }
+            RL.BeginDrawing()
+            RL.ClearBackground(RAYWHITE)
+            RL.BeginShaderMode(shader)
+            RL.DrawRectangle(0, 0, RL.GetScreenWidth(), RL.GetScreenHeight(), WHITE)
+            RL.EndShaderMode()
+            RL.DrawText(c"(c) Raymarching shader by Iñigo Quilez. MIT License.", (RL.GetScreenWidth() - 280), (RL.GetScreenHeight() - 20), 10, BLACK)
+            RL.EndDrawing()
+        }
+        RL.UnloadShader(shader)
+        RL.CloseWindow()
+    }
+}

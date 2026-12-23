@@ -1,0 +1,53 @@
+// Blood adaptation of models/models_billboard_rendering.c, not the original. See RAYLIB-LICENSE.
+// Copyright (c) 2015-2025 Ramon Santamaria (@raysan5)
+namespace raylib
+
+pub fn main() {
+    provide { RL, Buffer } {
+        let screenWidth: i32 = 800
+        let screenHeight: i32 = 450
+        RL.InitWindow(screenWidth, screenHeight, c"raylib [models] example - billboard rendering")
+        let camera: Camera3D = Camera3D { position: Vector3 { x: 0.0, y: 0.0, z: 0.0 }, target: Vector3 { x: 0.0, y: 0.0, z: 0.0 }, up: Vector3 { x: 0.0, y: 0.0, z: 0.0 }, fovy: 0.0, projection: 0 }
+        camera.position = Vector3 { x: 5.0, y: 4.0, z: 5.0 }
+        camera.target = Vector3 { x: 0.0, y: 2.0, z: 0.0 }
+        camera.up = Vector3 { x: 0.0, y: 1.0, z: 0.0 }
+        camera.fovy = 45.0
+        camera.projection = CAMERA_PERSPECTIVE
+        let texBillboard: Texture = RL.LoadTexture(c"resources/billboard.png")
+        let billPositionStatic: Vector3 = Vector3 { x: 0.0, y: 2.0, z: 0.0 }
+        let billPositionRotating: Vector3 = Vector3 { x: 1.0, y: 2.0, z: 1.0 }
+        let source: Rectangle = Rectangle { x: 0.0, y: 0.0, width: (texBillboard.width).to_f32(), height: (texBillboard.height).to_f32() }
+        let billUp: Vector3 = Vector3 { x: 0.0, y: 1.0, z: 0.0 }
+        let size: Vector2 = Vector2 { x: (source.width / source.height), y: 1.0 }
+        let origin: Vector2 = Vector2Scale(size, 0.5)
+        let distanceStatic: f32 = 0.0
+        let distanceRotating: f32 = 0.0
+        let rotation: f32 = 0.0
+        RL.SetTargetFPS(60)
+        while (!RL.WindowShouldClose()) {
+            let cameras_21 = [camera]
+            Buffer.UpdateCamera(mut cameras_21, CAMERA_ORBITAL)
+            camera = cameras_21[0]
+            rotation += 0.4
+            distanceStatic = Vector3Distance(camera.position, billPositionStatic)
+            distanceRotating = Vector3Distance(camera.position, billPositionRotating)
+            RL.BeginDrawing()
+            RL.ClearBackground(RAYWHITE)
+            RL.BeginMode3D(camera)
+            RL.DrawGrid(10, 1.0)
+            if (distanceStatic > distanceRotating) {
+                RL.DrawBillboard(camera, texBillboard, billPositionStatic, 2.0, WHITE)
+                RL.DrawBillboardPro(camera, texBillboard, source, billPositionRotating, billUp, size, origin, rotation, WHITE)
+            } else {
+                RL.DrawBillboardPro(camera, texBillboard, source, billPositionRotating, billUp, size, origin, rotation, WHITE)
+                RL.DrawBillboard(camera, texBillboard, billPositionStatic, 2.0, WHITE)
+            }
+            RL.EndMode3D()
+            RL.DrawFPS(10, 10)
+            RL.EndDrawing()
+        }
+        RL.UnloadTexture(texBillboard)
+        RL.CloseWindow()
+        return
+    }
+}

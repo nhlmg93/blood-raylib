@@ -1,0 +1,77 @@
+// Blood adaptation of shaders/shaders_mesh_instancing.c, not the original. See RAYLIB-LICENSE.
+// Copyright (c) 2020-2025 seanpringle (@seanpringle), Max (@moliad) and Ramon Santamaria (@raysan5)
+namespace raylib
+
+fn slot_locs(owner: Shader, index: i32) -> std.ffi.MutPtr<i32> needs { std.Unsafe } {
+    assert index >= 0 && index < 32 && !owner.locs.is_null()
+    std.ffi.MutPtr<i32>.from_raw(owner.locs.raw()).add(index.to_u64())
+}
+
+fn slot_maps(owner: Material, index: i32) -> std.ffi.MutPtr<MaterialMap> needs { std.Unsafe } {
+    assert index >= 0 && index < 12 && !owner.maps.is_null()
+    std.ffi.MutPtr<MaterialMap>.from_raw(owner.maps.raw()).add(index.to_u64())
+}
+
+fn set_MaterialMap_color(slot: std.ffi.MutPtr<MaterialMap>, next: Color) needs { std.Unsafe } {
+    let current = slot.read()
+    current.color = next
+    slot.write(current)
+}
+
+pub fn main() {
+    provide { RL, LightUniform, std.Unsafe, Buffer } {
+        let screenWidth: i32 = 800
+        let screenHeight: i32 = 450
+        RL.InitWindow(screenWidth, screenHeight, c"raylib [shaders] example - mesh instancing")
+        let camera = Camera3D {
+            position: Vector3 { x: (-125.0), y: 125.0, z: (-125.0) },
+            target: Vector3 { x: 0.0, y: 0.0, z: 0.0 },
+            up: Vector3 { x: 0.0, y: 1.0, z: 0.0 },
+            fovy: 45.0,
+            projection: CAMERA_PERSPECTIVE
+        }
+        let mesh: Mesh = RL.GenMeshCube(1.0, 1.0, 1.0)
+        let transforms: Vec<Matrix> = Vec.with_capacity(10000)
+        let i: i32 = 0
+        while (i < 10000) {
+            let translation: Matrix = MatrixTranslate((RL.GetRandomValue((-50), 50)).to_f32(), (RL.GetRandomValue((-50), 50)).to_f32(), (RL.GetRandomValue((-50), 50)).to_f32())
+            let axis: Vector3 = Vector3Normalize(Vector3 { x: (RL.GetRandomValue(0, 360)).to_f32(), y: (RL.GetRandomValue(0, 360)).to_f32(), z: (RL.GetRandomValue(0, 360)).to_f32() })
+            let angle: f32 = ((RL.GetRandomValue(0, 180)).to_f32() * (3.1415927 / 180.0))
+            let rotation: Matrix = MatrixRotate(axis, angle)
+            transforms.push(MatrixMultiply(rotation, translation))
+            i += 1
+        }
+        let shader: Shader = RL.LoadShader(c"resources/shaders/glsl330/lighting_instancing.vs", c"resources/shaders/glsl330/lighting.fs")
+        slot_locs(shader, SHADER_LOC_MATRIX_MVP).write(RL.GetShaderLocation(shader, c"mvp"))
+        slot_locs(shader, SHADER_LOC_VECTOR_VIEW).write(RL.GetShaderLocation(shader, c"viewPos"))
+        let ambientLoc: i32 = RL.GetShaderLocation(shader, c"ambient")
+        LightUniform.vector(shader, ambientLoc, [0.2, 0.2, 0.2, 1.0], SHADER_UNIFORM_VEC4)
+        let _ = createLight(shader, 0, LIGHT_DIRECTIONAL, Vector3 { x: 50.0, y: 50.0, z: 0.0 }, Vector3Zero(), WHITE)
+        let matInstances: Material = RL.LoadMaterialDefault()
+        matInstances.shader = shader
+        set_MaterialMap_color(slot_maps(matInstances, MATERIAL_MAP_ALBEDO), RED)
+        let matDefault: Material = RL.LoadMaterialDefault()
+        set_MaterialMap_color(slot_maps(matDefault, MATERIAL_MAP_ALBEDO), BLUE)
+        RL.SetTargetFPS(60)
+        while !RL.WindowShouldClose() {
+            let cameraBuffer = [camera]
+            Buffer.UpdateCamera(mut cameraBuffer, CAMERA_ORBITAL)
+            camera = cameraBuffer[0]
+            let cameraPos: [f32; 3] = [camera.position.x, camera.position.y, camera.position.z]
+            LightUniform.vector(shader, slot_locs(shader, SHADER_LOC_VECTOR_VIEW).read(), cameraPos, SHADER_UNIFORM_VEC3)
+            RL.BeginDrawing()
+            RL.ClearBackground(RAYWHITE)
+            RL.BeginMode3D(camera)
+            RL.DrawMesh(mesh, matDefault, MatrixTranslate((-10.0), 0.0, 0.0))
+            Buffer.DrawMeshInstanced(mesh, matInstances, transforms, transforms.len().to_i32())
+            RL.DrawMesh(mesh, matDefault, MatrixTranslate(10.0, 0.0, 0.0))
+            RL.EndMode3D()
+            RL.DrawFPS(10, 10)
+            RL.EndDrawing()
+        }
+        RL.UnloadMaterial(matInstances)
+        RL.UnloadMaterial(matDefault)
+        RL.UnloadMesh(mesh)
+        RL.CloseWindow()
+    }
+}

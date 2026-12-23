@@ -1,0 +1,133 @@
+// Blood adaptation of core/core_3d_camera_fps.c, not the original. See RAYLIB-LICENSE.
+// Copyright (c) 2025 Agnis Aldiņš (@nezvers)
+namespace raylib
+
+priv struct Body { pos: Vector3, velocity: Vector3, direction: Vector3, grounded: bool }
+
+priv fn key(code: i32) -> f32 needs { RL } {
+    if RL.IsKeyDown(code) { 1.0 } else { 0.0 }
+}
+
+priv fn moveBody(mut body: Body, rot: f32, side: f32, forward: f32, jump: bool, crouch: bool) needs { RL } {
+    let input = Vector2 { x: side, y: -forward }
+    if side != 0.0 && forward != 0.0 { input = Vector2Normalize(input) }
+    let dt = RL.GetFrameTime()
+    if !body.grounded { body.velocity.y -= 32.0 * dt }
+    if body.grounded && jump {
+        body.velocity.y = 12.0
+        body.grounded = false
+    }
+    let desired = Vector3 {
+        x: input.x * std.f32.cos(-rot) + input.y * std.f32.sin(rot),
+        y: 0.0,
+        z: input.x * std.f32.sin(-rot) + input.y * std.f32.cos(rot)
+    }
+    body.direction = Vector3Lerp(body.direction, desired, 15.0 * dt)
+    let drag: f32 = if body.grounded { 0.86 } else { 0.98 }
+    let horizontal = Vector3 { x: body.velocity.x * drag, y: 0.0, z: body.velocity.z * drag }
+    if Vector3Length(horizontal) < 20.0 * 0.01 { horizontal = Vector3Zero() }
+    let speed = Vector3DotProduct(horizontal, body.direction)
+    let limit: f32 = if crouch { 5.0 } else { 20.0 }
+    let accel = Clamp(limit - speed, 0.0, 150.0 * dt)
+    body.velocity.x = horizontal.x + body.direction.x * accel
+    body.velocity.z = horizontal.z + body.direction.z * accel
+    body.pos = Vector3Add(body.pos, Vector3Scale(body.velocity, dt))
+    if body.pos.y <= 0.0 {
+        body.pos.y = 0.0
+        body.velocity.y = 0.0
+        body.grounded = true
+    }
+}
+
+priv fn updateView(mut camera: Camera3D, mut look: Vector2, lean: Vector2, timer: f32, walk: f32) needs { RL } {
+    let up = Vector3 { x: 0.0, y: 1.0, z: 0.0 }
+    let yaw = Vector3RotateByAxisAngle(Vector3 { x: 0.0, y: 0.0, z: -1.0 }, up, look.x)
+    let maxUp = Vector3Angle(up, yaw) - 0.001
+    let maxDown = Vector3Angle(Vector3Negate(up), yaw) - 0.001
+    look.y = Clamp(look.y, -maxUp, maxDown)
+    let right = Vector3Normalize(Vector3CrossProduct(yaw, up))
+    let angle = Clamp(-look.y - lean.y, -PI / 2.0 + 0.0001, PI / 2.0 - 0.0001)
+    let pitch = Vector3RotateByAxisAngle(yaw, right, angle)
+    let step = std.f32.sin(timer * PI)
+    camera.up = Vector3RotateByAxisAngle(up, pitch, step * 0.01 + lean.x)
+    let bob = Vector3Scale(right, step * 0.1)
+    bob.y = std.f32.abs(std.f32.cos(timer * PI) * 0.15)
+    camera.position = Vector3Add(camera.position, Vector3Scale(bob, walk))
+    camera.target = Vector3Add(camera.position, pitch)
+}
+
+priv fn drawLevel() needs { RL } {
+    let teal = Color { r: 150, g: 200, b: 200, a: 255 }
+    for row in 0..50 {
+        for col in 0..50 {
+            if row % 2 == col % 2 {
+                let pos = Vector3 { x: (col.to_f32() - 25.0) * 5.0, y: 0.0, z: (row.to_f32() - 25.0) * 5.0 }
+                RL.DrawPlane(pos, Vector2 { x: 5.0, y: 5.0 }, if row % 2 == 0 { teal } else { LIGHTGRAY })
+            }
+        }
+    }
+    let size = Vector3 { x: 16.0, y: 32.0, z: 16.0 }
+    let tower = Vector3 { x: 16.0, y: 16.0, z: 16.0 }
+    for i in 0..4 {
+        RL.DrawCubeV(tower, size, teal)
+        RL.DrawCubeWiresV(tower, size, DARKBLUE)
+        if i % 2 == 0 { tower.x = -tower.x } else { tower.z = -tower.z }
+    }
+    RL.DrawSphere(Vector3 { x: 300.0, y: 300.0, z: 0.0 }, 100.0, Color { r: 255, g: 0, b: 0, a: 255 })
+}
+
+pub fn main() {
+    provide { RL } {
+        let screenWidth: i32 = 800
+        let screenHeight: i32 = 450
+        RL.InitWindow(screenWidth, screenHeight, c"raylib [core] example - 3d camera fps")
+        let zero = Vector3Zero()
+        let player = Body { pos: zero, velocity: zero, direction: zero, grounded: false }
+        let camera = Camera3D { position: Vector3 { x: 0.0, y: 1.5, z: 0.0 }, target: zero, up: zero, fovy: 60.0, projection: CAMERA_PERSPECTIVE }
+        let look = Vector2 { x: 0.0, y: 0.0 }
+        let lean = look
+        let timer: f32 = 0.0
+        let walk: f32 = 0.0
+        let head: f32 = 1.0
+        updateView(mut camera, mut look, lean, timer, walk)
+        RL.DisableCursor()
+        RL.SetTargetFPS(60)
+        while !RL.WindowShouldClose() {
+            let mouse = RL.GetMouseDelta()
+            look.x -= mouse.x * 0.001
+            look.y += mouse.y * 0.001
+            let side = key(KEY_D) - key(KEY_A)
+            let forward = key(KEY_W) - key(KEY_S)
+            let crouch = RL.IsKeyDown(KEY_LEFT_CONTROL)
+            moveBody(mut player, look.x, side, forward, RL.IsKeyPressed(KEY_SPACE), crouch)
+            let dt = RL.GetFrameTime()
+            head = Lerp(head, if crouch { 0.0 } else { 1.0 }, 20.0 * dt)
+            camera.position = player.pos
+            camera.position.y += 0.5 + head
+            let walking = player.grounded && (forward != 0.0 || side != 0.0)
+            if walking { timer += dt * 3.0 }
+            walk = Lerp(walk, if walking { 1.0 } else { 0.0 }, 10.0 * dt)
+            camera.fovy = Lerp(camera.fovy, if walking { 55.0 } else { 60.0 }, 5.0 * dt)
+            lean.x = Lerp(lean.x, side * 0.02, 10.0 * dt)
+            lean.y = Lerp(lean.y, forward * 0.015, 10.0 * dt)
+            updateView(mut camera, mut look, lean, timer, walk)
+            RL.BeginDrawing()
+            RL.ClearBackground(RAYWHITE)
+            RL.BeginMode3D(camera)
+            drawLevel()
+            RL.EndMode3D()
+            RL.DrawRectangle(5, 5, 330, 75, RL.Fade(SKYBLUE, 0.5))
+            RL.DrawRectangleLines(5, 5, 330, 75, BLUE)
+            RL.DrawText(c"Camera controls:", 15, 15, 10, BLACK)
+            RL.DrawText(c"- Move keys: W, A, S, D, Space, Left-Ctrl", 15, 30, 10, BLACK)
+            RL.DrawText(c"- Look around: arrow keys or mouse", 15, 45, 10, BLACK)
+            let speed = Vector2Length(Vector2 { x: player.velocity.x, y: player.velocity.z })
+            let digits = std.text.fmt_f64_fixed_ties_even(speed.to_f64(), 3)
+            let padded = if digits.len() < 6 { "0$digits" } else { digits }
+            provide { std.mem.Arena } { RL.DrawText(std.ffi.CStr.from_str("- Velocity Len: ($padded)") ?? c"", 15, 60, 10, BLACK) }
+            RL.EndDrawing()
+        }
+        RL.CloseWindow()
+        return
+    }
+}

@@ -1,0 +1,201 @@
+// Blood adaptation of models/models_mesh_uv_painting.c, not the original. See RAYLIB-LICENSE.
+// Copyright (c) 2025 PanicTitan (@PanicTitan)
+namespace raylib
+
+pub fn main() {
+    provide { RL, Buffer, Gui, std.Unsafe } {
+        let screenWidth: i32 = 800
+        let screenHeight: i32 = 450
+        RL.InitWindow(screenWidth, screenHeight, c"raylib [models] example - mesh uv painting")
+        let camera: Camera3D = Camera3D { position: Vector3 { x: 0.0, y: 0.0, z: 0.0 }, target: Vector3 { x: 0.0, y: 0.0, z: 0.0 }, up: Vector3 { x: 0.0, y: 0.0, z: 0.0 }, fovy: 0.0, projection: 0 }
+        camera.position = Vector3 { x: 0.0, y: 3.5, z: 6.5 }
+        camera.target = Vector3 { x: 0.0, y: 0.0, z: 0.0 }
+        camera.up = Vector3 { x: 0.0, y: 1.0, z: 0.0 }
+        camera.fovy = 45.0
+        camera.projection = CAMERA_PERSPECTIVE
+        let .Some(canvas) = RL.MemAlloc(std.mem.size_of<Image>().to_u32()) else {
+            RL.CloseWindow()
+            return
+        }
+        let image = RL.GenImageColor(512, 512, RAYWHITE)
+        std.ffi.MutPtr<Image>.from_raw(canvas.raw()).write(image)
+        let pixels = std.ffi.Ptr<u8>.from_raw(image.data.raw())
+        let texCanvas = RL.LoadTextureFromImage(image)
+        RL.SetTextureFilter(texCanvas, TEXTURE_FILTER_BILINEAR)
+        let shape: u64 = 0
+        let model = makeShape(shape, texCanvas)
+        let box = bounds(model)
+        let paint = true
+        let activeColor: Color = RED
+        let brushRadius: i32 = 12
+        let lastHitUV: Vector2 = Vector2 { x: 0.0, y: 0.0 }
+        let hasLastHit: bool = false
+        let palette = [RED, ORANGE, GOLD, LIME, SKYBLUE, PURPLE, DARKGRAY, WHITE]
+        let uiPanelRec: Rectangle = Rectangle { x: 10.0, y: 10.0, width: 230.0, height: 490.0 }
+        RL.SetTargetFPS(60)
+        while (!RL.WindowShouldClose()) {
+            let mousePos: Vector2 = RL.GetMousePosition()
+            let isMouseOverUI: bool = RL.CheckCollisionPointRec(mousePos, uiPanelRec)
+            if RL.IsMouseButtonDown(MOUSE_BUTTON_RIGHT) {
+                let cameras_28 = [camera]
+                Buffer.UpdateCamera(mut cameras_28, CAMERA_THIRD_PERSON)
+                camera = cameras_28[0]
+            }
+            if ((!isMouseOverUI) && RL.IsMouseButtonDown(MOUSE_BUTTON_LEFT)) {
+                let ray: Ray = RL.GetScreenToWorldRay(mousePos, camera)
+                if meshHitUV(ray, model, box) is .Some(uv) {
+                    let px: i32 = ((uv.x * 512.0)).to_i32()
+                    let py: i32 = ((uv.y * 512.0)).to_i32()
+                    if paint {
+                        if ((hasLastHit && (std.f32.abs((uv.x - lastHitUV.x)) < 0.25)) && (std.f32.abs((uv.y - lastHitUV.y)) < 0.25)) {
+                            let lastPx: i32 = ((lastHitUV.x * 512.0)).to_i32()
+                            let lastPy: i32 = ((lastHitUV.y * 512.0)).to_i32()
+                            let dist: f32 = Vector2Distance(Vector2 { x: (lastPx).to_f32(), y: (lastPy).to_f32() }, Vector2 { x: (px).to_f32(), y: (py).to_f32() })
+                            let steps: i32 = (((dist / 2.0)).to_i32() + 1)
+                            let i: i32 = 0
+                            while (i <= steps) {
+                                let t: f32 = ((i).to_f32() / (steps).to_f32())
+                                RL.ImageDrawCircle(.Some(canvas), (Lerp((lastPx).to_f32(), (px).to_f32(), t)).to_i32(), (Lerp((lastPy).to_f32(), (py).to_f32(), t)).to_i32(), brushRadius, activeColor)
+                                i += 1
+                            }
+                        } else {
+                            RL.ImageDrawCircle(.Some(canvas), px, py, brushRadius, activeColor)
+                        }
+                        RL.UpdateTexture(texCanvas, .Some(pixels))
+                        lastHitUV = uv
+                        hasLastHit = true
+                    } else {
+                        activeColor = RL.GetImageColor(image, px, py)
+                        paint = true
+                        hasLastHit = false
+                    }
+                } else {
+                    hasLastHit = false
+                }
+            } else {
+                hasLastHit = false
+            }
+            RL.BeginDrawing()
+            RL.ClearBackground(Color { r: 30, g: 32, b: 40, a: 255 })
+            RL.BeginMode3D(camera)
+            RL.DrawModel(model, Vector3Zero(), 1.0, WHITE)
+            RL.DrawGrid(10, 1.0)
+            RL.EndMode3D()
+            RL.DrawRectangleRec(uiPanelRec, RL.Fade(BLACK, 0.8))
+            RL.DrawRectangleLinesEx(uiPanelRec, 2.0, DARKGRAY)
+            RL.DrawText(c"MESH UV PAINTER", 25, 22, 20, GOLD)
+            let painting = [paint]
+            let picking = [!paint]
+            if Gui.GuiToggle(rect(25.0, 55.0, 32.0), c"PAINT", mut painting) != 0 { paint = true }
+            if Gui.GuiToggle(rect(125.0, 55.0, 32.0), c"PICKER", mut picking) != 0 { paint = false }
+            RL.DrawText(c"Mesh Shape:", 25, 100, 10, LIGHTGRAY)
+            let labels = [c"SPHERE", c"CUBE", c"CYLINDER", c"TORUS"]
+            for k in 0..4 {
+                let selected = [shape == k]
+                let rec = rect(25.0 + (k % 2).to_f32() * 100.0, 120.0 + (k / 2).to_f32() * 33.0, 28.0)
+                if Gui.GuiToggle(rec, labels[k], mut selected) != 0 {
+                    RL.UnloadModel(model)
+                    shape = k
+                    model = makeShape(k, texCanvas)
+                    box = bounds(model)
+                }
+            }
+            RL.DrawText(c"Active Color:", 25, 195, 10, LIGHTGRAY)
+            RL.DrawRectangle(125, 193, 95, 20, activeColor)
+            RL.DrawRectangleLines(125, 193, 95, 20, WHITE)
+            RL.DrawText(c"Palette Swatches:", 25, 225, 10, LIGHTGRAY)
+            let i_2: i32 = 0
+            while (i_2 < 8) {
+                let swatchRec: Rectangle = Rectangle { x: (25.0 + (((i_2 % 4) * 48)).to_f32()), y: (245.0 + (((i_2 / 4) * 45)).to_f32()), width: 40.0, height: 38.0 }
+                RL.DrawRectangleRec(swatchRec, palette[i_2.to_u64()])
+                RL.DrawRectangleLinesEx(swatchRec, 1.0, WHITE)
+                if (RL.CheckCollisionPointRec(mousePos, swatchRec) && RL.IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) {
+                    activeColor = palette[i_2.to_u64()]
+                }
+                i_2 += 1
+            }
+            provide { std.mem.Arena } { RL.DrawText(galleryText(["Brush Size: ", galleryInt(brushRadius), "px"]), 25, 345, 10, LIGHTGRAY) }
+            if (Gui.GuiButton(rect(25.0, 365.0, 30.0), c"SIZE -") != 0 && (brushRadius > 2)) {
+                brushRadius -= 2
+            }
+            if (Gui.GuiButton(rect(125.0, 365.0, 30.0), c"SIZE +") != 0 && (brushRadius < 64)) {
+                brushRadius += 2
+            }
+            if Gui.GuiButton(rect(25.0, 410.0, 30.0), c"CLEAR") != 0 {
+                RL.ImageClearBackground(.Some(canvas), RAYWHITE)
+                RL.UpdateTexture(texCanvas, .Some(pixels))
+            }
+            if Gui.GuiButton(rect(125.0, 410.0, 30.0), c"FILL") != 0 {
+                RL.ImageClearBackground(.Some(canvas), activeColor)
+                RL.UpdateTexture(texCanvas, .Some(pixels))
+            }
+            RL.DrawText(c"Left click: paint / pick color   |   Right drag: orbit camera", 260, (screenHeight - 25), 10, RAYWHITE)
+            RL.DrawFPS((screenWidth - 90), 15)
+            RL.EndDrawing()
+        }
+        RL.UnloadModel(model)
+        RL.UnloadImage(image)
+        RL.MemFree(.Some(canvas))
+        RL.UnloadTexture(texCanvas)
+        RL.CloseWindow()
+        return
+    }
+}
+
+fn rect(x: f32, y: f32, height: f32) -> Rectangle {
+    Rectangle { x: x, y: y, width: 95.0, height: height }
+}
+
+fn makeShape(shape: u64, canvas: Texture) -> Model needs { RL } {
+    let mesh = match shape {
+        1 => RL.GenMeshCube(2.2, 2.2, 2.2),
+        2 => RL.GenMeshCylinder(1.2, 2.5, 24),
+        3 => RL.GenMeshTorus(0.6, 1.6, 24, 36),
+        _ => RL.GenMeshSphere(1.5, 32, 32)
+    }
+    let model = RL.LoadModelFromMesh(mesh)
+    if shape == 2 { model.transform = MatrixTranslate(0.0, -1.25, 0.0) }
+    RL.SetMaterialTexture(.Some(model.materials), MATERIAL_MAP_ALBEDO, canvas)
+    model
+}
+
+fn bounds(model: Model) -> BoundingBox needs { RL, std.Unsafe } {
+    let box = RL.GetMeshBoundingBox(std.ffi.Ptr<Mesh>.from_raw(model.meshes.raw()).read())
+    box.min = Vector3Transform(box.min, model.transform)
+    box.max = Vector3Transform(box.max, model.transform)
+    box
+}
+
+fn vertexIndex(mesh: Mesh, i: u64) -> u64 needs { std.Unsafe } {
+    if mesh.indices.is_null() { return i }
+    std.ffi.Ptr<u16>.from_raw(mesh.indices.raw()).add(i).read().to_u64()
+}
+
+fn meshHitUV(ray: Ray, model: Model, box: BoundingBox) -> Option<Vector2> needs { RL, std.Unsafe } {
+    if !RL.GetRayCollisionBox(ray, box).hit { return .None }
+    let mesh = std.ffi.Ptr<Mesh>.from_raw(model.meshes.raw()).read()
+    let vertices = std.ffi.Ptr<Vector3>.from_raw(mesh.vertices.raw())
+    let coords = std.ffi.Ptr<Vector2>.from_raw(mesh.texcoords.raw())
+    let best: Option<Vector2> = .None
+    let closest: f32 = 1000000000.0
+    for tri in 0..mesh.triangleCount.to_u64() {
+        let i = vertexIndex(mesh, tri * 3)
+        let j = vertexIndex(mesh, tri * 3 + 1)
+        let k = vertexIndex(mesh, tri * 3 + 2)
+        let a = Vector3Transform(vertices.add(i).read(), model.transform)
+        let b = Vector3Transform(vertices.add(j).read(), model.transform)
+        let c = Vector3Transform(vertices.add(k).read(), model.transform)
+        let hit = RL.GetRayCollisionTriangle(ray, a, b, c)
+        if hit.hit && hit.distance < closest {
+            closest = hit.distance
+            let w = Vector3Barycenter(hit.point, a, b, c)
+            let u = Vector2Scale(coords.add(i).read(), w.x)
+            let v = Vector2Scale(coords.add(j).read(), w.y)
+            let uv = Vector2Add(Vector2Add(u, v), Vector2Scale(coords.add(k).read(), w.z))
+            uv.x -= std.f32.floor(uv.x)
+            uv.y -= std.f32.floor(uv.y)
+            best = .Some(uv)
+        }
+    }
+    best
+}

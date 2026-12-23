@@ -1,0 +1,48 @@
+// Blood adaptation of shapes/shapes_lines_bezier.c, not the original. See RAYLIB-LICENSE.
+// Copyright (c) 2017-2025 Ramon Santamaria (@raysan5)
+namespace raylib
+
+pub fn main() {
+    provide { RL } {
+        let screenWidth: i32 = 800
+        let screenHeight: i32 = 450
+        RL.SetConfigFlags(FLAG_MSAA_4X_HINT)
+        RL.InitWindow(screenWidth, screenHeight, c"raylib [shapes] example - lines bezier")
+        let startPoint: Vector2 = Vector2 { x: 30.0, y: 30.0 }
+        let endPoint: Vector2 = Vector2 { x: ((screenWidth).to_f32() - 30.0), y: ((screenHeight).to_f32() - 30.0) }
+        let moveStartPoint: bool = false
+        let moveEndPoint: bool = false
+        RL.SetTargetFPS(60)
+        while (!RL.WindowShouldClose()) {
+            let mouse: Vector2 = RL.GetMousePosition()
+            if (RL.CheckCollisionPointCircle(mouse, startPoint, 10.0) && RL.IsMouseButtonDown(MOUSE_BUTTON_LEFT)) {
+                moveStartPoint = true
+            } else {
+                if (RL.CheckCollisionPointCircle(mouse, endPoint, 10.0) && RL.IsMouseButtonDown(MOUSE_BUTTON_LEFT)) {
+                    moveEndPoint = true
+                }
+            }
+            if moveStartPoint {
+                startPoint = mouse
+                if RL.IsMouseButtonReleased(MOUSE_BUTTON_LEFT) {
+                    moveStartPoint = false
+                }
+            }
+            if moveEndPoint {
+                endPoint = mouse
+                if RL.IsMouseButtonReleased(MOUSE_BUTTON_LEFT) {
+                    moveEndPoint = false
+                }
+            }
+            RL.BeginDrawing()
+            RL.ClearBackground(RAYWHITE)
+            RL.DrawText(c"MOVE START-END POINTS WITH MOUSE", 15, 20, 20, GRAY)
+            RL.DrawLineBezier(startPoint, endPoint, 4.0, BLUE)
+            RL.DrawCircleV(startPoint, (if RL.CheckCollisionPointCircle(mouse, startPoint, 10.0) { 14.0 } else { 8.0 }), (if moveStartPoint { RED } else { BLUE }))
+            RL.DrawCircleV(endPoint, (if RL.CheckCollisionPointCircle(mouse, endPoint, 10.0) { 14.0 } else { 8.0 }), (if moveEndPoint { RED } else { BLUE }))
+            RL.EndDrawing()
+        }
+        RL.CloseWindow()
+        return
+    }
+}

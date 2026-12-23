@@ -1,0 +1,39 @@
+// Blood adaptation of text/text_font_loading.c, not the original. See RAYLIB-LICENSE.
+// Copyright (c) 2016-2025 Ramon Santamaria (@raysan5)
+namespace raylib
+
+pub fn main() {
+    provide { RL } {
+        let screenWidth: i32 = 800
+        let screenHeight: i32 = 450
+        RL.InitWindow(screenWidth, screenHeight, c"raylib [text] example - font loading")
+        let msg: std.ffi.CStr = c"!\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHI\nJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklm\nnopqrstuvwxyz{|}~¿ÀÁÂÃÄÅÆÇÈÉÊËÌÍÎÏÐÑÒ\nÓÔÕÖ×ØÙÚÛÜÝÞßàáâãäåæçèéêëìíîïðñòóôõö\n÷øùúûüýþÿ"
+        let fontBm: Font = RL.LoadFont(c"resources/pixantiqua.fnt")
+        let fontTtf: Font = RL.LoadFontEx(c"resources/pixantiqua.ttf", 32, .None, 250)
+        RL.SetTextLineSpacing(16)
+        let useTtf: bool = false
+        RL.SetTargetFPS(60)
+        while (!RL.WindowShouldClose()) {
+            if RL.IsKeyDown(KEY_SPACE) {
+                useTtf = true
+            } else {
+                useTtf = false
+            }
+            RL.BeginDrawing()
+            RL.ClearBackground(RAYWHITE)
+            RL.DrawText(c"Hold SPACE to use TTF generated font", 20, 20, 20, LIGHTGRAY)
+            if (!useTtf) {
+                RL.DrawTextEx(fontBm, msg, Vector2 { x: 20.0, y: 100.0 }, (fontBm.baseSize).to_f32(), 2.0, MAROON)
+                RL.DrawText(c"Using BMFont (Angelcode) imported", 20, (RL.GetScreenHeight() - 30), 20, GRAY)
+            } else {
+                RL.DrawTextEx(fontTtf, msg, Vector2 { x: 20.0, y: 100.0 }, (fontTtf.baseSize).to_f32(), 2.0, LIME)
+                RL.DrawText(c"Using TTF font generated", 20, (RL.GetScreenHeight() - 30), 20, GRAY)
+            }
+            RL.EndDrawing()
+        }
+        RL.UnloadFont(fontBm)
+        RL.UnloadFont(fontTtf)
+        RL.CloseWindow()
+        return
+    }
+}

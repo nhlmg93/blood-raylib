@@ -1,0 +1,48 @@
+// Blood adaptation of textures/textures_background_scrolling.c, not the original. See RAYLIB-LICENSE.
+// Copyright (c) 2019-2025 Ramon Santamaria (@raysan5)
+namespace raylib
+
+pub fn main() {
+    provide { RL } {
+        let screenWidth: i32 = 800
+        let screenHeight: i32 = 450
+        RL.InitWindow(screenWidth, screenHeight, c"raylib [textures] example - background scrolling")
+        let texBackground: Texture = RL.LoadTexture(c"resources/cyberpunk_street_background.png")
+        let texMidground: Texture = RL.LoadTexture(c"resources/cyberpunk_street_midground.png")
+        let texForeground: Texture = RL.LoadTexture(c"resources/cyberpunk_street_foreground.png")
+        let scrollingBackground: f32 = 0.0
+        let scrollingMidground: f32 = 0.0
+        let scrollingForeground: f32 = 0.0
+        RL.SetTargetFPS(60)
+        while (!RL.WindowShouldClose()) {
+            scrollingBackground -= 0.1
+            scrollingMidground -= 0.5
+            scrollingForeground -= 1.0
+            if (scrollingBackground <= (((-texBackground.width) * 2)).to_f32()) {
+                scrollingBackground = 0.0
+            }
+            if (scrollingMidground <= (((-texMidground.width) * 2)).to_f32()) {
+                scrollingMidground = 0.0
+            }
+            if (scrollingForeground <= (((-texForeground.width) * 2)).to_f32()) {
+                scrollingForeground = 0.0
+            }
+            RL.BeginDrawing()
+            RL.ClearBackground(RL.GetColor(86787839))
+            RL.DrawTextureEx(texBackground, Vector2 { x: scrollingBackground, y: 20.0 }, 0.0, 2.0, WHITE)
+            RL.DrawTextureEx(texBackground, Vector2 { x: (((texBackground.width * 2)).to_f32() + scrollingBackground), y: 20.0 }, 0.0, 2.0, WHITE)
+            RL.DrawTextureEx(texMidground, Vector2 { x: scrollingMidground, y: 20.0 }, 0.0, 2.0, WHITE)
+            RL.DrawTextureEx(texMidground, Vector2 { x: (((texMidground.width * 2)).to_f32() + scrollingMidground), y: 20.0 }, 0.0, 2.0, WHITE)
+            RL.DrawTextureEx(texForeground, Vector2 { x: scrollingForeground, y: 70.0 }, 0.0, 2.0, WHITE)
+            RL.DrawTextureEx(texForeground, Vector2 { x: (((texForeground.width * 2)).to_f32() + scrollingForeground), y: 70.0 }, 0.0, 2.0, WHITE)
+            RL.DrawText(c"BACKGROUND SCROLLING & PARALLAX", 10, 10, 20, RED)
+            RL.DrawText(c"(c) Cyberpunk Street Environment by Luis Zuno (@ansimuz)", (screenWidth - 330), (screenHeight - 20), 10, RAYWHITE)
+            RL.EndDrawing()
+        }
+        RL.UnloadTexture(texBackground)
+        RL.UnloadTexture(texMidground)
+        RL.UnloadTexture(texForeground)
+        RL.CloseWindow()
+        return
+    }
+}

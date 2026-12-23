@@ -1,0 +1,142 @@
+// Blood adaptation of text/text_rectangle_bounds.c, not the original. See RAYLIB-LICENSE.
+// Copyright (c) 2018-2025 Vlad Adrian (@demizdor) and Ramon Santamaria (@raysan5)
+namespace raylib
+
+// Work in codepoint indices so the same indices can be used for wrapping
+// and selection. With wrapping enabled measure each line, then replay it.
+priv fn drawTextBoxedSelectable(font: Font, chars: Vec<i32>, rec: Rectangle, size: f32,
+    spacing: f32, wrap: bool, tint: Color, selectStart: i32, selectLength: i32,
+    selectTint: Color, selectBack: Color) needs { RL } {
+    let scale = size/font.baseSize.to_f32()
+    let lineHeight = size*1.5
+    let x: f32 = 0.0
+    let y: f32 = 0.0
+    let measuring = wrap
+    let startLine: i32 = -1
+    let endLine: i32 = -1
+    let i: i32 = 0
+    let length = chars.len().to_i32()
+    while i < length {
+        let cp = chars[i.to_u64()]
+        let width: f32 = 0.0
+        if cp != '\n' {
+            let advance = RL.GetGlyphInfo(font, cp).advanceX
+            width = if advance == 0 { RL.GetGlyphAtlasRec(font, cp).width*scale } else { advance.to_f32()*scale }
+            if i+1 < length { width += spacing }
+        }
+        if measuring {
+            if cp == ' ' || cp == '\t' || cp == '\n' { endLine = i }
+            if x + width > rec.width {
+                if endLine < 1 { endLine = i }
+                if i == endLine { endLine -= 1 }
+                if startLine+1 == endLine { endLine = i-1 }
+                if endLine <= startLine { endLine = startLine+1 }
+                measuring = false
+            } else if i+1 == length || cp == '\n' {
+                endLine = i
+                measuring = false
+            }
+            if !measuring {
+                x = 0.0
+                i = startLine
+                width = 0.0
+            }
+        } else {
+            if !wrap && (cp == '\n' || x + width > rec.width) {
+                y += lineHeight
+                x = 0.0
+            }
+            if cp != '\n' {
+                if y + size > rec.height { break }
+                let selected = selectStart >= 0 && i >= selectStart && i < selectStart+selectLength
+                if selected {
+                    RL.DrawRectangleRec(Rectangle { x: rec.x+x-1.0, y: rec.y+y, width: width, height: size }, selectBack)
+                }
+                if cp != ' ' && cp != '\t' {
+                    RL.DrawTextCodepoint(font, cp, Vector2 { x: rec.x+x, y: rec.y+y }, size, if selected { selectTint } else { tint })
+                }
+            }
+            if wrap && i == endLine {
+                y += lineHeight
+                x = 0.0
+                startLine = endLine
+                endLine = -1
+                width = 0.0
+                measuring = true
+            }
+        }
+        if x != 0.0 || cp != ' ' { x += width }
+        i += 1
+    }
+}
+
+pub fn main() {
+    provide { RL } {
+        let screenWidth: i32 = 800
+        let screenHeight: i32 = 450
+        RL.InitWindow(screenWidth, screenHeight, c"raylib [text] example - rectangle bounds")
+        let text = "Text cannot escape\tthis container\t...word wrap also works when active so here's a long text for testing.\n\nLorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore et dolore magna aliqua. Nec ullamcorper sit amet risus nullam eget felis eget."
+        let chars: Vec<i32> = []
+        for cp in text.chars() { chars.push(cp.to_i32()) }
+        let resizing: bool = false
+        let wordWrap: bool = true
+        let container: Rectangle = Rectangle { x: 25.0, y: 25.0, width: ((screenWidth).to_f32() - 50.0), height: ((screenHeight).to_f32() - 250.0) }
+        let resizer: Rectangle = Rectangle { x: ((container.x + container.width) - 17.0), y: ((container.y + container.height) - 17.0), width: 14.0, height: 14.0 }
+        let minWidth: f32 = 60.0
+        let minHeight: f32 = 60.0
+        let maxWidth: f32 = ((screenWidth).to_f32() - 50.0)
+        let maxHeight: f32 = ((screenHeight).to_f32() - 160.0)
+        let lastMouse: Vector2 = Vector2 { x: 0.0, y: 0.0 }
+        let borderColor: Color = MAROON
+        let font: Font = RL.GetFontDefault()
+        RL.SetTargetFPS(60)
+        while (!RL.WindowShouldClose()) {
+            if RL.IsKeyPressed(KEY_SPACE) {
+                wordWrap = (!wordWrap)
+            }
+            let mouse: Vector2 = RL.GetMousePosition()
+            if RL.CheckCollisionPointRec(mouse, container) {
+                borderColor = RL.Fade(MAROON, 0.4)
+            } else {
+                if (!resizing) {
+                    borderColor = MAROON
+                }
+            }
+            if resizing {
+                if RL.IsMouseButtonReleased(MOUSE_BUTTON_LEFT) {
+                    resizing = false
+                }
+                let width: f32 = (container.width + (mouse.x - lastMouse.x))
+                container.width = (if (width > minWidth) { (if (width < maxWidth) { width } else { maxWidth }) } else { minWidth })
+                let height: f32 = (container.height + (mouse.y - lastMouse.y))
+                container.height = (if (height > minHeight) { (if (height < maxHeight) { height } else { maxHeight }) } else { minHeight })
+            } else {
+                if (RL.IsMouseButtonDown(MOUSE_BUTTON_LEFT) && RL.CheckCollisionPointRec(mouse, resizer)) {
+                    resizing = true
+                }
+            }
+            resizer.x = ((container.x + container.width) - 17.0)
+            resizer.y = ((container.y + container.height) - 17.0)
+            lastMouse = mouse
+            RL.BeginDrawing()
+            RL.ClearBackground(RAYWHITE)
+            RL.DrawRectangleLinesEx(container, 3.0, borderColor)
+            let bounds = Rectangle { x: container.x+4.0, y: container.y+4.0, width: container.width-4.0, height: container.height-4.0 }
+            drawTextBoxedSelectable(font, chars, bounds, 20.0, 2.0, wordWrap, GRAY, 0, 0, WHITE, WHITE)
+            RL.DrawRectangleRec(resizer, borderColor)
+            RL.DrawRectangle(0, (screenHeight - 54), screenWidth, 54, GRAY)
+            RL.DrawRectangleRec(Rectangle { x: 382.0, y: ((screenHeight).to_f32() - 34.0), width: 12.0, height: 12.0 }, MAROON)
+            RL.DrawText(c"Word Wrap: ", 313, (screenHeight - 115), 20, BLACK)
+            if wordWrap {
+                RL.DrawText(c"ON", 447, (screenHeight - 115), 20, RED)
+            } else {
+                RL.DrawText(c"OFF", 447, (screenHeight - 115), 20, BLACK)
+            }
+            RL.DrawText(c"Press [SPACE] to toggle word wrap", 218, (screenHeight - 86), 20, GRAY)
+            RL.DrawText(c"Click hold & drag the    to resize the container", 155, (screenHeight - 38), 20, RAYWHITE)
+            RL.EndDrawing()
+        }
+        RL.CloseWindow()
+        return
+    }
+}

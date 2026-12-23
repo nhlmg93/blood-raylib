@@ -1,0 +1,159 @@
+// Blood adaptation of core/core_keyboard_testbed.c, not the original. See RAYLIB-LICENSE.
+// Copyright (c) 2026 Ramon Santamaria (@raysan5)
+namespace raylib
+
+// Labels deliberately follow the example's US layout, not the current OS layout.
+priv struct KeyCap {
+    code: i32
+    label: std.ffi.CStr
+    width: f32
+}
+
+priv fn drawRow(keys: [KeyCap], y: f32, height: f32) needs { RL } {
+    let x: f32 = 26.0
+    for i in 0..keys.len() {
+        let bounds = Rectangle { x: x, y: y, width: keys[i].width, height: height }
+        let code = keys[i].code
+        if code == KEY_NULL {
+            RL.DrawRectangleLinesEx(bounds, 2.0, LIGHTGRAY)
+        } else {
+            let color = if RL.IsKeyDown(code) { MAROON } else { DARKGRAY }
+            RL.DrawRectangleLinesEx(bounds, 2.0, color)
+            RL.DrawText(keys[i].label, x.to_i32() + 4, y.to_i32() + 4, 10, color)
+        }
+        if RL.CheckCollisionPointRec(RL.GetMousePosition(), bounds) {
+            RL.DrawRectangleRec(bounds, RL.Fade(RED, 0.2))
+            RL.DrawRectangleLinesEx(bounds, 3.0, RED)
+        }
+        x += keys[i].width + 4.0
+    }
+}
+
+pub fn main() {
+    provide { RL } {
+        RL.InitWindow(800, 450, c"raylib [core] example - keyboard testbed")
+        RL.SetExitKey(KEY_NULL)
+        let row1: [KeyCap; 15] = [
+            KeyCap { code: KEY_ESCAPE, label: c"ESC", width: 45.0 },
+            KeyCap { code: KEY_F1, label: c"F1", width: 45.0 },
+            KeyCap { code: KEY_F2, label: c"F2", width: 45.0 },
+            KeyCap { code: KEY_F3, label: c"F3", width: 45.0 },
+            KeyCap { code: KEY_F4, label: c"F4", width: 45.0 },
+            KeyCap { code: KEY_F5, label: c"F5", width: 45.0 },
+            KeyCap { code: KEY_F6, label: c"F6", width: 45.0 },
+            KeyCap { code: KEY_F7, label: c"F7", width: 45.0 },
+            KeyCap { code: KEY_F8, label: c"F8", width: 45.0 },
+            KeyCap { code: KEY_F9, label: c"F9", width: 45.0 },
+            KeyCap { code: KEY_F10, label: c"F10", width: 45.0 },
+            KeyCap { code: KEY_F11, label: c"F11", width: 45.0 },
+            KeyCap { code: KEY_F12, label: c"F12", width: 45.0 },
+            KeyCap { code: KEY_PRINT_SCREEN, label: c"PRINTSCR", width: 62.0 },
+            KeyCap { code: KEY_PAUSE, label: c"PAUSE", width: 45.0 },
+        ]
+        let row2: [KeyCap; 15] = [
+            KeyCap { code: KEY_GRAVE, label: c"`", width: 25.0 },
+            KeyCap { code: KEY_ONE, label: c"1", width: 45.0 },
+            KeyCap { code: KEY_TWO, label: c"2", width: 45.0 },
+            KeyCap { code: KEY_THREE, label: c"3", width: 45.0 },
+            KeyCap { code: KEY_FOUR, label: c"4", width: 45.0 },
+            KeyCap { code: KEY_FIVE, label: c"5", width: 45.0 },
+            KeyCap { code: KEY_SIX, label: c"6", width: 45.0 },
+            KeyCap { code: KEY_SEVEN, label: c"7", width: 45.0 },
+            KeyCap { code: KEY_EIGHT, label: c"8", width: 45.0 },
+            KeyCap { code: KEY_NINE, label: c"9", width: 45.0 },
+            KeyCap { code: KEY_ZERO, label: c"0", width: 45.0 },
+            KeyCap { code: KEY_MINUS, label: c"-", width: 45.0 },
+            KeyCap { code: KEY_EQUAL, label: c"=", width: 45.0 },
+            KeyCap { code: KEY_BACKSPACE, label: c"BACK", width: 82.0 },
+            KeyCap { code: KEY_DELETE, label: c"DEL", width: 45.0 },
+        ]
+        let row3: [KeyCap; 15] = [
+            KeyCap { code: KEY_TAB, label: c"TAB", width: 50.0 },
+            KeyCap { code: KEY_Q, label: c"Q", width: 45.0 },
+            KeyCap { code: KEY_W, label: c"W", width: 45.0 },
+            KeyCap { code: KEY_E, label: c"E", width: 45.0 },
+            KeyCap { code: KEY_R, label: c"R", width: 45.0 },
+            KeyCap { code: KEY_T, label: c"T", width: 45.0 },
+            KeyCap { code: KEY_Y, label: c"Y", width: 45.0 },
+            KeyCap { code: KEY_U, label: c"U", width: 45.0 },
+            KeyCap { code: KEY_I, label: c"I", width: 45.0 },
+            KeyCap { code: KEY_O, label: c"O", width: 45.0 },
+            KeyCap { code: KEY_P, label: c"P", width: 45.0 },
+            KeyCap { code: KEY_LEFT_BRACKET, label: c"[", width: 45.0 },
+            KeyCap { code: KEY_RIGHT_BRACKET, label: c"]", width: 45.0 },
+            KeyCap { code: KEY_BACKSLASH, label: c"\\", width: 57.0 },
+            KeyCap { code: KEY_INSERT, label: c"INS", width: 45.0 },
+        ]
+        let row4: [KeyCap; 14] = [
+            KeyCap { code: KEY_CAPS_LOCK, label: c"CAPS", width: 68.0 },
+            KeyCap { code: KEY_A, label: c"A", width: 45.0 },
+            KeyCap { code: KEY_S, label: c"S", width: 45.0 },
+            KeyCap { code: KEY_D, label: c"D", width: 45.0 },
+            KeyCap { code: KEY_F, label: c"F", width: 45.0 },
+            KeyCap { code: KEY_G, label: c"G", width: 45.0 },
+            KeyCap { code: KEY_H, label: c"H", width: 45.0 },
+            KeyCap { code: KEY_J, label: c"J", width: 45.0 },
+            KeyCap { code: KEY_K, label: c"K", width: 45.0 },
+            KeyCap { code: KEY_L, label: c"L", width: 45.0 },
+            KeyCap { code: KEY_SEMICOLON, label: c";", width: 45.0 },
+            KeyCap { code: KEY_APOSTROPHE, label: c"'", width: 45.0 },
+            KeyCap { code: KEY_ENTER, label: c"ENTER", width: 88.0 },
+            KeyCap { code: KEY_PAGE_UP, label: c"PGUP", width: 45.0 },
+        ]
+        let row5: [KeyCap; 14] = [
+            KeyCap { code: KEY_LEFT_SHIFT, label: c"LSHIFT", width: 80.0 },
+            KeyCap { code: KEY_Z, label: c"Z", width: 45.0 },
+            KeyCap { code: KEY_X, label: c"X", width: 45.0 },
+            KeyCap { code: KEY_C, label: c"C", width: 45.0 },
+            KeyCap { code: KEY_V, label: c"V", width: 45.0 },
+            KeyCap { code: KEY_B, label: c"B", width: 45.0 },
+            KeyCap { code: KEY_N, label: c"N", width: 45.0 },
+            KeyCap { code: KEY_M, label: c"M", width: 45.0 },
+            KeyCap { code: KEY_COMMA, label: c",", width: 45.0 },
+            KeyCap { code: KEY_PERIOD, label: c".", width: 45.0 },
+            KeyCap { code: KEY_SLASH, label: c"/", width: 45.0 },
+            KeyCap { code: KEY_RIGHT_SHIFT, label: c"RSHIFT", width: 76.0 },
+            KeyCap { code: KEY_UP, label: c"UP", width: 45.0 },
+            KeyCap { code: KEY_PAGE_DOWN, label: c"PGDOWN", width: 45.0 },
+        ]
+        let row6: [KeyCap; 11] = [
+            KeyCap { code: KEY_LEFT_CONTROL, label: c"LCTRL", width: 80.0 },
+            KeyCap { code: KEY_LEFT_SUPER, label: c"WIN", width: 45.0 },
+            KeyCap { code: KEY_LEFT_ALT, label: c"LALT", width: 45.0 },
+            KeyCap { code: KEY_SPACE, label: c"SPACE", width: 208.0 },
+            KeyCap { code: KEY_RIGHT_ALT, label: c"ALTGR", width: 45.0 },
+            KeyCap { code: 162, label: c"", width: 45.0 },
+            KeyCap { code: KEY_NULL, label: c"", width: 45.0 },
+            KeyCap { code: KEY_RIGHT_CONTROL, label: c"RCTRL", width: 60.0 },
+            KeyCap { code: KEY_LEFT, label: c"LEFT", width: 45.0 },
+            KeyCap { code: KEY_DOWN, label: c"DOWN", width: 45.0 },
+            KeyCap { code: KEY_RIGHT, label: c"RIGHT", width: 45.0 },
+        ]
+        RL.SetTargetFPS(60)
+        while !RL.WindowShouldClose() {
+            let code = RL.GetKeyPressed()
+            if code > 0 {
+                provide { std.mem.Arena } {
+                    RL.TraceLog(LOG_INFO, galleryText(["KEYBOARD TESTBED: KEY PRESSED:    $code"]))
+                }
+            }
+            let ch = RL.GetCharPressed()
+            if ch > 0 {
+                provide { std.mem.Arena } {
+                    RL.TraceLog(LOG_INFO, galleryText(["KEYBOARD TESTBED: CHAR PRESSED:   ", galleryChar(ch), " ($ch)"]))
+                }
+            }
+            RL.BeginDrawing()
+            RL.ClearBackground(RAYWHITE)
+            RL.DrawText(c"KEYBOARD LAYOUT: ENG-US", 26, 38, 20, LIGHTGRAY)
+            drawRow(row1, 80.0, 30.0)
+            drawRow(row2, 114.0, 38.0)
+            drawRow(row3, 156.0, 38.0)
+            drawRow(row4, 198.0, 38.0)
+            drawRow(row5, 240.0, 38.0)
+            drawRow(row6, 282.0, 38.0)
+            RL.EndDrawing()
+        }
+        RL.CloseWindow()
+    }
+}

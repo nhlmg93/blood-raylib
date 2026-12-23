@@ -1,0 +1,100 @@
+// Blood adaptation of shapes/shapes_recursive_tree.c, not the original. See RAYLIB-LICENSE.
+// Copyright (c) 2025 Jopestpe (@jopestpe)
+namespace raylib
+
+@derive(Copy)
+priv struct Branch {
+    start: Vector2
+    tip: Vector2
+    angle: f32
+    length: f32
+}
+
+priv fn makeBranch(start: Vector2, angle: f32, length: f32) -> Branch {
+    let tip = Vector2 { x: start.x + length*std.f32.sin(angle), y: start.y - length*std.f32.cos(angle) }
+    Branch { start: start, tip: tip, angle: angle, length: length }
+}
+
+pub fn main() {
+    provide { RL, Gui } {
+        let screenWidth: i32 = 800
+        let screenHeight: i32 = 450
+        RL.InitWindow(screenWidth, screenHeight, c"raylib [shapes] example - recursive tree")
+        let start: Vector2 = Vector2 { x: (((screenWidth).to_f32() / 2.0) - 125.0), y: (screenHeight).to_f32() }
+        let angle: f32 = 40.0
+        let thick: f32 = 1.0
+        let treeDepth: f32 = 10.0
+        let branchDecay: f32 = 0.66
+        let length: f32 = 120.0
+        let bezier: bool = false
+        let branches: Vec<Branch> = []
+        RL.SetTargetFPS(60)
+        while (!RL.WindowShouldClose()) {
+            let theta: f32 = (angle * (3.1415927 / 180.0))
+            let maxBranches: i32 = (std.f32.pow(2.0, std.f32.floor(treeDepth))).to_i32()
+            branches.clear()
+            branches.push(makeBranch(start, 0.0, length))
+            let i: u64 = 0
+            while i < branches.len() {
+                let branch = branches[i]
+                let nextLength = branch.length*branchDecay
+                if branches.len() < maxBranches.to_u64() && nextLength >= 2.0 {
+                    branches.push(makeBranch(branch.tip, branch.angle + theta, nextLength))
+                    branches.push(makeBranch(branch.tip, branch.angle - theta, nextLength))
+                }
+                i += 1
+            }
+            RL.BeginDrawing()
+            RL.ClearBackground(RAYWHITE)
+            for branch in branches {
+                if bezier {
+                    RL.DrawLineBezier(branch.start, branch.tip, thick, RED)
+                } else {
+                    RL.DrawLineEx(branch.start, branch.tip, thick, RED)
+                }
+            }
+            RL.DrawLine(580, 0, 580, RL.GetScreenHeight(), Color { r: 218, g: 218, b: 218, a: 255 })
+            RL.DrawRectangle(580, 0, RL.GetScreenWidth(), RL.GetScreenHeight(), Color { r: 232, g: 232, b: 232, a: 255 })
+            let _ = provide { std.mem.Arena } { {
+                let state0: [f32; 1] = [angle]
+                let result = Gui.GuiSliderBar(Rectangle { x: 640.0, y: 40.0, width: 120.0, height: 20.0 }, .Some(c"Angle"), .Some(galleryText([std.text.fmt_f64_fixed_ties_even((angle).to_f64(), 0)])), mut state0, 0.0, 180.0)
+                angle = state0[0]
+                result
+            } }
+            let _ = provide { std.mem.Arena } { {
+                let state0: [f32; 1] = [length]
+                let result = Gui.GuiSliderBar(Rectangle { x: 640.0, y: 70.0, width: 120.0, height: 20.0 }, .Some(c"Length"), .Some(galleryText([std.text.fmt_f64_fixed_ties_even((length).to_f64(), 0)])), mut state0, 12.0, 240.0)
+                length = state0[0]
+                result
+            } }
+            let _ = provide { std.mem.Arena } { {
+                let state0: [f32; 1] = [branchDecay]
+                let result = Gui.GuiSliderBar(Rectangle { x: 640.0, y: 100.0, width: 120.0, height: 20.0 }, .Some(c"Decay"), .Some(galleryText([std.text.fmt_f64_fixed_ties_even((branchDecay).to_f64(), 2)])), mut state0, 0.1, 0.78)
+                branchDecay = state0[0]
+                result
+            } }
+            let _ = provide { std.mem.Arena } { {
+                let state0: [f32; 1] = [treeDepth]
+                let result = Gui.GuiSliderBar(Rectangle { x: 640.0, y: 130.0, width: 120.0, height: 20.0 }, .Some(c"Depth"), .Some(galleryText([std.text.fmt_f64_fixed_ties_even((treeDepth).to_f64(), 0)])), mut state0, 1.0, 10.0)
+                treeDepth = state0[0]
+                result
+            } }
+            let _ = provide { std.mem.Arena } { {
+                let state0: [f32; 1] = [thick]
+                let result = Gui.GuiSliderBar(Rectangle { x: 640.0, y: 160.0, width: 120.0, height: 20.0 }, .Some(c"Thick"), .Some(galleryText([std.text.fmt_f64_fixed_ties_even((thick).to_f64(), 0)])), mut state0, 1.0, 8.0)
+                thick = state0[0]
+                result
+            } }
+            let _ = {
+                let state0: [bool; 1] = [bezier]
+                let result = Gui.GuiCheckBox(Rectangle { x: 640.0, y: 190.0, width: 20.0, height: 20.0 }, c"Bezier", mut state0)
+                bezier = state0[0]
+                result
+            }
+            RL.DrawFPS(10, 10)
+            RL.EndDrawing()
+        }
+        RL.CloseWindow()
+        return
+    }
+}

@@ -1,0 +1,58 @@
+// Blood adaptation of shapes/shapes_rectangle_scaling.c, not the original. See RAYLIB-LICENSE.
+// Copyright (c) 2018-2025 Vlad Adrian (@demizdor) and Ramon Santamaria (@raysan5)
+namespace raylib
+
+pub fn main() {
+    provide { RL } {
+        let screenWidth: i32 = 800
+        let screenHeight: i32 = 450
+        RL.InitWindow(screenWidth, screenHeight, c"raylib [shapes] example - rectangle scaling")
+        let rec: Rectangle = Rectangle { x: 100.0, y: 100.0, width: 200.0, height: 80.0 }
+        let mousePosition: Vector2 = Vector2 { x: 0.0, y: 0.0 }
+        let mouseScaleReady: bool = false
+        let mouseScaleMode: bool = false
+        RL.SetTargetFPS(60)
+        while (!RL.WindowShouldClose()) {
+            mousePosition = RL.GetMousePosition()
+            if RL.CheckCollisionPointRec(mousePosition, Rectangle { x: ((rec.x + rec.width) - 12.0), y: ((rec.y + rec.height) - 12.0), width: 12.0, height: 12.0 }) {
+                mouseScaleReady = true
+                if RL.IsMouseButtonPressed(MOUSE_BUTTON_LEFT) {
+                    mouseScaleMode = true
+                }
+            } else {
+                mouseScaleReady = false
+            }
+            if mouseScaleMode {
+                mouseScaleReady = true
+                rec.width = (mousePosition.x - rec.x)
+                rec.height = (mousePosition.y - rec.y)
+                if (rec.width < 12.0) {
+                    rec.width = 12.0
+                }
+                if (rec.height < 12.0) {
+                    rec.height = 12.0
+                }
+                if (rec.width > ((RL.GetScreenWidth()).to_f32() - rec.x)) {
+                    rec.width = ((RL.GetScreenWidth()).to_f32() - rec.x)
+                }
+                if (rec.height > ((RL.GetScreenHeight()).to_f32() - rec.y)) {
+                    rec.height = ((RL.GetScreenHeight()).to_f32() - rec.y)
+                }
+                if RL.IsMouseButtonReleased(MOUSE_BUTTON_LEFT) {
+                    mouseScaleMode = false
+                }
+            }
+            RL.BeginDrawing()
+            RL.ClearBackground(RAYWHITE)
+            RL.DrawText(c"Scale rectangle dragging from bottom-right corner!", 10, 10, 20, GRAY)
+            RL.DrawRectangleRec(rec, RL.Fade(GREEN, 0.5))
+            if mouseScaleReady {
+                RL.DrawRectangleLinesEx(rec, 1.0, RED)
+                RL.DrawTriangle(Vector2 { x: ((rec.x + rec.width) - 12.0), y: (rec.y + rec.height) }, Vector2 { x: (rec.x + rec.width), y: (rec.y + rec.height) }, Vector2 { x: (rec.x + rec.width), y: ((rec.y + rec.height) - 12.0) }, RED)
+            }
+            RL.EndDrawing()
+        }
+        RL.CloseWindow()
+        return
+    }
+}

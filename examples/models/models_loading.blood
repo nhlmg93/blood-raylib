@@ -1,0 +1,100 @@
+// Blood adaptation of models/models_loading.c, not the original. See RAYLIB-LICENSE.
+// Copyright (c) 2014-2025 Ramon Santamaria (@raysan5)
+namespace raylib
+
+fn slot_maps(owner: Material, index: i32) -> std.ffi.MutPtr<MaterialMap> needs { std.Unsafe } {
+    assert index >= 0 && index < 12 && !owner.maps.is_null()
+    std.ffi.MutPtr<MaterialMap>.from_raw(owner.maps.raw()).add(index.to_u64())
+}
+
+fn slot_materials(owner: Model, index: i32) -> std.ffi.MutPtr<Material> needs { std.Unsafe } {
+    assert index >= 0 && index < owner.materialCount && !owner.materials.is_null()
+    std.ffi.MutPtr<Material>.from_raw(owner.materials.raw()).add(index.to_u64())
+}
+
+fn set_MaterialMap_texture(slot: std.ffi.MutPtr<MaterialMap>, next: Texture) needs { std.Unsafe } {
+    let current = slot.read()
+    current.texture = next
+    slot.write(current)
+}
+
+fn slot_meshes(owner: Model, index: i32) -> std.ffi.MutPtr<Mesh> needs { std.Unsafe } {
+    assert index >= 0 && index < owner.meshCount && !owner.meshes.is_null()
+    std.ffi.MutPtr<Mesh>.from_raw(owner.meshes.raw()).add(index.to_u64())
+}
+
+pub fn main() {
+    provide { RL, std.Unsafe, Buffer } {
+        let screenWidth: i32 = 800
+        let screenHeight: i32 = 450
+        RL.InitWindow(screenWidth, screenHeight, c"raylib [models] example - loading")
+        let camera: Camera3D = Camera3D { position: Vector3 { x: 0.0, y: 0.0, z: 0.0 }, target: Vector3 { x: 0.0, y: 0.0, z: 0.0 }, up: Vector3 { x: 0.0, y: 0.0, z: 0.0 }, fovy: 0.0, projection: 0 }
+        camera.position = Vector3 { x: 50.0, y: 50.0, z: 50.0 }
+        camera.target = Vector3 { x: 0.0, y: 12.0, z: 0.0 }
+        camera.up = Vector3 { x: 0.0, y: 1.0, z: 0.0 }
+        camera.fovy = 45.0
+        camera.projection = CAMERA_PERSPECTIVE
+        let model: Model = RL.LoadModel(c"resources/models/obj/castle.obj")
+        let texture: Texture = RL.LoadTexture(c"resources/models/obj/castle_diffuse.png")
+        set_MaterialMap_texture(slot_maps(slot_materials(model, 0).read(), MATERIAL_MAP_ALBEDO), texture)
+        let position: Vector3 = Vector3 { x: 0.0, y: 0.0, z: 0.0 }
+        let bounds: BoundingBox = RL.GetMeshBoundingBox(slot_meshes(model, 0).read())
+        let selected: bool = false
+        RL.SetTargetFPS(60)
+        while (!RL.WindowShouldClose()) {
+            let cameras_17 = [camera]
+            Buffer.UpdateCamera(mut cameras_17, CAMERA_ORBITAL)
+            camera = cameras_17[0]
+            if RL.IsFileDropped() {
+                let dropped = RL.LoadDroppedFiles()
+                if dropped.count == 1 {
+                    // Borrow the path only until UnloadDroppedFiles.
+                    let path = std.ffi.Ptr<std.ffi.CStr>.from_raw(dropped.paths.raw()).read()
+                    if (((((RL.IsFileExtension(path, c".obj") || RL.IsFileExtension(path, c".gltf")) || RL.IsFileExtension(path, c".glb")) || RL.IsFileExtension(path, c".vox")) || RL.IsFileExtension(path, c".iqm")) || RL.IsFileExtension(path, c".m3d")) {
+                        RL.UnloadModel(model)
+                        model = RL.LoadModel(path)
+                        set_MaterialMap_texture(slot_maps(slot_materials(model, 0).read(), MATERIAL_MAP_ALBEDO), texture)
+                        bounds = RL.GetMeshBoundingBox(slot_meshes(model, 0).read())
+                        camera.position.x = (bounds.max.x + 10.0)
+                        camera.position.y = (bounds.max.y + 10.0)
+                        camera.position.z = (bounds.max.z + 10.0)
+                    } else {
+                        if RL.IsFileExtension(path, c".png") {
+                            RL.UnloadTexture(texture)
+                            texture = RL.LoadTexture(path)
+                            set_MaterialMap_texture(slot_maps(slot_materials(model, 0).read(), MATERIAL_MAP_ALBEDO), texture)
+                        }
+                    }
+                }
+                RL.UnloadDroppedFiles(dropped)
+            }
+            if RL.IsMouseButtonPressed(MOUSE_BUTTON_LEFT) {
+                if RL.GetRayCollisionBox(RL.GetScreenToWorldRay(RL.GetMousePosition(), camera), bounds).hit {
+                    selected = (!selected)
+                } else {
+                    selected = false
+                }
+            }
+            RL.BeginDrawing()
+            RL.ClearBackground(RAYWHITE)
+            RL.BeginMode3D(camera)
+            RL.DrawModel(model, position, 1.0, WHITE)
+            RL.DrawGrid(20, 10.0)
+            if selected {
+                RL.DrawBoundingBox(bounds, GREEN)
+            }
+            RL.EndMode3D()
+            RL.DrawText(c"Drag & drop model to load mesh/texture.", 10, (RL.GetScreenHeight() - 20), 10, DARKGRAY)
+            if selected {
+                RL.DrawText(c"MODEL SELECTED", (RL.GetScreenWidth() - 110), 10, 10, GREEN)
+            }
+            RL.DrawText(c"(c) Castle 3D model by Alberto Cano", (screenWidth - 200), (screenHeight - 20), 10, GRAY)
+            RL.DrawFPS(10, 10)
+            RL.EndDrawing()
+        }
+        RL.UnloadTexture(texture)
+        RL.UnloadModel(model)
+        RL.CloseWindow()
+        return
+    }
+}

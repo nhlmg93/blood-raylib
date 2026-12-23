@@ -1,0 +1,38 @@
+// Blood adaptation of core/core_input_multitouch.c, not the original. See RAYLIB-LICENSE.
+// Copyright (c) 2019-2025 Berni (@Berni8k) and Ramon Santamaria (@raysan5)
+namespace raylib
+
+pub fn main() {
+    provide { RL } {
+        let screenWidth: i32 = 800
+        let screenHeight: i32 = 450
+        RL.InitWindow(screenWidth, screenHeight, c"raylib [core] example - input multitouch")
+        let touchPositions: [Vector2; 10] = [Vector2 { x: 0.0, y: 0.0 }; 10]
+        RL.SetTargetFPS(60)
+        while (!RL.WindowShouldClose()) {
+            let tCount: i32 = RL.GetTouchPointCount()
+            if (tCount > 10) {
+                tCount = 10
+            }
+            let i: i32 = 0
+            while (i < tCount) {
+                touchPositions[i.to_u64()] = RL.GetTouchPosition(i)
+                i += 1
+            }
+            RL.BeginDrawing()
+            RL.ClearBackground(RAYWHITE)
+            let i_2: i32 = 0
+            while (i_2 < tCount) {
+                if ((touchPositions[i_2.to_u64()].x > 0.0) && (touchPositions[i_2.to_u64()].y > 0.0)) {
+                    RL.DrawCircleV(touchPositions[i_2.to_u64()], 34.0, ORANGE)
+                    provide { std.mem.Arena } { RL.DrawText(galleryText([galleryInt(i_2)]), ((touchPositions[i_2.to_u64()].x).to_i32() - 10), ((touchPositions[i_2.to_u64()].y).to_i32() - 70), 40, BLACK) }
+                }
+                i_2 += 1
+            }
+            RL.DrawText(c"touch the screen at multiple locations to get multiple balls", 10, 10, 20, DARKGRAY)
+            RL.EndDrawing()
+        }
+        RL.CloseWindow()
+        return
+    }
+}

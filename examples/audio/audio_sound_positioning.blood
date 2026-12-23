@@ -1,0 +1,50 @@
+// Blood adaptation of audio/audio_sound_positioning.c, not the original. See RAYLIB-LICENSE.
+// Copyright (c) 2025 Le Juez Victor (@Bigfoot71)
+namespace raylib
+
+fn setSoundPosition(listener: Camera3D, sound: Sound, position: Vector3) needs { RL } {
+    let direction = Vector3Subtract(position, listener.position)
+    let attenuation = 1.0 / (1.0 + Vector3Length(direction))
+    let unit = Vector3Normalize(direction)
+    let forward = Vector3Normalize(Vector3Subtract(listener.target, listener.position))
+    let right = Vector3Normalize(Vector3CrossProduct(forward, listener.up))
+    let facing = Vector3DotProduct(forward, unit)
+    if facing < 0.0 { attenuation *= 1.0 + facing * 0.5 }
+    RL.SetSoundVolume(sound, attenuation)
+    RL.SetSoundPan(sound, Vector3DotProduct(unit, right))
+}
+
+pub fn main() {
+    provide { RL, Buffer } {
+        let screenWidth: i32 = 800
+        let screenHeight: i32 = 450
+        RL.InitWindow(screenWidth, screenHeight, c"raylib [audio] example - sound positioning")
+        RL.InitAudioDevice()
+        let sound: Sound = RL.LoadSound(c"resources/coin.wav")
+        let camera: Camera3D = Camera3D { position: Vector3 { x: 0.0, y: 5.0, z: 5.0 }, target: Vector3 { x: 0.0, y: 0.0, z: 0.0 }, up: Vector3 { x: 0.0, y: 1.0, z: 0.0 }, fovy: 60.0, projection: CAMERA_PERSPECTIVE }
+        RL.DisableCursor()
+        RL.SetTargetFPS(60)
+        while (!RL.WindowShouldClose()) {
+            let cameras_9 = [camera]
+            Buffer.UpdateCamera(mut cameras_9, CAMERA_FREE)
+            camera = cameras_9[0]
+            let th: f32 = (RL.GetTime()).to_f32()
+            let spherePos: Vector3 = Vector3 { x: (5.0 * std.f32.cos(th)), y: 0.0, z: (5.0 * std.f32.sin(th)) }
+            setSoundPosition(camera, sound, spherePos)
+            if (!RL.IsSoundPlaying(sound)) {
+                RL.PlaySound(sound)
+            }
+            RL.BeginDrawing()
+            RL.ClearBackground(RAYWHITE)
+            RL.BeginMode3D(camera)
+            RL.DrawGrid(10, 2.0)
+            RL.DrawSphere(spherePos, 0.5, RED)
+            RL.EndMode3D()
+            RL.EndDrawing()
+        }
+        RL.UnloadSound(sound)
+        RL.CloseAudioDevice()
+        RL.CloseWindow()
+        return
+    }
+}

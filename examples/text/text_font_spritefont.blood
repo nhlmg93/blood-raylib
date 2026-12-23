@@ -1,0 +1,35 @@
+// Blood adaptation of text/text_font_spritefont.c, not the original. See RAYLIB-LICENSE.
+// Copyright (c) 2014-2025 Ramon Santamaria (@raysan5)
+namespace raylib
+
+fn as_f32_from_i32(v: i32) -> f32 { v.to_f32() }
+pub fn main() {
+    provide { RL } {
+        let screenWidth: i32 = 800
+        let screenHeight: i32 = 450
+        RL.InitWindow(screenWidth, screenHeight, c"raylib [text] example - font spritefont")
+        let msg1: std.ffi.CStr = c"THIS IS A custom SPRITE FONT..."
+        let msg2: std.ffi.CStr = c"...and this is ANOTHER CUSTOM font..."
+        let msg3: std.ffi.CStr = c"...and a THIRD one! GREAT! :D"
+        let font1: Font = RL.LoadFont(c"resources/custom_mecha.png")
+        let font2: Font = RL.LoadFont(c"resources/custom_alagard.png")
+        let font3: Font = RL.LoadFont(c"resources/custom_jupiter_crash.png")
+        let fontPosition1: Vector2 = Vector2 { x: (((screenWidth).to_f32() / 2.0) - (RL.MeasureTextEx(font1, msg1, (font1.baseSize).to_f32(), as_f32_from_i32((-3))).x / 2.0)), y: ((((screenHeight).to_f32() / 2.0) - ((font1.baseSize).to_f32() / 2.0)) - 80.0) }
+        let fontPosition2: Vector2 = Vector2 { x: (((screenWidth).to_f32() / 2.0) - (RL.MeasureTextEx(font2, msg2, (font2.baseSize).to_f32(), (-2.0)).x / 2.0)), y: ((((screenHeight).to_f32() / 2.0) - ((font2.baseSize).to_f32() / 2.0)) - 10.0) }
+        let fontPosition3: Vector2 = Vector2 { x: (((screenWidth).to_f32() / 2.0) - (RL.MeasureTextEx(font3, msg3, (font3.baseSize).to_f32(), 2.0).x / 2.0)), y: ((((screenHeight).to_f32() / 2.0) - ((font3.baseSize).to_f32() / 2.0)) + 50.0) }
+        RL.SetTargetFPS(60)
+        while (!RL.WindowShouldClose()) {
+            RL.BeginDrawing()
+            RL.ClearBackground(RAYWHITE)
+            RL.DrawTextEx(font1, msg1, fontPosition1, (font1.baseSize).to_f32(), as_f32_from_i32((-3)), WHITE)
+            RL.DrawTextEx(font2, msg2, fontPosition2, (font2.baseSize).to_f32(), as_f32_from_i32((-2)), WHITE)
+            RL.DrawTextEx(font3, msg3, fontPosition3, (font3.baseSize).to_f32(), 2.0, WHITE)
+            RL.EndDrawing()
+        }
+        RL.UnloadFont(font1)
+        RL.UnloadFont(font2)
+        RL.UnloadFont(font3)
+        RL.CloseWindow()
+        return
+    }
+}

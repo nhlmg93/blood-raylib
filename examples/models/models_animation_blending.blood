@@ -1,0 +1,251 @@
+// Blood adaptation of models/models_animation_blending.c, not the original. See RAYLIB-LICENSE.
+// Example contributed by Kirandeep (@Kirandeep-Singh-Khehra) and reviewed by Ramon Santamaria (@raysan5)
+// Copyright (c) 2024-2026 Kirandeep (@Kirandeep-Singh-Khehra) and Ramon Santamaria (@raysan5)
+namespace raylib
+
+fn slot_materials(owner: Model, index: i32) -> std.ffi.MutPtr<Material> needs { std.Unsafe } {
+    assert index >= 0 && index < owner.materialCount && !owner.materials.is_null()
+    std.ffi.MutPtr<Material>.from_raw(owner.materials.raw()).add(index.to_u64())
+}
+
+fn set_Material_shader(slot: std.ffi.MutPtr<Material>, next: Shader) needs { std.Unsafe } {
+    let current = slot.read()
+    current.shader = next
+    slot.write(current)
+}
+
+// Raylib fills a single count and owns the returned array until UnloadModelAnimations.
+extern service AnimationLoader {
+    fn LoadModelAnimations(path: std.ffi.CStr, @ptr mut count: [i32]) -> Option<std.ffi.MutPtr<u8>> = "LoadModelAnimations"
+}
+
+fn animationName(animation: ModelAnimation) -> str {
+    let bytes: Vec<u8> = []
+    for i in 0..32 {
+        let ch = animation.name[i]
+        if ch == 0 { break }
+        bytes.push(((ch.to_i32() + 256) % 256).to_u8())
+    }
+    std.text.from_utf8(bytes) ?? ""
+}
+
+pub fn main() {
+    provide { RL, Gui, AnimationLoader, std.Unsafe, Buffer } {
+        let screenWidth: i32 = 800
+        let screenHeight: i32 = 450
+        RL.InitWindow(screenWidth, screenHeight, c"raylib [models] example - animation blending")
+        let camera: Camera3D = Camera3D { position: Vector3 { x: 0.0, y: 0.0, z: 0.0 }, target: Vector3 { x: 0.0, y: 0.0, z: 0.0 }, up: Vector3 { x: 0.0, y: 0.0, z: 0.0 }, fovy: 0.0, projection: 0 }
+        camera.position = Vector3 { x: 6.0, y: 6.0, z: 6.0 }
+        camera.target = Vector3 { x: 0.0, y: 2.0, z: 0.0 }
+        camera.up = Vector3 { x: 0.0, y: 1.0, z: 0.0 }
+        camera.fovy = 45.0
+        camera.projection = CAMERA_PERSPECTIVE
+        let model: Model = RL.LoadModel(c"resources/models/gltf/robot.glb")
+        let position: Vector3 = Vector3 { x: 0.0, y: 0.0, z: 0.0 }
+        let skinningShader: Shader = RL.LoadShader(c"resources/shaders/glsl330/skinning.vs", c"resources/shaders/glsl330/skinning.fs")
+        let i: i32 = 0
+        while (i < model.materialCount) {
+            set_Material_shader(slot_materials(model, i), skinningShader)
+            i += 1
+        }
+        let count: [i32; 1] = [0]
+        let .Some(storage) = AnimationLoader.LoadModelAnimations(c"resources/models/gltf/robot.glb", mut count) else {
+            RL.UnloadModel(model)
+            RL.UnloadShader(skinningShader)
+            RL.CloseWindow()
+            return
+        }
+        let animCount = count[0]
+        let animations = std.ffi.MutPtr<ModelAnimation>.from_raw(storage.raw())
+        let anims: Vec<ModelAnimation> = []
+        for iAnim in 0..animCount.to_u64() {
+            anims.push(animations.add(iAnim).read())
+        }
+        let currentAnimPlaying: i32 = 0
+        let nextAnimToPlay: i32 = 1
+        let animTransition: bool = false
+        let animIndex0: i32 = 10
+        let animCurrentFrame0: f32 = 0.0
+        let animFrameSpeed0: f32 = 0.5
+        let animIndex1: i32 = 6
+        let animCurrentFrame1: f32 = 0.0
+        let animFrameSpeed1: f32 = 0.5
+        let animBlendFactor: f32 = 0.0
+        let animBlendTime: f32 = 2.0
+        let animBlendTimeCounter: f32 = 0.0
+        let animPause: bool = false
+        let names: Vec<str> = []
+        for index in 0..anims.len() { names.push(animationName(anims[index])) }
+        let choices = std.text.join(names, ";")
+        let dropdownEditMode0: bool = false
+        let dropdownEditMode1: bool = false
+        let animFrameProgress0: f32 = 0.0
+        let animFrameProgress1: f32 = 0.0
+        let animBlendProgress: f32 = 0.0
+        RL.SetTargetFPS(60)
+        while (!RL.WindowShouldClose()) {
+            let cameras = [camera]
+            Buffer.UpdateCamera(mut cameras, CAMERA_ORBITAL)
+            camera = cameras[0]
+            if RL.IsKeyPressed(KEY_P) {
+                animPause = (!animPause)
+            }
+            if ((!animPause) && (animCount > 0)) {
+                if (RL.IsKeyPressed(KEY_SPACE) && (!animTransition)) {
+                    if (currentAnimPlaying == 0) {
+                        nextAnimToPlay = 1
+                        animCurrentFrame1 = 0.0
+                    } else {
+                        nextAnimToPlay = 0
+                        animCurrentFrame0 = 0.0
+                    }
+                    animTransition = true
+                    animBlendTimeCounter = 0.0
+                    animBlendFactor = 0.0
+                }
+                if animTransition {
+                    animCurrentFrame0 += animFrameSpeed0
+                    if (animCurrentFrame0 >= (anims[animIndex0.to_u64()].keyframeCount).to_f32()) {
+                        animCurrentFrame0 = 0.0
+                    }
+                    animCurrentFrame1 += animFrameSpeed1
+                    if (animCurrentFrame1 >= (anims[animIndex1.to_u64()].keyframeCount).to_f32()) {
+                        animCurrentFrame1 = 0.0
+                    }
+                    animBlendFactor = (animBlendTimeCounter / animBlendTime)
+                    animBlendTimeCounter += RL.GetFrameTime()
+                    animBlendProgress = animBlendFactor
+                    if (nextAnimToPlay == 1) {
+                        RL.UpdateModelAnimationEx(model, anims[animIndex0.to_u64()], animCurrentFrame0, anims[animIndex1.to_u64()], animCurrentFrame1, animBlendFactor)
+                    } else {
+                        RL.UpdateModelAnimationEx(model, anims[animIndex1.to_u64()], animCurrentFrame1, anims[animIndex0.to_u64()], animCurrentFrame0, animBlendFactor)
+                    }
+                    if (animBlendFactor > 1.0) {
+                        if (currentAnimPlaying == 0) {
+                            animCurrentFrame0 = 0.0
+                        } else {
+                            if (currentAnimPlaying == 1) {
+                                animCurrentFrame1 = 0.0
+                            }
+                        }
+                        currentAnimPlaying = nextAnimToPlay
+                        animBlendFactor = 0.0
+                        animTransition = false
+                        animBlendTimeCounter = 0.0
+                    }
+                } else {
+                    if (currentAnimPlaying == 0) {
+                        animCurrentFrame0 += animFrameSpeed0
+                        if (animCurrentFrame0 >= (anims[animIndex0.to_u64()].keyframeCount).to_f32()) {
+                            animCurrentFrame0 = 0.0
+                        }
+                        RL.UpdateModelAnimation(model, anims[animIndex0.to_u64()], animCurrentFrame0)
+                    } else {
+                        if (currentAnimPlaying == 1) {
+                            animCurrentFrame1 += animFrameSpeed1
+                            if (animCurrentFrame1 >= (anims[animIndex1.to_u64()].keyframeCount).to_f32()) {
+                                animCurrentFrame1 = 0.0
+                            }
+                            RL.UpdateModelAnimation(model, anims[animIndex1.to_u64()], animCurrentFrame1)
+                        }
+                    }
+                }
+            }
+            animFrameProgress0 = animCurrentFrame0
+            animFrameProgress1 = animCurrentFrame1
+            RL.BeginDrawing()
+            RL.ClearBackground(RAYWHITE)
+            RL.BeginMode3D(camera)
+            RL.DrawModel(model, position, 1.0, WHITE)
+            RL.DrawGrid(10, 1.0)
+            RL.EndMode3D()
+            if animTransition {
+                RL.DrawText(c"ANIM TRANSITION BLENDING!", 170, 50, 30, BLUE)
+            }
+            if dropdownEditMode0 {
+                Gui.GuiDisable()
+            }
+            let _ = provide { std.mem.Arena } { {
+                let state0: [f32; 1] = [animFrameSpeed0]
+                let result = Gui.GuiSlider(Rectangle { x: 10.0, y: 38.0, width: 160.0, height: 12.0 }, .None, .Some(galleryText(["x", std.text.fmt_f64_fixed_ties_even((animFrameSpeed0).to_f64(), 1)])), mut state0, 0.1, 2.0)
+                animFrameSpeed0 = state0[0]
+                result
+            } }
+            Gui.GuiEnable()
+            if dropdownEditMode1 {
+                Gui.GuiDisable()
+            }
+            let _ = provide { std.mem.Arena } { {
+                let state0: [f32; 1] = [animFrameSpeed1]
+                let result = Gui.GuiSlider(Rectangle { x: ((RL.GetScreenWidth()).to_f32() - 170.0), y: 38.0, width: 160.0, height: 12.0 }, .Some(galleryText([std.text.fmt_f64_fixed_ties_even((animFrameSpeed1).to_f64(), 1), "x"])), .None, mut state0, 0.1, 2.0)
+                animFrameSpeed1 = state0[0]
+                result
+            } }
+            Gui.GuiEnable()
+            Gui.GuiSetStyle(GUI_DROPDOWNBOX, GUI_DROPDOWN_ITEMS_SPACING, 1)
+            if ({
+                let state0: [i32; 1] = [animIndex0]
+                let result = provide { std.mem.Arena } { Gui.GuiDropdownBox(Rectangle { x: 10.0, y: 10.0, width: 160.0, height: 24.0 }, galleryText([choices.clone()]), mut state0, dropdownEditMode0) }
+                animIndex0 = state0[0]
+                result
+            } != 0) {
+                dropdownEditMode0 = (!dropdownEditMode0)
+            }
+            if (nextAnimToPlay == 1) {
+                Gui.GuiSetStyle(GUI_PROGRESSBAR, GUI_PROGRESS_SIDE, 0)
+            } else {
+                Gui.GuiSetStyle(GUI_PROGRESSBAR, GUI_PROGRESS_SIDE, 1)
+            }
+            let _ = {
+                let state0: [f32; 1] = [animBlendProgress]
+                let result = Gui.GuiProgressBar(Rectangle { x: 180.0, y: 14.0, width: 440.0, height: 16.0 }, .None, .None, mut state0, 0.0, 1.0)
+                animBlendProgress = state0[0]
+                result
+            }
+            Gui.GuiSetStyle(GUI_PROGRESSBAR, GUI_PROGRESS_SIDE, 0)
+            if ({
+                let state0: [i32; 1] = [animIndex1]
+                let result = provide { std.mem.Arena } { Gui.GuiDropdownBox(Rectangle { x: ((RL.GetScreenWidth()).to_f32() - 170.0), y: 10.0, width: 160.0, height: 24.0 }, galleryText([choices.clone()]), mut state0, dropdownEditMode1) }
+                animIndex1 = state0[0]
+                result
+            } != 0) {
+                dropdownEditMode1 = (!dropdownEditMode1)
+            }
+            Gui.GuiSetStyle(GUI_LABEL, GUI_TEXT_ALIGNMENT, GUI_TEXT_ALIGN_CENTER)
+            Gui.GuiSetStyle(GUI_DEFAULT, GUI_TEXT_SIZE, (Gui.GuiGetFont().baseSize * 2))
+            let _ = Gui.GuiLabel(Rectangle { x: 0.0, y: ((RL.GetScreenHeight()).to_f32() - 100.0), width: (RL.GetScreenWidth()).to_f32(), height: 40.0 }, c"PRESS SPACE to START BLENDING")
+            Gui.GuiSetStyle(GUI_DEFAULT, GUI_TEXT_SIZE, Gui.GuiGetFont().baseSize)
+            Gui.GuiSetStyle(GUI_LABEL, GUI_TEXT_ALIGNMENT, GUI_TEXT_ALIGN_LEFT)
+            if (animCount > 0) {
+                let _ = provide { std.mem.Arena } { {
+                    let state0: [f32; 1] = [animFrameProgress0]
+                    let result = Gui.GuiProgressBar(Rectangle { x: 60.0, y: ((RL.GetScreenHeight()).to_f32() - 60.0), width: ((RL.GetScreenWidth()).to_f32() - 180.0), height: 20.0 }, .Some(c"ANIM 0"), .Some(galleryText(["FRAME: ", std.text.fmt_f64_fixed_ties_even((animFrameProgress0).to_f64(), 2), " / ", galleryInt(anims[animIndex0.to_u64()].keyframeCount)])), mut state0, 0.0, (anims[animIndex0.to_u64()].keyframeCount).to_f32())
+                    animFrameProgress0 = state0[0]
+                    result
+                } }
+                let i_3: i32 = 0
+                while (i_3 < anims[animIndex0.to_u64()].keyframeCount) {
+                    RL.DrawRectangle((60 + (((((RL.GetScreenWidth() - 180)).to_f32() / (anims[animIndex0.to_u64()].keyframeCount).to_f32()) * (i_3).to_f32())).to_i32()), (RL.GetScreenHeight() - 60), 1, 20, BLUE)
+                    i_3 += 1
+                }
+                let _ = provide { std.mem.Arena } { {
+                    let state0: [f32; 1] = [animFrameProgress1]
+                    let result = Gui.GuiProgressBar(Rectangle { x: 60.0, y: ((RL.GetScreenHeight()).to_f32() - 30.0), width: ((RL.GetScreenWidth()).to_f32() - 180.0), height: 20.0 }, .Some(c"ANIM 1"), .Some(galleryText(["FRAME: ", std.text.fmt_f64_fixed_ties_even((animFrameProgress1).to_f64(), 2), " / ", galleryInt(anims[animIndex1.to_u64()].keyframeCount)])), mut state0, 0.0, (anims[animIndex1.to_u64()].keyframeCount).to_f32())
+                    animFrameProgress1 = state0[0]
+                    result
+                } }
+                let i_4: i32 = 0
+                while (i_4 < anims[animIndex1.to_u64()].keyframeCount) {
+                    RL.DrawRectangle((60 + (((((RL.GetScreenWidth() - 180)).to_f32() / (anims[animIndex1.to_u64()].keyframeCount).to_f32()) * (i_4).to_f32())).to_i32()), (RL.GetScreenHeight() - 30), 1, 20, BLUE)
+                    i_4 += 1
+                }
+            }
+            RL.EndDrawing()
+        }
+        RL.UnloadModelAnimations(.Some(storage), animCount)
+        RL.UnloadModel(model)
+        RL.UnloadShader(skinningShader)
+        RL.CloseWindow()
+        return
+    }
+}

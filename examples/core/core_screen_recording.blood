@@ -1,0 +1,107 @@
+// Blood adaptation of raylib 6.0 core/core_screen_recording.c, not the original.
+// Copyright (c) 2025 Ramon Santamaria (@raysan5). zlib/libpng; see RAYLIB-LICENSE.
+namespace raylib
+
+// Direct bindings to msf_gif.h v2.2, distributed with the raylib example.
+@repr(C) @derive(Copy)
+struct MsfGifResult {
+    data: std.ffi.Ptr<u8>
+    dataSize: u64
+    allocSize: u64
+    contextPointer: std.ffi.MutPtr<u8>
+}
+
+extern service Gif {
+    fn begin(@ptr mut state: [u64], width: i32, height: i32) -> i32 = "msf_gif_begin"
+    fn frame(@ptr mut state: [u64], pixels: std.ffi.MutPtr<u8>, delay: i32, depth: i32, pitch: i32) -> i32 = "msf_gif_frame"
+    fn finish(@ptr mut state: [u64]) -> MsfGifResult = "msf_gif_end"
+    fn free(move result: MsfGifResult) = "msf_gif_free"
+}
+
+extern service StringGetApplicationDirectory {
+    fn GetApplicationDirectory() -> std.ffi.CStr = "GetApplicationDirectory"
+}
+
+pub fn main() {
+    provide { RL, Gif, StringGetApplicationDirectory } {
+        let screenWidth: i32 = 800
+        let screenHeight: i32 = 450
+        RL.InitWindow(screenWidth, screenHeight, c"raylib [core] example - screen recording")
+        let gifRecording = false
+        let gifFrameCounter: u32 = 0
+        let gifRecordFramerate: u32 = 5
+        // Opaque MsfGifState in msf_gif v2.2 on 64-bit targets: 128 bytes, aligned to 8.
+        // The default allocator requires a zero-initialized context.
+        let gifState: [u64; 16] = [0; 16]
+
+        let middle = screenHeight.to_f32() / 2.0
+        let frequency: f32 = 2.0 * 3.1415927 / 1.5
+        let circlePosition = Vector2 { x: 0.0, y: middle }
+        let timeCounter: f32 = 0.0
+        let sinePoints: [Vector2; 256] = [Vector2 { x: 0.0, y: 0.0 }; 256]
+        for i in 0..256 {
+            sinePoints[i].x = (i.to_i32() * RL.GetScreenWidth()).to_f32() / 180.0
+            sinePoints[i].y = middle + 150.0 * std.f32.sin(frequency * (1.0 / 60.0) * i.to_f32())
+        }
+        RL.SetTargetFPS(60)
+        while !RL.WindowShouldClose() {
+            timeCounter += RL.GetFrameTime()
+            circlePosition.x += RL.GetScreenWidth().to_f32() / 180.0
+            circlePosition.y = middle + 150.0 * std.f32.sin(frequency * timeCounter)
+            if circlePosition.x > screenWidth.to_f32() {
+                circlePosition.x = 0.0
+                circlePosition.y = middle
+                timeCounter = 0.0
+            }
+
+            if RL.IsKeyDown(KEY_LEFT_CONTROL) && RL.IsKeyPressed(KEY_R) {
+                if gifRecording {
+                    gifRecording = false
+                    let result = Gif.finish(mut gifState)
+                    if !result.data.is_null() && result.dataSize <= 2147483647 {
+                        let directory = StringGetApplicationDirectory.GetApplicationDirectory().to_str() ?? ""
+                        let _ = provide { std.mem.Arena } {
+                            let path = galleryText([directory, "/screenrecording.gif"])
+                            RL.SaveFileData(path, .Some(result.data), result.dataSize.to_i32())
+                        }
+                    }
+                    Gif.free(result)
+                    RL.TraceLog(LOG_INFO, c"Finish animated GIF recording")
+                } else {
+                    gifRecording = true
+                    gifFrameCounter = 0
+                    let _ = Gif.begin(mut gifState, RL.GetRenderWidth(), RL.GetRenderHeight())
+                    RL.TraceLog(LOG_INFO, c"Start animated GIF recording")
+                }
+            }
+            if gifRecording {
+                gifFrameCounter += 1
+                if gifFrameCounter > gifRecordFramerate {
+                    let screen = RL.LoadImageFromScreen()
+                    // Preserve the example's truncation before division (zero centiseconds).
+                    let delay = ((1.0 / 60.0) * gifRecordFramerate.to_f32()).to_i32() / 10
+                    let _ = Gif.frame(mut gifState, screen.data, delay, 16, screen.width * 4)
+                    gifFrameCounter = 0
+                    RL.UnloadImage(screen)
+                }
+            }
+
+            RL.BeginDrawing()
+            RL.ClearBackground(RAYWHITE)
+            for i in 0..255 {
+                RL.DrawLineV(sinePoints[i], sinePoints[i + 1], MAROON)
+                RL.DrawCircleV(sinePoints[i], 3.0, MAROON)
+            }
+            RL.DrawCircleV(circlePosition, 30.0, RED)
+            RL.DrawFPS(10, 10)
+            RL.EndDrawing()
+        }
+        // Closing the window discards any unfinished recording.
+        if gifRecording {
+            let result = Gif.finish(mut gifState)
+            Gif.free(result)
+        }
+        RL.CloseWindow()
+        return
+    }
+}

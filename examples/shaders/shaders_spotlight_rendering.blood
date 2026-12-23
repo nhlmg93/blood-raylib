@@ -1,0 +1,150 @@
+// Blood adaptation of shaders/shaders_spotlight_rendering.c, not the original. See RAYLIB-LICENSE.
+// Copyright (c) 2019-2025 Chris Camacho (@chriscamacho) and Ramon Santamaria (@raysan5)
+namespace raylib
+
+extern service Fragment {
+    fn LoadShader(vertex: Option<std.ffi.Ptr<u8>>, fragment: std.ffi.CStr) -> Shader = "LoadShader"
+}
+
+@derive(Copy)
+priv struct Spot {
+    position: Vector2
+    speed: Vector2
+    inner: f32
+    radius: f32
+    positionLoc: i32
+    innerLoc: i32
+    radiusLoc: i32
+}
+
+
+extern service Uniform {
+    fn set_f32(move shader: Shader, location: i32, @ptr data: [f32], kind: i32) = "SetShaderValue"
+    fn set_Vector2(move shader: Shader, location: i32, @ptr data: [Vector2], kind: i32) = "SetShaderValue"
+}
+
+@derive(Copy)
+priv struct Star {
+    position: Vector2
+    speed: Vector2
+}
+
+priv fn resetStar() -> Star needs { RL } {
+    let center = Vector2 { x: RL.GetScreenWidth().to_f32()/2.0, y: RL.GetScreenHeight().to_f32()/2.0 }
+    let speed = Vector2 { x: 0.0, y: 0.0 }
+    // Preserve the original condition: any nonzero x velocity passes.
+    while speed.x == 0.0 && std.f32.abs(speed.y) <= 1.0 {
+        speed.x = RL.GetRandomValue(-1000, 1000).to_f32()/100.0
+        speed.y = RL.GetRandomValue(-1000, 1000).to_f32()/100.0
+    }
+    Star { position: Vector2Add(center, Vector2Scale(speed, 8.0)), speed: speed }
+}
+
+priv fn updateStar(star: Star) -> Star needs { RL } {
+    let pos = Vector2Add(star.position, star.speed)
+    if pos.x < 0.0 || pos.x > RL.GetScreenWidth().to_f32() || pos.y < 0.0 || pos.y > RL.GetScreenHeight().to_f32() {
+        return resetStar()
+    }
+    Star { position: pos, speed: star.speed }
+}
+
+pub fn main() {
+    provide { RL, Fragment, Uniform } {
+        let screenWidth: i32 = 800
+        let screenHeight: i32 = 450
+        RL.InitWindow(screenWidth, screenHeight, c"raylib [shaders] example - spotlight rendering")
+        RL.HideCursor()
+        let texRay: Texture = RL.LoadTexture(c"resources/raysan.png")
+        let zero = Vector2 { x: 0.0, y: 0.0 }
+        let stars = [Star { position: zero, speed: zero }; 400]
+        for n in 0..400 { stars[n] = resetStar() }
+        // Advance the entire field before the first frame.
+        for step in 0..(screenWidth/2).to_u64() {
+            for n in 0..400 { stars[n] = updateStar(stars[n]) }
+        }
+        let frameCounter: i32 = 0
+        let shdrSpot: Shader = Fragment.LoadShader(.None, c"resources/shaders/glsl330/spotlight.fs")
+        let spots: [Spot; 3] = [Spot { position: Vector2 { x: 0.0, y: 0.0 }, speed: Vector2 { x: 0.0, y: 0.0 }, inner: 0.0, radius: 0.0, positionLoc: 0, innerLoc: 0, radiusLoc: 0 }; 3]
+        let positions = [c"spots[0].pos", c"spots[1].pos", c"spots[2].pos"]
+        let inners = [c"spots[0].inner", c"spots[1].inner", c"spots[2].inner"]
+        let radii = [c"spots[0].radius", c"spots[1].radius", c"spots[2].radius"]
+        for i in 0..3 {
+            spots[i].positionLoc = RL.GetShaderLocation(shdrSpot, positions[i])
+            spots[i].innerLoc = RL.GetShaderLocation(shdrSpot, inners[i])
+            spots[i].radiusLoc = RL.GetShaderLocation(shdrSpot, radii[i])
+        }
+        let wLoc: i32 = RL.GetShaderLocation(shdrSpot, c"screenWidth")
+        let sw: f32 = (RL.GetScreenWidth()).to_f32()
+        Uniform.set_f32(shdrSpot, wLoc, [sw], SHADER_UNIFORM_FLOAT)
+        let i_2: i32 = 0
+        while (i_2 < 3) {
+            spots[i_2.to_u64()].position.x = (RL.GetRandomValue(64, (screenWidth - 64))).to_f32()
+            spots[i_2.to_u64()].position.y = (RL.GetRandomValue(64, (screenHeight - 64))).to_f32()
+            spots[i_2.to_u64()].speed = Vector2 { x: 0.0, y: 0.0 }
+            while ((std.f64.abs((spots[i_2.to_u64()].speed.x).to_f64()) + std.f64.abs((spots[i_2.to_u64()].speed.y).to_f64())) < 2.0) {
+                spots[i_2.to_u64()].speed.x = ((RL.GetRandomValue((-400), 40)).to_f32() / 25.0)
+                spots[i_2.to_u64()].speed.y = ((RL.GetRandomValue((-400), 40)).to_f32() / 25.0)
+            }
+            spots[i_2.to_u64()].inner = (28.0 * ((i_2 + 1)).to_f32())
+            spots[i_2.to_u64()].radius = (48.0 * ((i_2 + 1)).to_f32())
+            Uniform.set_Vector2(shdrSpot, spots[i_2.to_u64()].positionLoc, [spots[i_2.to_u64()].position], SHADER_UNIFORM_VEC2)
+            Uniform.set_f32(shdrSpot, spots[i_2.to_u64()].innerLoc, [spots[i_2.to_u64()].inner], SHADER_UNIFORM_FLOAT)
+            Uniform.set_f32(shdrSpot, spots[i_2.to_u64()].radiusLoc, [spots[i_2.to_u64()].radius], SHADER_UNIFORM_FLOAT)
+            i_2 += 1
+        }
+        RL.SetTargetFPS(60)
+        while (!RL.WindowShouldClose()) {
+            frameCounter += 1
+            for n in 0..400 { stars[n] = updateStar(stars[n]) }
+            let i_3: i32 = 0
+            while (i_3 < 3) {
+                if (i_3 == 0) {
+                    let mp: Vector2 = RL.GetMousePosition()
+                    spots[i_3.to_u64()].position.x = mp.x
+                    spots[i_3.to_u64()].position.y = ((screenHeight).to_f32() - mp.y)
+                } else {
+                    spots[i_3.to_u64()].position.x += spots[i_3.to_u64()].speed.x
+                    spots[i_3.to_u64()].position.y += spots[i_3.to_u64()].speed.y
+                    if (spots[i_3.to_u64()].position.x < 64.0) {
+                        spots[i_3.to_u64()].speed.x = (-spots[i_3.to_u64()].speed.x)
+                    }
+                    if (spots[i_3.to_u64()].position.x > ((screenWidth - 64)).to_f32()) {
+                        spots[i_3.to_u64()].speed.x = (-spots[i_3.to_u64()].speed.x)
+                    }
+                    if (spots[i_3.to_u64()].position.y < 64.0) {
+                        spots[i_3.to_u64()].speed.y = (-spots[i_3.to_u64()].speed.y)
+                    }
+                    if (spots[i_3.to_u64()].position.y > ((screenHeight - 64)).to_f32()) {
+                        spots[i_3.to_u64()].speed.y = (-spots[i_3.to_u64()].speed.y)
+                    }
+                }
+                Uniform.set_Vector2(shdrSpot, spots[i_3.to_u64()].positionLoc, [spots[i_3.to_u64()].position], SHADER_UNIFORM_VEC2)
+                i_3 += 1
+            }
+            RL.BeginDrawing()
+            RL.ClearBackground(DARKBLUE)
+            let n_4: i32 = 0
+            while (n_4 < 400) {
+                RL.DrawRectangle((stars[n_4.to_u64()].position.x).to_i32(), (stars[n_4.to_u64()].position.y).to_i32(), 2, 2, WHITE)
+                n_4 += 1
+            }
+            let i_4: i32 = 0
+            while (i_4 < 16) {
+                RL.DrawTexture(texRay, ((((((screenWidth).to_f32() / 2.0)).to_f64() + (std.f64.cos(((((frameCounter + (i_4 * 8))).to_f32() / 51.45)).to_f64()) * (((screenWidth).to_f32() / 2.2)).to_f64())) - 32.0)).to_i32(), (((((screenHeight).to_f32() / 2.0)).to_f64() + (std.f64.sin(((((frameCounter + (i_4 * 8))).to_f32() / 17.87)).to_f64()) * (((screenHeight).to_f32() / 4.2)).to_f64()))).to_i32(), WHITE)
+                i_4 += 1
+            }
+            RL.BeginShaderMode(shdrSpot)
+            RL.DrawRectangle(0, 0, screenWidth, screenHeight, WHITE)
+            RL.EndShaderMode()
+            RL.DrawFPS(10, 10)
+            RL.DrawText(c"Move the mouse!", 10, 30, 20, GREEN)
+            RL.DrawText(c"Pitch Black", (((screenWidth).to_f32() * 0.2)).to_i32(), (screenHeight / 2), 20, GREEN)
+            RL.DrawText(c"Dark", (((screenWidth).to_f32() * 0.66)).to_i32(), (screenHeight / 2), 20, GREEN)
+            RL.EndDrawing()
+        }
+        RL.UnloadTexture(texRay)
+        RL.UnloadShader(shdrSpot)
+        RL.CloseWindow()
+        return
+    }
+}

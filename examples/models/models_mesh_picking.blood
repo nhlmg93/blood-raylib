@@ -1,0 +1,158 @@
+// Blood adaptation of models/models_mesh_picking.c, not the original. See RAYLIB-LICENSE.
+// Copyright (c) 2017-2025 Joel Davis (@joeld42) and Ramon Santamaria (@raysan5)
+namespace raylib
+
+fn slot_maps(owner: Material, index: i32) -> std.ffi.MutPtr<MaterialMap> needs { std.Unsafe } {
+    assert index >= 0 && index < 12 && !owner.maps.is_null()
+    std.ffi.MutPtr<MaterialMap>.from_raw(owner.maps.raw()).add(index.to_u64())
+}
+
+fn slot_materials(owner: Model, index: i32) -> std.ffi.MutPtr<Material> needs { std.Unsafe } {
+    assert index >= 0 && index < owner.materialCount && !owner.materials.is_null()
+    std.ffi.MutPtr<Material>.from_raw(owner.materials.raw()).add(index.to_u64())
+}
+
+fn set_MaterialMap_texture(slot: std.ffi.MutPtr<MaterialMap>, next: Texture) needs { std.Unsafe } {
+    let current = slot.read()
+    current.texture = next
+    slot.write(current)
+}
+
+fn slot_meshes(owner: Model, index: i32) -> std.ffi.MutPtr<Mesh> needs { std.Unsafe } {
+    assert index >= 0 && index < owner.meshCount && !owner.meshes.is_null()
+    std.ffi.MutPtr<Mesh>.from_raw(owner.meshes.raw()).add(index.to_u64())
+}
+
+pub fn main() {
+    provide { RL, std.Unsafe, Buffer } {
+        let screenWidth: i32 = 800
+        let screenHeight: i32 = 450
+        RL.InitWindow(screenWidth, screenHeight, c"raylib [models] example - mesh picking")
+        let camera: Camera3D = Camera3D { position: Vector3 { x: 0.0, y: 0.0, z: 0.0 }, target: Vector3 { x: 0.0, y: 0.0, z: 0.0 }, up: Vector3 { x: 0.0, y: 0.0, z: 0.0 }, fovy: 0.0, projection: 0 }
+        camera.position = Vector3 { x: 20.0, y: 20.0, z: 20.0 }
+        camera.target = Vector3 { x: 0.0, y: 8.0, z: 0.0 }
+        camera.up = Vector3 { x: 0.0, y: 1.6, z: 0.0 }
+        camera.fovy = 45.0
+        camera.projection = CAMERA_PERSPECTIVE
+        let ray: Ray = Ray { position: Vector3 { x: 0.0, y: 0.0, z: 0.0 }, direction: Vector3 { x: 0.0, y: 0.0, z: 0.0 } }
+        let tower: Model = RL.LoadModel(c"resources/models/obj/turret.obj")
+        let texture: Texture = RL.LoadTexture(c"resources/models/obj/turret_diffuse.png")
+        set_MaterialMap_texture(slot_maps(slot_materials(tower, 0).read(), MATERIAL_MAP_ALBEDO), texture)
+        let towerPos: Vector3 = Vector3 { x: 0.0, y: 0.0, z: 0.0 }
+        let towerBBox: BoundingBox = RL.GetMeshBoundingBox(slot_meshes(tower, 0).read())
+        let g0: Vector3 = Vector3 { x: (-50.0), y: 0.0, z: (-50.0) }
+        let g1: Vector3 = Vector3 { x: (-50.0), y: 0.0, z: 50.0 }
+        let g2: Vector3 = Vector3 { x: 50.0, y: 0.0, z: 50.0 }
+        let g3: Vector3 = Vector3 { x: 50.0, y: 0.0, z: (-50.0) }
+        let ta: Vector3 = Vector3 { x: (-25.0), y: 0.5, z: 0.0 }
+        let tb: Vector3 = Vector3 { x: (-4.0), y: 2.5, z: 1.0 }
+        let tc: Vector3 = Vector3 { x: (-8.0), y: 6.5, z: 0.0 }
+        let bary: Vector3 = Vector3 { x: 0.0, y: 0.0, z: 0.0 }
+        let sp: Vector3 = Vector3 { x: (-30.0), y: 5.0, z: 5.0 }
+        let sr: f32 = 4.0
+        RL.SetTargetFPS(60)
+        while (!RL.WindowShouldClose()) {
+            if RL.IsCursorHidden() {
+                let cameras_28 = [camera]
+                Buffer.UpdateCamera(mut cameras_28, CAMERA_FIRST_PERSON)
+                camera = cameras_28[0]
+            }
+            if RL.IsMouseButtonPressed(MOUSE_BUTTON_RIGHT) {
+                if RL.IsCursorHidden() {
+                    RL.EnableCursor()
+                } else {
+                    RL.DisableCursor()
+                }
+            }
+            let collision: RayCollision = RayCollision { hit: false, distance: 0.0, point: Vector3 { x: 0.0, y: 0.0, z: 0.0 }, normal: Vector3 { x: 0.0, y: 0.0, z: 0.0 } }
+            let hitObjectName: std.ffi.CStr = c"None"
+            collision.distance = 340282346999999984391321947108527833088.0
+            collision.hit = false
+            let cursorColor: Color = WHITE
+            ray = RL.GetScreenToWorldRay(RL.GetMousePosition(), camera)
+            let groundHitInfo: RayCollision = RL.GetRayCollisionQuad(ray, g0, g1, g2, g3)
+            if (groundHitInfo.hit && (groundHitInfo.distance < collision.distance)) {
+                collision = groundHitInfo
+                cursorColor = GREEN
+                hitObjectName = c"Ground"
+            }
+            let triHitInfo: RayCollision = RL.GetRayCollisionTriangle(ray, ta, tb, tc)
+            if (triHitInfo.hit && (triHitInfo.distance < collision.distance)) {
+                collision = triHitInfo
+                cursorColor = PURPLE
+                hitObjectName = c"Triangle"
+                bary = Vector3Barycenter(collision.point, ta, tb, tc)
+            }
+            let sphereHitInfo: RayCollision = RL.GetRayCollisionSphere(ray, sp, sr)
+            if (sphereHitInfo.hit && (sphereHitInfo.distance < collision.distance)) {
+                collision = sphereHitInfo
+                cursorColor = ORANGE
+                hitObjectName = c"Sphere"
+            }
+            let boxHitInfo: RayCollision = RL.GetRayCollisionBox(ray, towerBBox)
+            if (boxHitInfo.hit && (boxHitInfo.distance < collision.distance)) {
+                collision = boxHitInfo
+                cursorColor = ORANGE
+                hitObjectName = c"Box"
+                let meshHitInfo: RayCollision = RayCollision { hit: false, distance: 0.0, point: Vector3 { x: 0.0, y: 0.0, z: 0.0 }, normal: Vector3 { x: 0.0, y: 0.0, z: 0.0 } }
+                let m: i32 = 0
+                while (m < tower.meshCount) {
+                    meshHitInfo = RL.GetRayCollisionMesh(ray, slot_meshes(tower, m).read(), tower.transform)
+                    if meshHitInfo.hit {
+                        if ((!collision.hit) || (collision.distance > meshHitInfo.distance)) {
+                            collision = meshHitInfo
+                        }
+                        break
+                    }
+                    m += 1
+                }
+                if meshHitInfo.hit {
+                    collision = meshHitInfo
+                    cursorColor = ORANGE
+                    hitObjectName = c"Mesh"
+                }
+            }
+            RL.BeginDrawing()
+            RL.ClearBackground(RAYWHITE)
+            RL.BeginMode3D(camera)
+            RL.DrawModel(tower, towerPos, 1.0, WHITE)
+            RL.DrawLine3D(ta, tb, PURPLE)
+            RL.DrawLine3D(tb, tc, PURPLE)
+            RL.DrawLine3D(tc, ta, PURPLE)
+            RL.DrawSphereWires(sp, sr, 8, 8, PURPLE)
+            if boxHitInfo.hit {
+                RL.DrawBoundingBox(towerBBox, LIME)
+            }
+            if collision.hit {
+                RL.DrawCube(collision.point, 0.3, 0.3, 0.3, cursorColor)
+                RL.DrawCubeWires(collision.point, 0.3, 0.3, 0.3, RED)
+                let normalEnd: Vector3 = Vector3 { x: 0.0, y: 0.0, z: 0.0 }
+                normalEnd.x = (collision.point.x + collision.normal.x)
+                normalEnd.y = (collision.point.y + collision.normal.y)
+                normalEnd.z = (collision.point.z + collision.normal.z)
+                RL.DrawLine3D(collision.point, normalEnd, RED)
+            }
+            RL.DrawRay(ray, MAROON)
+            RL.DrawGrid(10, 10.0)
+            RL.EndMode3D()
+            provide { std.mem.Arena } { RL.DrawText(galleryText(["Hit Object: ", (hitObjectName.to_str() ?? "")]), 10, 50, 10, BLACK) }
+            if collision.hit {
+                let ypos: i32 = 70
+                provide { std.mem.Arena } { RL.DrawText(galleryText(["Distance: ", galleryPad(std.text.fmt_f64_fixed_ties_even((collision.distance).to_f64(), 2), 3, false)]), 10, ypos, 10, BLACK) }
+                provide { std.mem.Arena } { RL.DrawText(galleryText(["Hit Pos: ", galleryPad(std.text.fmt_f64_fixed_ties_even((collision.point.x).to_f64(), 2), 3, false), " ", galleryPad(std.text.fmt_f64_fixed_ties_even((collision.point.y).to_f64(), 2), 3, false), " ", galleryPad(std.text.fmt_f64_fixed_ties_even((collision.point.z).to_f64(), 2), 3, false)]), 10, (ypos + 15), 10, BLACK) }
+                provide { std.mem.Arena } { RL.DrawText(galleryText(["Hit Norm: ", galleryPad(std.text.fmt_f64_fixed_ties_even((collision.normal.x).to_f64(), 2), 3, false), " ", galleryPad(std.text.fmt_f64_fixed_ties_even((collision.normal.y).to_f64(), 2), 3, false), " ", galleryPad(std.text.fmt_f64_fixed_ties_even((collision.normal.z).to_f64(), 2), 3, false)]), 10, (ypos + 30), 10, BLACK) }
+                if (triHitInfo.hit && RL.TextIsEqual(hitObjectName, c"Triangle")) {
+                    provide { std.mem.Arena } { RL.DrawText(galleryText(["Barycenter: ", galleryPad(std.text.fmt_f64_fixed_ties_even((bary.x).to_f64(), 2), 3, false), " ", galleryPad(std.text.fmt_f64_fixed_ties_even((bary.y).to_f64(), 2), 3, false), " ", galleryPad(std.text.fmt_f64_fixed_ties_even((bary.z).to_f64(), 2), 3, false)]), 10, (ypos + 45), 10, BLACK) }
+                }
+            }
+            RL.DrawText(c"Right click mouse to toggle camera controls", 10, 430, 10, GRAY)
+            RL.DrawText(c"(c) Turret 3D model by Alberto Cano", (screenWidth - 200), (screenHeight - 20), 10, GRAY)
+            RL.DrawFPS(10, 10)
+            RL.EndDrawing()
+        }
+        RL.UnloadModel(tower)
+        RL.UnloadTexture(texture)
+        RL.CloseWindow()
+        return
+    }
+}

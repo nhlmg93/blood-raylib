@@ -1,0 +1,57 @@
+// Blood adaptation of shaders/shaders_texture_outline.c, not the original. See RAYLIB-LICENSE.
+// Copyright (c) 2021-2025 Serenity Skiff (@GoldenThumbs) and Ramon Santamaria (@raysan5)
+namespace raylib
+
+extern service Fragment {
+    fn LoadShader(vertex: Option<std.ffi.Ptr<u8>>, fragment: std.ffi.CStr) -> Shader = "LoadShader"
+}
+
+extern service ArrayUniform {
+    fn SetShaderValue(move shader: Shader, location: i32, @ptr data: [f32], kind: i32) = "SetShaderValue"
+    fn SetShaderValueV(move shader: Shader, location: i32, @ptr data: [Vector3], kind: i32, count: i32) = "SetShaderValueV"
+}
+
+extern service Uniform {
+    fn set_f32(move shader: Shader, location: i32, @ptr data: [f32], kind: i32) = "SetShaderValue"
+}
+
+pub fn main() {
+    provide { RL, ArrayUniform, Fragment, Uniform } {
+        let screenWidth: i32 = 800
+        let screenHeight: i32 = 450
+        RL.InitWindow(screenWidth, screenHeight, c"raylib [shaders] example - texture outline")
+        let texture: Texture = RL.LoadTexture(c"resources/fudesumi.png")
+        let shdrOutline: Shader = Fragment.LoadShader(.None, c"resources/shaders/glsl330/outline.fs")
+        let outlineSize: f32 = 2.0
+        let outlineColor: [f32; 4] = [1.0, 0.0, 0.0, 1.0]
+        let textureSize: [f32; 2] = [(texture.width).to_f32(), (texture.height).to_f32()]
+        let outlineSizeLoc: i32 = RL.GetShaderLocation(shdrOutline, c"outlineSize")
+        let outlineColorLoc: i32 = RL.GetShaderLocation(shdrOutline, c"outlineColor")
+        let textureSizeLoc: i32 = RL.GetShaderLocation(shdrOutline, c"textureSize")
+        Uniform.set_f32(shdrOutline, outlineSizeLoc, [outlineSize], SHADER_UNIFORM_FLOAT)
+        ArrayUniform.SetShaderValue(shdrOutline, outlineColorLoc, outlineColor, SHADER_UNIFORM_VEC4)
+        ArrayUniform.SetShaderValue(shdrOutline, textureSizeLoc, textureSize, SHADER_UNIFORM_VEC2)
+        RL.SetTargetFPS(60)
+        while (!RL.WindowShouldClose()) {
+            outlineSize += RL.GetMouseWheelMove()
+            if (outlineSize < 1.0) {
+                outlineSize = 1.0
+            }
+            Uniform.set_f32(shdrOutline, outlineSizeLoc, [outlineSize], SHADER_UNIFORM_FLOAT)
+            RL.BeginDrawing()
+            RL.ClearBackground(RAYWHITE)
+            RL.BeginShaderMode(shdrOutline)
+            RL.DrawTexture(texture, ((RL.GetScreenWidth() / 2) - (texture.width / 2)), (-30), WHITE)
+            RL.EndShaderMode()
+            RL.DrawText(c"Shader-based\ntexture\noutline", 10, 10, 20, GRAY)
+            RL.DrawText(c"Scroll mouse wheel to\nchange outline size", 10, 72, 20, GRAY)
+            provide { std.mem.Arena } { RL.DrawText(galleryText(["Outline size: ", galleryInt((outlineSize).to_i32()), " px"]), 10, 120, 20, MAROON) }
+            RL.DrawFPS(710, 10)
+            RL.EndDrawing()
+        }
+        RL.UnloadTexture(texture)
+        RL.UnloadShader(shdrOutline)
+        RL.CloseWindow()
+        return
+    }
+}

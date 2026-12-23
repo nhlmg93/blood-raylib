@@ -1,0 +1,63 @@
+// Blood adaptation of core/core_input_actions.c, not the original. See RAYLIB-LICENSE.
+// Copyright (c) 2025 Jett (@JettMonstersGoBoom)
+namespace raylib
+
+@derive(Copy)
+priv struct Binding { key: i32, button: i32 }
+
+priv fn isDown(action: Binding) -> bool needs { RL } {
+    RL.IsKeyDown(action.key) || RL.IsGamepadButtonDown(0, action.button)
+}
+
+priv fn pressed(action: Binding) -> bool needs { RL } {
+    RL.IsKeyPressed(action.key) || RL.IsGamepadButtonPressed(0, action.button)
+}
+
+priv fn released(action: Binding) -> bool needs { RL } {
+    RL.IsKeyReleased(action.key) || RL.IsGamepadButtonReleased(0, action.button)
+}
+
+pub fn main() {
+    provide { RL } {
+        let screenWidth: i32 = 800
+        let screenHeight: i32 = 450
+        RL.InitWindow(screenWidth, screenHeight, c"raylib [core] example - input actions")
+        let cursor = false
+        let position: Vector2 = Vector2 { x: 400.0, y: 200.0 }
+        let size: Vector2 = Vector2 { x: 40.0, y: 40.0 }
+        RL.SetTargetFPS(60)
+        while (!RL.WindowShouldClose()) {
+            let up = if cursor { Binding { key: KEY_UP, button: GAMEPAD_BUTTON_RIGHT_FACE_UP } } else { Binding { key: KEY_W, button: GAMEPAD_BUTTON_LEFT_FACE_UP } }
+            let down = if cursor { Binding { key: KEY_DOWN, button: GAMEPAD_BUTTON_RIGHT_FACE_DOWN } } else { Binding { key: KEY_S, button: GAMEPAD_BUTTON_LEFT_FACE_DOWN } }
+            let left = if cursor { Binding { key: KEY_LEFT, button: GAMEPAD_BUTTON_RIGHT_FACE_LEFT } } else { Binding { key: KEY_A, button: GAMEPAD_BUTTON_LEFT_FACE_LEFT } }
+            let right = if cursor { Binding { key: KEY_RIGHT, button: GAMEPAD_BUTTON_RIGHT_FACE_RIGHT } } else { Binding { key: KEY_D, button: GAMEPAD_BUTTON_LEFT_FACE_RIGHT } }
+            let fire = Binding { key: KEY_SPACE, button: if cursor { GAMEPAD_BUTTON_LEFT_FACE_DOWN } else { GAMEPAD_BUTTON_RIGHT_FACE_DOWN } }
+            if isDown(up) {
+                position.y -= 2.0
+            }
+            if isDown(down) {
+                position.y += 2.0
+            }
+            if isDown(left) {
+                position.x -= 2.0
+            }
+            if isDown(right) {
+                position.x += 2.0
+            }
+            if pressed(fire) {
+                position.x = (((screenWidth).to_f32() - size.x) / 2.0)
+                position.y = (((screenHeight).to_f32() - size.y) / 2.0)
+            }
+            let releaseAction = released(fire)
+            if RL.IsKeyPressed(KEY_TAB) { cursor = !cursor }
+            RL.BeginDrawing()
+            RL.ClearBackground(GRAY)
+            RL.DrawRectangleV(position, size, (if releaseAction { BLUE } else { RED }))
+            RL.DrawText(if cursor { c"Current input set: Arrow keys" } else { c"Current input set: WASD (default)" }, 10, 10, 20, WHITE)
+            RL.DrawText(c"Use TAB key to toggles Actions keyset", 10, 50, 20, GREEN)
+            RL.EndDrawing()
+        }
+        RL.CloseWindow()
+        return
+    }
+}

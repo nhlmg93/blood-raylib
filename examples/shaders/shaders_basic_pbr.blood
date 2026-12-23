@@ -1,0 +1,233 @@
+// Blood adaptation of shaders/shaders_basic_pbr.c, not the original. See RAYLIB-LICENSE.
+// Copyright (c) 2023-2025 Afan OLOVCIC (@_DevDad)
+// Example contributed by Afan OLOVCIC (@_DevDad) and reviewed by Ramon Santamaria (@raysan5)
+// Model: "Old Rusty Car" (https://skfb.ly/LxRy) by Renafox,
+// licensed under Creative Commons Attribution-NonCommercial
+// (http://creativecommons.org/licenses/by-nc/4.0/)
+// Licensed under the unmodified zlib/libpng license.
+namespace raylib
+
+fn locationSlot(owner: Shader, index: i32) -> std.ffi.MutPtr<i32> needs { std.Unsafe } {
+    assert index >= 0 && index < 32 && !owner.locs.is_null()
+    std.ffi.MutPtr<i32>.from_raw(owner.locs.raw()).add(index.to_u64())
+}
+
+fn materialSlot(owner: Model, index: i32) -> std.ffi.MutPtr<Material> needs { std.Unsafe } {
+    assert index >= 0 && index < owner.materialCount && !owner.materials.is_null()
+    std.ffi.MutPtr<Material>.from_raw(owner.materials.raw()).add(index.to_u64())
+}
+
+fn setMaterialShader(slot: std.ffi.MutPtr<Material>, next: Shader) needs { std.Unsafe } {
+    let current = slot.read()
+    current.shader = next
+    slot.write(current)
+}
+
+fn mapSlot(owner: Material, index: i32) -> std.ffi.MutPtr<MaterialMap> needs { std.Unsafe } {
+    assert index >= 0 && index < 12 && !owner.maps.is_null()
+    std.ffi.MutPtr<MaterialMap>.from_raw(owner.maps.raw()).add(index.to_u64())
+}
+
+fn setMapColor(slot: std.ffi.MutPtr<MaterialMap>, next: Color) needs { std.Unsafe } {
+    let current = slot.read()
+    current.color = next
+    slot.write(current)
+}
+
+fn setMapValue(slot: std.ffi.MutPtr<MaterialMap>, next: f32) needs { std.Unsafe } {
+    let current = slot.read()
+    current.value = next
+    slot.write(current)
+}
+
+fn setMapTexture(slot: std.ffi.MutPtr<MaterialMap>, next: Texture) needs { std.Unsafe } {
+    let current = slot.read()
+    current.texture = next
+    slot.write(current)
+}
+
+extern service ArrayUniform {
+    fn SetShaderValue(move shader: Shader, location: i32, @ptr data: [f32], kind: i32) = "SetShaderValue"
+}
+
+extern service Uniform {
+    fn set_i32(move shader: Shader, location: i32, @ptr data: [i32], kind: i32) = "SetShaderValue"
+    fn set_Vector3(move shader: Shader, location: i32, @ptr data: [Vector3], kind: i32) = "SetShaderValue"
+    fn set_f32(move shader: Shader, location: i32, @ptr data: [f32], kind: i32) = "SetShaderValue"
+    fn set_Vector2(move shader: Shader, location: i32, @ptr data: [Vector2], kind: i32) = "SetShaderValue"
+    fn set_Vector4(move shader: Shader, location: i32, @ptr data: [Vector4], kind: i32) = "SetShaderValue"
+}
+
+@derive(Copy)
+struct Light {
+    enabled: bool
+    position: Vector3
+    color: Color
+    intensity: f32
+    enabledLoc: i32
+    typeLoc: i32
+    positionLoc: i32
+    targetLoc: i32
+    colorLoc: i32
+    intensityLoc: i32
+}
+
+// All four lights are point lights with the origin as target.
+fn updateLight(shader: Shader, light: Light) needs { RL, Uniform } {
+    let enabled: i32 = if light.enabled { 1 } else { 0 }
+    Uniform.set_i32(shader, light.enabledLoc, [enabled], SHADER_UNIFORM_INT)
+    Uniform.set_i32(shader, light.typeLoc, [1], SHADER_UNIFORM_INT)
+    Uniform.set_Vector3(shader, light.positionLoc, [light.position], SHADER_UNIFORM_VEC3)
+    Uniform.set_Vector3(shader, light.targetLoc, [Vector3Zero()], SHADER_UNIFORM_VEC3)
+    Uniform.set_Vector4(shader, light.colorLoc, [RL.ColorNormalize(light.color)], SHADER_UNIFORM_VEC4)
+    Uniform.set_f32(shader, light.intensityLoc, [light.intensity], SHADER_UNIFORM_FLOAT)
+}
+
+fn pointLight(shader: Shader, index: i32, position: Vector3, color: Color, intensity: f32) -> Light needs { RL, Uniform } {
+    assert index >= 0 && index < 4
+    let light = provide { std.mem.Arena } {
+        Light {
+            enabled: true, position: position, color: color, intensity: intensity,
+            enabledLoc: RL.GetShaderLocation(shader, galleryText(["lights[$index].enabled"])),
+            typeLoc: RL.GetShaderLocation(shader, galleryText(["lights[$index].type"])),
+            positionLoc: RL.GetShaderLocation(shader, galleryText(["lights[$index].position"])),
+            targetLoc: RL.GetShaderLocation(shader, galleryText(["lights[$index].target"])),
+            colorLoc: RL.GetShaderLocation(shader, galleryText(["lights[$index].color"])),
+            intensityLoc: RL.GetShaderLocation(shader, galleryText(["lights[$index].intensity"]))
+        }
+    }
+    updateLight(shader, light)
+    light
+}
+
+fn unloadPbrModel(model: Model) needs { RL, std.Unsafe } {
+    // The models share the shader, but each owns its material maps.
+    let slot = materialSlot(model, 0)
+    let material = slot.read()
+    material.shader = Shader { id: 0, locs: std.ffi.MutPtr<u8>.null() }
+    RL.UnloadMaterial(material)
+    material.maps = std.ffi.MutPtr<u8>.null()
+    slot.write(material)
+    RL.UnloadModel(model)
+}
+
+pub fn main() {
+    provide { RL, ArrayUniform, Uniform, std.Unsafe, Buffer } {
+        let screenWidth: i32 = 800
+        let screenHeight: i32 = 450
+        RL.SetConfigFlags(FLAG_MSAA_4X_HINT)
+        RL.InitWindow(screenWidth, screenHeight, c"raylib [shaders] example - basic pbr")
+        let camera = Camera3D {
+            position: Vector3 { x: 2.0, y: 2.0, z: 6.0 },
+            target: Vector3 { x: 0.0, y: 0.5, z: 0.0 },
+            up: Vector3 { x: 0.0, y: 1.0, z: 0.0 },
+            fovy: 45.0,
+            projection: CAMERA_PERSPECTIVE,
+        }
+        let shader: Shader = RL.LoadShader(c"resources/shaders/glsl330/pbr.vs", c"resources/shaders/glsl330/pbr.fs")
+        locationSlot(shader, SHADER_LOC_MAP_ALBEDO).write(RL.GetShaderLocation(shader, c"albedoMap"))
+        locationSlot(shader, SHADER_LOC_MAP_METALNESS).write(RL.GetShaderLocation(shader, c"mraMap"))
+        locationSlot(shader, SHADER_LOC_MAP_NORMAL).write(RL.GetShaderLocation(shader, c"normalMap"))
+        locationSlot(shader, SHADER_LOC_MAP_EMISSION).write(RL.GetShaderLocation(shader, c"emissiveMap"))
+        locationSlot(shader, SHADER_LOC_COLOR_DIFFUSE).write(RL.GetShaderLocation(shader, c"albedoColor"))
+        locationSlot(shader, SHADER_LOC_VECTOR_VIEW).write(RL.GetShaderLocation(shader, c"viewPos"))
+        let lightCountLoc: i32 = RL.GetShaderLocation(shader, c"numOfLights")
+        let maxLightCount: i32 = 4
+        Uniform.set_i32(shader, lightCountLoc, [maxLightCount], SHADER_UNIFORM_INT)
+        let ambientIntensity: f32 = 0.02
+        let ambientColorNormalized = Vector3 { x: 26.0 / 255.0, y: 32.0 / 255.0, z: 135.0 / 255.0 }
+        Uniform.set_Vector3(shader, RL.GetShaderLocation(shader, c"ambientColor"), [ambientColorNormalized], SHADER_UNIFORM_VEC3)
+        Uniform.set_f32(shader, RL.GetShaderLocation(shader, c"ambient"), [ambientIntensity], SHADER_UNIFORM_FLOAT)
+        let metallicValueLoc: i32 = RL.GetShaderLocation(shader, c"metallicValue")
+        let roughnessValueLoc: i32 = RL.GetShaderLocation(shader, c"roughnessValue")
+        let emissiveIntensityLoc: i32 = RL.GetShaderLocation(shader, c"emissivePower")
+        let emissiveColorLoc: i32 = RL.GetShaderLocation(shader, c"emissiveColor")
+        let textureTilingLoc: i32 = RL.GetShaderLocation(shader, c"tiling")
+        let car = RL.LoadModel(c"resources/models/old_car_new.glb")
+        setMaterialShader(materialSlot(car, 0), shader)
+        let carMaterial = materialSlot(car, 0).read()
+        setMapColor(mapSlot(carMaterial, MATERIAL_MAP_ALBEDO), WHITE)
+        setMapValue(mapSlot(carMaterial, MATERIAL_MAP_METALNESS), 1.0)
+        setMapValue(mapSlot(carMaterial, MATERIAL_MAP_ROUGHNESS), 0.0)
+        setMapValue(mapSlot(carMaterial, MATERIAL_MAP_OCCLUSION), 1.0)
+        setMapColor(mapSlot(carMaterial, MATERIAL_MAP_EMISSION), Color { r: 255, g: 162, b: 0, a: 255 })
+        setMapTexture(mapSlot(carMaterial, MATERIAL_MAP_ALBEDO), RL.LoadTexture(c"resources/old_car_d.png"))
+        setMapTexture(mapSlot(carMaterial, MATERIAL_MAP_METALNESS), RL.LoadTexture(c"resources/old_car_mra.png"))
+        setMapTexture(mapSlot(carMaterial, MATERIAL_MAP_NORMAL), RL.LoadTexture(c"resources/old_car_n.png"))
+        setMapTexture(mapSlot(carMaterial, MATERIAL_MAP_EMISSION), RL.LoadTexture(c"resources/old_car_e.png"))
+        let floor = RL.LoadModel(c"resources/models/plane.glb")
+        setMaterialShader(materialSlot(floor, 0), shader)
+        let floorMaterial = materialSlot(floor, 0).read()
+        setMapColor(mapSlot(floorMaterial, MATERIAL_MAP_ALBEDO), WHITE)
+        setMapValue(mapSlot(floorMaterial, MATERIAL_MAP_METALNESS), 0.8)
+        setMapValue(mapSlot(floorMaterial, MATERIAL_MAP_ROUGHNESS), 0.1)
+        setMapValue(mapSlot(floorMaterial, MATERIAL_MAP_OCCLUSION), 1.0)
+        setMapColor(mapSlot(floorMaterial, MATERIAL_MAP_EMISSION), BLACK)
+        setMapTexture(mapSlot(floorMaterial, MATERIAL_MAP_ALBEDO), RL.LoadTexture(c"resources/road_a.png"))
+        setMapTexture(mapSlot(floorMaterial, MATERIAL_MAP_METALNESS), RL.LoadTexture(c"resources/road_mra.png"))
+        setMapTexture(mapSlot(floorMaterial, MATERIAL_MAP_NORMAL), RL.LoadTexture(c"resources/road_n.png"))
+        let carTextureTiling: Vector2 = Vector2 { x: 0.5, y: 0.5 }
+        let floorTextureTiling: Vector2 = Vector2 { x: 0.5, y: 0.5 }
+        let lights: [Light; 4] = [
+            pointLight(shader, 0, Vector3 { x: -1.0, y: 1.0, z: -2.0 }, YELLOW, 4.0),
+            pointLight(shader, 1, Vector3 { x: 2.0, y: 1.0, z: 1.0 }, GREEN, 3.3),
+            pointLight(shader, 2, Vector3 { x: -2.0, y: 1.0, z: 1.0 }, RED, 8.3),
+            pointLight(shader, 3, Vector3 { x: 1.0, y: 1.0, z: -2.0 }, BLUE, 2.0),
+        ]
+        // Keys toggle red, green, blue and yellow, in that order.
+        let bindings = [KEY_FOUR, KEY_TWO, KEY_ONE, KEY_THREE]
+        let usage: i32 = 1
+        Uniform.set_i32(shader, RL.GetShaderLocation(shader, c"useTexAlbedo"), [usage], SHADER_UNIFORM_INT)
+        Uniform.set_i32(shader, RL.GetShaderLocation(shader, c"useTexNormal"), [usage], SHADER_UNIFORM_INT)
+        Uniform.set_i32(shader, RL.GetShaderLocation(shader, c"useTexMRA"), [usage], SHADER_UNIFORM_INT)
+        Uniform.set_i32(shader, RL.GetShaderLocation(shader, c"useTexEmissive"), [usage], SHADER_UNIFORM_INT)
+        RL.SetTargetFPS(60)
+        while !RL.WindowShouldClose() {
+            let cameras = [camera]
+            Buffer.UpdateCamera(mut cameras, CAMERA_ORBITAL)
+            camera = cameras[0]
+            let cameraPos: [f32; 3] = [camera.position.x, camera.position.y, camera.position.z]
+            ArrayUniform.SetShaderValue(shader, locationSlot(shader, SHADER_LOC_VECTOR_VIEW).read(), cameraPos, SHADER_UNIFORM_VEC3)
+            for i in 0..4 {
+                if RL.IsKeyPressed(bindings[i]) {
+                    lights[i].enabled = !lights[i].enabled
+                }
+                updateLight(shader, lights[i])
+            }
+            RL.BeginDrawing()
+            RL.ClearBackground(BLACK)
+            RL.BeginMode3D(camera)
+            Uniform.set_Vector2(shader, textureTilingLoc, [floorTextureTiling], SHADER_UNIFORM_VEC2)
+            let floorEmissiveColor: Vector4 = RL.ColorNormalize(mapSlot(floorMaterial, MATERIAL_MAP_EMISSION).read().color)
+            Uniform.set_Vector4(shader, emissiveColorLoc, [floorEmissiveColor], SHADER_UNIFORM_VEC4)
+            Uniform.set_f32(shader, metallicValueLoc, [mapSlot(floorMaterial, MATERIAL_MAP_METALNESS).read().value], SHADER_UNIFORM_FLOAT)
+            Uniform.set_f32(shader, roughnessValueLoc, [mapSlot(floorMaterial, MATERIAL_MAP_ROUGHNESS).read().value], SHADER_UNIFORM_FLOAT)
+            RL.DrawModel(floor, Vector3 { x: 0.0, y: 0.0, z: 0.0 }, 5.0, WHITE)
+            Uniform.set_Vector2(shader, textureTilingLoc, [carTextureTiling], SHADER_UNIFORM_VEC2)
+            let carEmissiveColor: Vector4 = RL.ColorNormalize(mapSlot(carMaterial, MATERIAL_MAP_EMISSION).read().color)
+            Uniform.set_Vector4(shader, emissiveColorLoc, [carEmissiveColor], SHADER_UNIFORM_VEC4)
+            let emissiveIntensity: f32 = 0.01
+            Uniform.set_f32(shader, emissiveIntensityLoc, [emissiveIntensity], SHADER_UNIFORM_FLOAT)
+            Uniform.set_f32(shader, metallicValueLoc, [mapSlot(carMaterial, MATERIAL_MAP_METALNESS).read().value], SHADER_UNIFORM_FLOAT)
+            Uniform.set_f32(shader, roughnessValueLoc, [mapSlot(carMaterial, MATERIAL_MAP_ROUGHNESS).read().value], SHADER_UNIFORM_FLOAT)
+            RL.DrawModel(car, Vector3 { x: 0.0, y: 0.0, z: 0.0 }, 0.25, WHITE)
+            for i in 0..4 {
+                let light = lights[i]
+                if light.enabled {
+                    RL.DrawSphereEx(light.position, 0.2, 8, 8, light.color)
+                } else {
+                    RL.DrawSphereWires(light.position, 0.2, 8, 8, RL.ColorAlpha(light.color, 0.3))
+                }
+            }
+            RL.EndMode3D()
+            RL.DrawText(c"Toggle lights: [1][2][3][4]", 10, 40, 20, LIGHTGRAY)
+            RL.DrawText(c"(c) Old Rusty Car model by Renafox (https://skfb.ly/LxRy)", (screenWidth - 320), (screenHeight - 20), 10, LIGHTGRAY)
+            RL.DrawFPS(10, 10)
+            RL.EndDrawing()
+        }
+        unloadPbrModel(car)
+        unloadPbrModel(floor)
+        RL.UnloadShader(shader)
+        RL.CloseWindow()
+    }
+}

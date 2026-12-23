@@ -1,0 +1,66 @@
+// Blood adaptation of textures/textures_magnifying_glass.c, not the original. See RAYLIB-LICENSE.
+// Copyright (c) 2026 Luke Vaughan (@badram)
+namespace raylib
+
+fn as_f32_from_i32(v: i32) -> f32 { v.to_f32() }
+pub fn main() {
+    provide { RL, std.Unsafe } {
+        let screenWidth: i32 = 800
+        let screenHeight: i32 = 450
+        RL.InitWindow(screenWidth, screenHeight, c"raylib [textures] example - magnifying glass")
+        let texBunny: Texture = RL.LoadTexture(c"resources/raybunny.png")
+        let texParrots: Texture = RL.LoadTexture(c"resources/parrots.png")
+        let imCircle: Image = RL.GenImageColor(256, 256, BLANK)
+        let storage6 = RL.MemAlloc(std.mem.size_of<Image>().to_u32())
+        let .Some(storage6Bytes) = storage6 else { assert false; return }
+        let storage6Ptr = std.ffi.MutPtr<Image>.from_raw(storage6Bytes.raw())
+        storage6Ptr.write(imCircle)
+        RL.ImageDrawCircle(storage6, 128, 128, 128, WHITE)
+        imCircle = storage6Ptr.read()
+        RL.MemFree(storage6)
+        let texMask: Texture = RL.LoadTextureFromImage(imCircle)
+        RL.UnloadImage(imCircle)
+        let rtMagnifiedWorld: RenderTexture = RL.LoadRenderTexture(256, 256)
+        let camera: Camera2D = Camera2D { offset: Vector2 { x: 0.0, y: 0.0 }, target: Vector2 { x: 0.0, y: 0.0 }, rotation: 0.0, zoom: 0.0 }
+        camera.zoom = 2.0
+        camera.offset = Vector2 { x: 128.0, y: 128.0 }
+        RL.SetTargetFPS(60)
+        while (!RL.WindowShouldClose()) {
+            let mousePosition: Vector2 = RL.GetMousePosition()
+            camera.target = mousePosition
+            RL.BeginDrawing()
+            RL.ClearBackground(RAYWHITE)
+            RL.DrawTexture(texParrots, 144, 33, WHITE)
+            RL.DrawText(c"Use the magnifying glass to find hidden bunnies!", 154, 6, 20, BLACK)
+            RL.BeginTextureMode(rtMagnifiedWorld)
+            RL.ClearBackground(RAYWHITE)
+            RL.BeginMode2D(camera)
+            RL.DrawTexture(texParrots, 144, 33, WHITE)
+            RL.DrawText(c"Use the magnifying glass to find hidden bunnies!", 154, 6, 20, BLACK)
+            RL.BeginBlendMode(BLEND_MULTIPLIED)
+            RL.DrawTexture(texBunny, 250, 350, WHITE)
+            RL.DrawTexture(texBunny, 500, 100, WHITE)
+            RL.DrawTexture(texBunny, 420, 300, WHITE)
+            RL.DrawTexture(texBunny, 650, 10, WHITE)
+            RL.EndBlendMode()
+            RL.EndMode2D()
+            RL.BeginBlendMode(BLEND_CUSTOM_SEPARATE)
+            RL.rlSetBlendFactorsSeparate(0, 1, 1, 0, 32774, 32774)
+            RL.DrawTexture(texMask, 0, 0, WHITE)
+            RL.EndBlendMode()
+            RL.EndTextureMode()
+            RL.DrawTextureRec(rtMagnifiedWorld.texture, Rectangle { x: 0.0, y: 0.0, width: 256.0, height: as_f32_from_i32((-256)) }, Vector2 { x: (mousePosition.x - 128.0), y: (mousePosition.y - 128.0) }, WHITE)
+            RL.DrawRing(mousePosition, 126.0, 130.0, 0.0, 360.0, 64, BLACK)
+            let rx: f32 = (mousePosition.x / 800.0)
+            let ry: f32 = (mousePosition.y / 800.0)
+            RL.DrawCircle((((mousePosition.x - (64.0 * rx))).to_i32() - 32), (((mousePosition.y - (64.0 * ry))).to_i32() - 32), 4.0, RL.ColorAlpha(WHITE, 0.5))
+            RL.EndDrawing()
+        }
+        RL.UnloadTexture(texParrots)
+        RL.UnloadTexture(texBunny)
+        RL.UnloadTexture(texMask)
+        RL.UnloadRenderTexture(rtMagnifiedWorld)
+        RL.CloseWindow()
+        return
+    }
+}

@@ -1,0 +1,68 @@
+// Blood adaptation of shaders/shaders_vertex_displacement.c, not the original. See RAYLIB-LICENSE.
+// Copyright (c) 2023-2025 Alex ZH (@ZzzhHe)
+namespace raylib
+
+fn slot_materials(owner: Model, index: i32) -> std.ffi.MutPtr<Material> needs { std.Unsafe } {
+    assert index >= 0 && index < owner.materialCount && !owner.materials.is_null()
+    std.ffi.MutPtr<Material>.from_raw(owner.materials.raw()).add(index.to_u64())
+}
+
+fn set_Material_shader(slot: std.ffi.MutPtr<Material>, next: Shader) needs { std.Unsafe } {
+    let current = slot.read()
+    current.shader = next
+    slot.write(current)
+}
+
+extern service Uniform {
+    fn set_f32(move shader: Shader, location: i32, @ptr data: [f32], kind: i32) = "SetShaderValue"
+}
+
+pub fn main() {
+    provide { RL, Uniform, std.Unsafe, Buffer } {
+        let screenWidth: i32 = 800
+        let screenHeight: i32 = 450
+        RL.InitWindow(screenWidth, screenHeight, c"raylib [shaders] example - vertex displacement")
+        let camera: Camera3D = Camera3D { position: Vector3 { x: 0.0, y: 0.0, z: 0.0 }, target: Vector3 { x: 0.0, y: 0.0, z: 0.0 }, up: Vector3 { x: 0.0, y: 0.0, z: 0.0 }, fovy: 0.0, projection: 0 }
+        camera.position = Vector3 { x: 20.0, y: 5.0, z: (-20.0) }
+        camera.target = Vector3 { x: 0.0, y: 0.0, z: 0.0 }
+        camera.up = Vector3 { x: 0.0, y: 1.0, z: 0.0 }
+        camera.fovy = 60.0
+        camera.projection = CAMERA_PERSPECTIVE
+        let shader: Shader = RL.LoadShader(c"resources/shaders/glsl330/vertex_displacement.vs", c"resources/shaders/glsl330/vertex_displacement.fs")
+        let imPerlinNoise: Image = RL.GenImagePerlinNoise(512, 512, 0, 0, 1.0)
+        let texPerlinNoise: Texture = RL.LoadTextureFromImage(imPerlinNoise)
+        RL.UnloadImage(imPerlinNoise)
+        let perlinNoiseMapLoc: i32 = RL.GetShaderLocation(shader, c"perlinNoiseMap")
+        RL.rlEnableShader(shader.id)
+        RL.rlActiveTextureSlot(1)
+        RL.rlEnableTexture(texPerlinNoise.id)
+        RL.rlSetUniformSampler(perlinNoiseMapLoc, 1)
+        let meshPlane: Mesh = RL.GenMeshPlane(50.0, 50.0, 50, 50)
+        let modelPlane: Model = RL.LoadModelFromMesh(meshPlane)
+        set_Material_shader(slot_materials(modelPlane, 0), shader)
+        let time: f32 = 0.0
+        RL.SetTargetFPS(60)
+        while (!RL.WindowShouldClose()) {
+            let cameras_24 = [camera]
+            Buffer.UpdateCamera(mut cameras_24, CAMERA_FREE)
+            camera = cameras_24[0]
+            time += RL.GetFrameTime()
+            Uniform.set_f32(shader, RL.GetShaderLocation(shader, c"time"), [time], SHADER_UNIFORM_FLOAT)
+            RL.BeginDrawing()
+            RL.ClearBackground(RAYWHITE)
+            RL.BeginMode3D(camera)
+            RL.BeginShaderMode(shader)
+            RL.DrawModel(modelPlane, Vector3 { x: 0.0, y: 0.0, z: 0.0 }, 1.0, WHITE)
+            RL.EndShaderMode()
+            RL.EndMode3D()
+            RL.DrawText(c"Vertex displacement", 10, 10, 20, DARKGRAY)
+            RL.DrawFPS(10, 40)
+            RL.EndDrawing()
+        }
+        RL.UnloadShader(shader)
+        RL.UnloadModel(modelPlane)
+        RL.UnloadTexture(texPerlinNoise)
+        RL.CloseWindow()
+        return
+    }
+}

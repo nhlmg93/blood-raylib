@@ -1,0 +1,12 @@
+namespace app
+pub fn main() {
+    let v = raylib.Vector2 { x: 3.0, y: 4.0 }
+    assert raylib.Vector2Length(v) == 5.0
+    provide { raylib.RL } {
+        let image = raylib.solid(8, 8, raylib.RED)
+        let value = raylib.pixel(image, 0, 0)
+        raylib.release_image(move image)
+        assert value.r == 230
+        assert raylib.RL.TextFormat(c"100%").is_some()
+    }
+}

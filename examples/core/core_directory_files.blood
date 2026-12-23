@@ -1,0 +1,72 @@
+// Blood adaptation of core/core_directory_files.c, not the original. See RAYLIB-LICENSE.
+// Copyright (c) 2025 Hugo ARNAL (@hugoarnal)
+// Original example licensed under the unmodified zlib/libpng license.
+// Original example reviewed by Ramon Santamaria (@raysan5).
+namespace raylib
+
+// Copy paths before raylib replaces a static buffer or unloads the listing.
+fn copyPath(path: std.ffi.Ptr<u8>) -> Vec<u8> needs { std.Unsafe } {
+    let bytes: Vec<u8> = []
+    while path.read_at(bytes.len()) != 0 { bytes.push(path.read_at(bytes.len())) }
+    bytes
+}
+
+pub fn main() {
+    provide { RL, Gui, std.Unsafe } {
+        let screenWidth: i32 = 800
+        let screenHeight: i32 = 450
+        RL.InitWindow(screenWidth, screenHeight, c"raylib [core] example - directory files")
+        let .Some(cwd) = RL.GetWorkingDirectory() else { RL.CloseWindow(); return }
+        let directory = copyPath(cwd)
+        let filter = c"DIRS*;.png;.c"
+        let files = provide { std.mem.Arena } {
+            RL.LoadDirectoryFilesEx(std.ffi.CStr.from_bytes(directory) ?? c".", filter, false)
+        }
+        let btnBackPressed: i32 = 0
+        let listScrollIndex: [i32; 1] = [0]
+        let listItemActive: [i32; 1] = [-1]
+        let listItemFocused: [i32; 1] = [-1]
+        RL.SetTargetFPS(60)
+        while !RL.WindowShouldClose() {
+            provide { std.mem.Arena } {
+                let changed = false
+                if btnBackPressed != 0 {
+                    let current = std.ffi.CStr.from_bytes(directory) ?? c"."
+                    if RL.GetPrevDirectoryPath(current) is .Some(parent) {
+                        directory = copyPath(parent)
+                        changed = true
+                    }
+                } else if listItemActive[0] >= 0 && listItemActive[0] < files.count.to_i32() {
+                    let paths = std.ffi.Ptr<std.ffi.Ptr<u8>>.from_raw(files.paths.raw())
+                    let selected = copyPath(paths.read_at(listItemActive[0].to_u64()))
+                    if RL.DirectoryExists(std.ffi.CStr.from_bytes(selected) ?? c"") {
+                        directory = move selected
+                        changed = true
+                    }
+                }
+                if changed {
+                    RL.UnloadDirectoryFiles(files)
+                    let next = std.ffi.CStr.from_bytes(directory) ?? c"."
+                    files = RL.LoadDirectoryFilesEx(next, filter, false)
+                    listScrollIndex[0] = 0
+                    listItemActive[0] = -1
+                    listItemFocused[0] = -1
+                }
+            }
+            RL.BeginDrawing()
+            RL.ClearBackground(RAYWHITE)
+            btnBackPressed = Gui.GuiButton(Rectangle { x: 40.0, y: 10.0, width: 48.0, height: 28.0 }, c"<")
+            Gui.GuiSetStyle(GUI_DEFAULT, GUI_TEXT_SIZE, (Gui.GuiGetFont().baseSize * 2))
+            provide { std.mem.Arena } { let _ = Gui.GuiLabel(Rectangle { x: 98.0, y: 10.0, width: 700.0, height: 28.0 }, std.ffi.CStr.from_bytes(directory) ?? c".") }
+            Gui.GuiSetStyle(GUI_DEFAULT, GUI_TEXT_SIZE, Gui.GuiGetFont().baseSize)
+            Gui.GuiSetStyle(GUI_LISTVIEW, GUI_TEXT_ALIGNMENT, GUI_TEXT_ALIGN_LEFT)
+            Gui.GuiSetStyle(GUI_LISTVIEW, GUI_TEXT_PADDING, 40)
+            let bounds = Rectangle { x: 0.0, y: 50.0, width: RL.GetScreenWidth().to_f32(), height: RL.GetScreenHeight().to_f32() - 50.0 }
+            let _ = Gui.GuiListViewEx(bounds, files.paths, files.count.to_i32(), mut listScrollIndex, mut listItemActive, mut listItemFocused)
+            RL.EndDrawing()
+        }
+        RL.UnloadDirectoryFiles(files)
+        RL.CloseWindow()
+        return
+    }
+}

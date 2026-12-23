@@ -1,0 +1,40 @@
+// Blood adaptation of core/core_world_screen.c, not the original. See RAYLIB-LICENSE.
+// Copyright (c) 2015-2025 Ramon Santamaria (@raysan5)
+namespace raylib
+
+pub fn main() {
+    provide { RL, Buffer } {
+        let screenWidth: i32 = 800
+        let screenHeight: i32 = 450
+        RL.InitWindow(screenWidth, screenHeight, c"raylib [core] example - world screen")
+        let camera: Camera3D = Camera3D { position: Vector3 { x: 0.0, y: 0.0, z: 0.0 }, target: Vector3 { x: 0.0, y: 0.0, z: 0.0 }, up: Vector3 { x: 0.0, y: 0.0, z: 0.0 }, fovy: 0.0, projection: 0 }
+        camera.position = Vector3 { x: 10.0, y: 10.0, z: 10.0 }
+        camera.target = Vector3 { x: 0.0, y: 0.0, z: 0.0 }
+        camera.up = Vector3 { x: 0.0, y: 1.0, z: 0.0 }
+        camera.fovy = 45.0
+        camera.projection = CAMERA_PERSPECTIVE
+        let cubePosition: Vector3 = Vector3 { x: 0.0, y: 0.0, z: 0.0 }
+        let cubeScreenPosition: Vector2 = Vector2 { x: 0.0, y: 0.0 }
+        RL.DisableCursor()
+        RL.SetTargetFPS(60)
+        while (!RL.WindowShouldClose()) {
+            let cameras_14 = [camera]
+            Buffer.UpdateCamera(mut cameras_14, CAMERA_THIRD_PERSON)
+            camera = cameras_14[0]
+            cubeScreenPosition = RL.GetWorldToScreen(Vector3 { x: cubePosition.x, y: (cubePosition.y + 2.5), z: cubePosition.z }, camera)
+            RL.BeginDrawing()
+            RL.ClearBackground(RAYWHITE)
+            RL.BeginMode3D(camera)
+            RL.DrawCube(cubePosition, 2.0, 2.0, 2.0, RED)
+            RL.DrawCubeWires(cubePosition, 2.0, 2.0, 2.0, MAROON)
+            RL.DrawGrid(10, 1.0)
+            RL.EndMode3D()
+            RL.DrawText(c"Enemy: 100/100", ((cubeScreenPosition.x).to_i32() - (RL.MeasureText(c"Enemy: 100/100", 20) / 2)), (cubeScreenPosition.y).to_i32(), 20, BLACK)
+            provide { std.mem.Arena } { RL.DrawText(galleryText(["Cube position in screen space coordinates: [", galleryInt((cubeScreenPosition.x).to_i32()), ", ", galleryInt((cubeScreenPosition.y).to_i32()), "]"]), 10, 10, 20, LIME) }
+            RL.DrawText(c"Text 2d should be always on top of the cube", 10, 40, 20, GRAY)
+            RL.EndDrawing()
+        }
+        RL.CloseWindow()
+        return
+    }
+}

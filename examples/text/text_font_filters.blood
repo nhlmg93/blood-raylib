@@ -1,0 +1,76 @@
+// Blood adaptation of text/text_font_filters.c, not the original. See RAYLIB-LICENSE.
+// Copyright (c) 2015-2025 Ramon Santamaria (@raysan5)
+namespace raylib
+
+pub fn main() {
+    provide { RL, Buffer } {
+        let screenWidth: i32 = 800
+        let screenHeight: i32 = 450
+        RL.InitWindow(screenWidth, screenHeight, c"raylib [text] example - font filters")
+        let msg: std.ffi.CStr = c"Loaded Font"
+        let font = RL.LoadFontEx(c"resources/KAISG.ttf", 96, .None, 0)
+        // Generate mipmaps for trilinear filtering, retaining the updated descriptor.
+        let textures = [font.texture]
+        Buffer.GenTextureMipmaps(mut textures)
+        font.texture = textures[0]
+        let fontSize = font.baseSize.to_f32()
+        let fontPosition = Vector2 { x: 40.0, y: screenHeight.to_f32() / 2.0 - 80.0 }
+        RL.SetTextureFilter(font.texture, TEXTURE_FILTER_POINT)
+        let filterName = c"POINT"
+        RL.SetTargetFPS(60)
+        while (!RL.WindowShouldClose()) {
+            fontSize += (RL.GetMouseWheelMove() * 4.0)
+            if RL.IsKeyPressed(KEY_ONE) {
+                RL.SetTextureFilter(font.texture, TEXTURE_FILTER_POINT)
+                filterName = c"POINT"
+            } else if RL.IsKeyPressed(KEY_TWO) {
+                RL.SetTextureFilter(font.texture, TEXTURE_FILTER_BILINEAR)
+                filterName = c"BILINEAR"
+            } else if RL.IsKeyPressed(KEY_THREE) {
+                RL.SetTextureFilter(font.texture, TEXTURE_FILTER_TRILINEAR)
+                filterName = c"TRILINEAR"
+            }
+            let textSize = RL.MeasureTextEx(font, msg, fontSize, 0.0)
+            if RL.IsKeyDown(KEY_LEFT) {
+                fontPosition.x -= 10.0
+            } else if RL.IsKeyDown(KEY_RIGHT) {
+                fontPosition.x += 10.0
+            }
+            if RL.IsFileDropped() {
+                let dropped = RL.LoadDroppedFiles()
+                if dropped.count > 0 {
+                    // Only the first path is considered, and only while the list is alive.
+                    let path = provide { std.Unsafe } {
+                        std.ffi.Ptr<std.ffi.CStr>.from_raw(dropped.paths.raw()).read()
+                    }
+                    if RL.IsFileExtension(path, c".ttf") {
+                        RL.UnloadFont(font)
+                        font = RL.LoadFontEx(path, fontSize.to_i32(), .None, 0)
+                    }
+                }
+                RL.UnloadDroppedFiles(dropped)
+            }
+            RL.BeginDrawing()
+            RL.ClearBackground(RAYWHITE)
+            RL.DrawText(c"Use mouse wheel to change font size", 20, 20, 10, GRAY)
+            RL.DrawText(c"Use KEY_RIGHT and KEY_LEFT to move text", 20, 40, 10, GRAY)
+            RL.DrawText(c"Use 1, 2, 3 to change texture filter", 20, 60, 10, GRAY)
+            RL.DrawText(c"Drop a new TTF font for dynamic loading", 20, 80, 10, DARKGRAY)
+            RL.DrawTextEx(font, msg, fontPosition, fontSize, 0.0, BLACK)
+            RL.DrawRectangle(0, (screenHeight - 80), screenWidth, 80, LIGHTGRAY)
+            provide { std.mem.Arena } {
+                let size = std.text.fmt_f64_fixed_ties_even(fontSize.to_f64(), 2)
+                let width = std.text.fmt_f64_fixed_ties_even(textSize.x.to_f64(), 2)
+                let height = std.text.fmt_f64_fixed_ties_even(textSize.y.to_f64(), 2)
+                RL.DrawText(galleryText(["Font size: ", size]), 20, screenHeight - 50, 10, DARKGRAY)
+                RL.DrawText(galleryText(["Text size: [", width, ", ", height, "]"]), 20, screenHeight - 30, 10, DARKGRAY)
+            }
+            RL.DrawText(c"CURRENT TEXTURE FILTER:", 250, 400, 20, GRAY)
+            RL.DrawText(filterName, 570, 400, 20, BLACK)
+            RL.EndDrawing()
+        }
+        RL.UnloadFont(font)
+        RL.CloseWindow()
+        return
+    }
+}

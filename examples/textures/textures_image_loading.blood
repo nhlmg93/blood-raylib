@@ -1,0 +1,25 @@
+// Blood adaptation of textures/textures_image_loading.c, not the original. See RAYLIB-LICENSE.
+// Copyright (c) 2015-2025 Ramon Santamaria (@raysan5)
+namespace raylib
+
+pub fn main() {
+    provide { RL } {
+        let screenWidth: i32 = 800
+        let screenHeight: i32 = 450
+        RL.InitWindow(screenWidth, screenHeight, c"raylib [textures] example - image loading")
+        let image: Image = RL.LoadImage(c"resources/raylib_logo.png")
+        let texture: Texture = RL.LoadTextureFromImage(image)
+        RL.UnloadImage(image)
+        RL.SetTargetFPS(60)
+        while (!RL.WindowShouldClose()) {
+            RL.BeginDrawing()
+            RL.ClearBackground(RAYWHITE)
+            RL.DrawTexture(texture, ((screenWidth / 2) - (texture.width / 2)), ((screenHeight / 2) - (texture.height / 2)), WHITE)
+            RL.DrawText(c"this IS a texture loaded from an image!", 300, 370, 10, GRAY)
+            RL.EndDrawing()
+        }
+        RL.UnloadTexture(texture)
+        RL.CloseWindow()
+        return
+    }
+}

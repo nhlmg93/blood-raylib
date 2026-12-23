@@ -1,0 +1,42 @@
+// Blood adaptation of shapes/shapes_math_angle_rotation.c, not the original. See RAYLIB-LICENSE.
+// Copyright (c) 2025 Kris (@krispy-snacc)
+namespace raylib
+
+fn remainder(x: f32, y: f32) -> f32 { x - std.f32.trunc(x/y)*y }
+pub fn main() {
+    provide { RL } {
+        let screenWidth: i32 = 720
+        let screenHeight: i32 = 400
+        RL.InitWindow(screenWidth, screenHeight, c"raylib [shapes] example - math angle rotation")
+        RL.SetTargetFPS(60)
+        let center: Vector2 = Vector2 { x: ((screenWidth).to_f32() / 2.0), y: ((screenHeight).to_f32() / 2.0) }
+        let lineLength: f32 = 150.0
+        let angles: [i32; 4] = [0, 30, 60, 90]
+        let colors = [GREEN, ORANGE, BLUE, MAGENTA]
+        let totalAngle: f32 = 0.0
+        while (!RL.WindowShouldClose()) {
+            totalAngle += 1.0
+            if (totalAngle >= 360.0) {
+                totalAngle -= 360.0
+            }
+            RL.BeginDrawing()
+            RL.ClearBackground(WHITE)
+            RL.DrawText(c"Fixed angles + rotating line", 10, 10, 20, LIGHTGRAY)
+            for i in 0..4 {
+                let rad: f32 = ((angles[i]).to_f32() * (3.1415927 / 180.0))
+                let end: Vector2 = Vector2 { x: (center.x + (std.f32.cos(rad) * lineLength)), y: (center.y + (std.f32.sin(rad) * lineLength)) }
+                let col = colors[i]
+                RL.DrawLineEx(center, end, 5.0, col)
+                let textPos: Vector2 = Vector2 { x: (center.x + (std.f32.cos(rad) * (lineLength + 20.0))), y: (center.y + (std.f32.sin(rad) * (lineLength + 20.0))) }
+                provide { std.mem.Arena } { RL.DrawText(galleryText([galleryInt(angles[i]), "°"]), (textPos.x).to_i32(), (textPos.y).to_i32(), 20, col) }
+            }
+            let animRad: f32 = (totalAngle * (3.1415927 / 180.0))
+            let animEnd: Vector2 = Vector2 { x: (center.x + (std.f32.cos(animRad) * lineLength)), y: (center.y + (std.f32.sin(animRad) * lineLength)) }
+            let animCol: Color = RL.ColorFromHSV(remainder(totalAngle, 360.0), 0.8, 0.9)
+            RL.DrawLineEx(center, animEnd, 5.0, animCol)
+            RL.EndDrawing()
+        }
+        RL.CloseWindow()
+        return
+    }
+}

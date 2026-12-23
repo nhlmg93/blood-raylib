@@ -1,0 +1,44 @@
+// Blood adaptation of core/core_3d_camera_free.c, not the original. See RAYLIB-LICENSE.
+// Copyright (c) 2015-2025 Ramon Santamaria (@raysan5)
+namespace raylib
+
+pub fn main() {
+    provide { RL, Buffer } {
+        let screenWidth: i32 = 800
+        let screenHeight: i32 = 450
+        RL.InitWindow(screenWidth, screenHeight, c"raylib [core] example - 3d camera free")
+        let camera: Camera3D = Camera3D { position: Vector3 { x: 0.0, y: 0.0, z: 0.0 }, target: Vector3 { x: 0.0, y: 0.0, z: 0.0 }, up: Vector3 { x: 0.0, y: 0.0, z: 0.0 }, fovy: 0.0, projection: 0 }
+        camera.position = Vector3 { x: 10.0, y: 10.0, z: 10.0 }
+        camera.target = Vector3 { x: 0.0, y: 0.0, z: 0.0 }
+        camera.up = Vector3 { x: 0.0, y: 1.0, z: 0.0 }
+        camera.fovy = 45.0
+        camera.projection = CAMERA_PERSPECTIVE
+        let cubePosition: Vector3 = Vector3 { x: 0.0, y: 0.0, z: 0.0 }
+        RL.DisableCursor()
+        RL.SetTargetFPS(60)
+        while (!RL.WindowShouldClose()) {
+            let cameras_13 = [camera]
+            Buffer.UpdateCamera(mut cameras_13, CAMERA_FREE)
+            camera = cameras_13[0]
+            if RL.IsKeyPressed(KEY_Z) {
+                camera.target = Vector3 { x: 0.0, y: 0.0, z: 0.0 }
+            }
+            RL.BeginDrawing()
+            RL.ClearBackground(RAYWHITE)
+            RL.BeginMode3D(camera)
+            RL.DrawCube(cubePosition, 2.0, 2.0, 2.0, RED)
+            RL.DrawCubeWires(cubePosition, 2.0, 2.0, 2.0, MAROON)
+            RL.DrawGrid(10, 1.0)
+            RL.EndMode3D()
+            RL.DrawRectangle(10, 10, 320, 93, RL.Fade(SKYBLUE, 0.5))
+            RL.DrawRectangleLines(10, 10, 320, 93, BLUE)
+            RL.DrawText(c"Free camera default controls:", 20, 20, 10, BLACK)
+            RL.DrawText(c"- Mouse Wheel to Zoom in-out", 40, 40, 10, DARKGRAY)
+            RL.DrawText(c"- Mouse Wheel Pressed to Pan", 40, 60, 10, DARKGRAY)
+            RL.DrawText(c"- Z to zoom to (0, 0, 0)", 40, 80, 10, DARKGRAY)
+            RL.EndDrawing()
+        }
+        RL.CloseWindow()
+        return
+    }
+}

@@ -1,0 +1,100 @@
+// Blood adaptation of core/core_undo_redo.c, not the original. See RAYLIB-LICENSE.
+// Copyright (c) 2025 Ramon Santamaria (@raysan5)
+namespace raylib
+
+@derive(Copy)
+priv struct State { x: i32, y: i32, color: Color }
+
+priv const SLOTS: u64 = 26
+
+priv fn slot(index: u64, fill: Color, border: Color) needs { RL } {
+    let x = 110 + index.to_i32() * 24
+    RL.DrawRectangle(x, 400, 24, 24, fill)
+    RL.DrawRectangleLines(x, 400, 24, 24, border)
+}
+
+priv fn drawBuffer(first: u64, last: u64, cursor: u64) needs { RL } {
+    RL.DrawRectangle(118 + 24 * cursor.to_i32(), 390, 8, 8, RED)
+    RL.DrawRectangleLines(112 + 24 * first.to_i32(), 427, 8, 8, BLACK)
+    RL.DrawRectangle(124 + 24 * last.to_i32(), 427, 8, 8, BLACK)
+    for i in 0..SLOTS { slot(i, LIGHTGRAY, GRAY) }
+    let i = first
+    while true {
+        slot(i, SKYBLUE, BLUE)
+        if i == last { break }
+        i = (i + 1) % SLOTS
+    }
+    i = first
+    while i != cursor {
+        slot(i, GREEN, LIME)
+        i = (i + 1) % SLOTS
+    }
+    slot(cursor, GOLD, ORANGE)
+}
+
+pub fn main() {
+    provide { RL } {
+        RL.InitWindow(800, 450, c"raylib [core] example - undo redo")
+        let player = State { x: 10, y: 10, color: RED }
+        let states: [State; 26] = [player; 26]
+        let first: u64 = 0
+        let last: u64 = 0
+        let cursor: u64 = 0
+        let frames: i32 = 0
+        RL.SetTargetFPS(60)
+        while !RL.WindowShouldClose() {
+            if RL.IsKeyPressed(KEY_RIGHT) { player.x += 1 }
+            else if RL.IsKeyPressed(KEY_LEFT) { player.x -= 1 }
+            else if RL.IsKeyPressed(KEY_UP) { player.y -= 1 }
+            else if RL.IsKeyPressed(KEY_DOWN) { player.y += 1 }
+            player.x = std.num.clamp(player.x, 0, 29)
+            player.y = std.num.clamp(player.y, 0, 12)
+            if RL.IsKeyPressed(KEY_SPACE) {
+                player.color.r = RL.GetRandomValue(20, 255).to_u8()
+                player.color.g = RL.GetRandomValue(20, 220).to_u8()
+                player.color.b = RL.GetRandomValue(20, 240).to_u8()
+            }
+            // Snapshot every other frame. A new edit discards any redo branch.
+            frames += 1
+            if frames >= 2 {
+                let old = states[cursor]
+                if old.x != player.x || old.y != player.y || !RL.ColorIsEqual(old.color, player.color) {
+                    cursor = (cursor + 1) % SLOTS
+                    if cursor == first { first = (first + 1) % SLOTS }
+                    states[cursor] = player
+                    last = cursor
+                }
+                frames = 0
+            }
+            if RL.IsKeyDown(KEY_LEFT_CONTROL) && RL.IsKeyPressed(KEY_Z) && cursor != first {
+                cursor = (cursor + SLOTS - 1) % SLOTS
+                player = states[cursor]
+            }
+            if RL.IsKeyDown(KEY_LEFT_CONTROL) && RL.IsKeyPressed(KEY_Y) && cursor != last {
+                cursor = (cursor + 1) % SLOTS
+                player = states[cursor]
+            }
+            RL.BeginDrawing()
+            RL.ClearBackground(RAYWHITE)
+            RL.DrawText(c"[ARROWS] MOVE PLAYER - [SPACE] CHANGE PLAYER COLOR", 40, 20, 20, DARKGRAY)
+            let i = first
+            while i != cursor {
+                RL.DrawRectangle(40 + states[i].x * 24, 60 + states[i].y * 24, 24, 24, LIGHTGRAY)
+                i = (i + 1) % SLOTS
+            }
+            for row in 0..14 {
+                let y = 60 + row.to_i32() * 24
+                RL.DrawLine(40, y, 760, y, GRAY)
+            }
+            for col in 0..31 {
+                let x = 40 + col.to_i32() * 24
+                RL.DrawLine(x, 60, x, 372, GRAY)
+            }
+            RL.DrawRectangle(40 + player.x * 24, 60 + player.y * 24, 25, 25, player.color)
+            RL.DrawText(c"UNDO STATES:", 25, 409, 10, DARKGRAY)
+            drawBuffer(first, last, cursor)
+            RL.EndDrawing()
+        }
+        RL.CloseWindow()
+    }
+}

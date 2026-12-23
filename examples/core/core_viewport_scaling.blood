@@ -1,0 +1,124 @@
+// Blood adaptation of core/core_viewport_scaling.c, not the original. See RAYLIB-LICENSE.
+// Copyright (c) 2025 Agnis Aldiņš (@nezvers)
+namespace raylib
+
+@derive(Copy)
+struct Viewport {
+    source: Rectangle
+    dest: Rectangle
+    target: RenderTexture
+}
+
+fn resize(mode: i32, gameWidth: i32, gameHeight: i32) -> Viewport needs { RL } {
+    let w = RL.GetScreenWidth().to_f32()
+    let h = RL.GetScreenHeight().to_f32()
+    let width = gameWidth.to_f32()
+    let height = gameHeight.to_f32()
+    let scale = std.f32.min(w / width, h / height)
+    let y: f32 = height
+    if mode == 0 { scale = std.f32.trunc(scale) }
+    // The original height/width modes have identical integer and fractional formulas.
+    if mode % 3 == 1 {
+        scale = h / height
+        width = std.f32.trunc(w / scale)
+        y = 0.0
+    }
+    if mode % 3 == 2 {
+        scale = w / width
+        height = std.f32.trunc(h / scale)
+        y = 0.0
+    }
+    let source = Rectangle { x: 0.0, y: y, width: width, height: -height }
+    let dest = Rectangle {
+        x: std.f32.trunc((w - width * scale) * 0.5),
+        y: std.f32.trunc((h - height * scale) * 0.5),
+        width: std.f32.trunc(width * scale), height: std.f32.trunc(height * scale)
+    }
+    Viewport { source: source, dest: dest, target: RL.LoadRenderTexture(width.to_i32(), height.to_i32()) }
+}
+
+pub fn main() {
+    provide { RL } {
+
+        RL.SetConfigFlags(FLAG_WINDOW_RESIZABLE)
+        RL.InitWindow(800, 450, c"raylib [core] example - viewport scaling")
+        let resolutionList: [Vector2; 4] = [Vector2 { x: 64.0, y: 64.0 }, Vector2 { x: 256.0, y: 240.0 }, Vector2 { x: 320.0, y: 180.0 }, Vector2 { x: 3840.0, y: 2160.0 }]
+        let resolutionIndex: i32 = 0
+        let gameWidth: i32 = 64
+        let gameHeight: i32 = 64
+        let names = [c"KEEP_ASPECT_INTEGER", c"KEEP_HEIGHT_INTEGER", c"KEEP_WIDTH_INTEGER", c"KEEP_ASPECT", c"KEEP_HEIGHT", c"KEEP_WIDTH"]
+        let mode: i32 = 0
+        let viewport = resize(mode, gameWidth, gameHeight)
+        let decreaseResolutionButton: Rectangle = Rectangle { x: 200.0, y: 30.0, width: 10.0, height: 10.0 }
+        let increaseResolutionButton: Rectangle = Rectangle { x: 215.0, y: 30.0, width: 10.0, height: 10.0 }
+        let decreaseTypeButton: Rectangle = Rectangle { x: 200.0, y: 45.0, width: 10.0, height: 10.0 }
+        let increaseTypeButton: Rectangle = Rectangle { x: 215.0, y: 45.0, width: 10.0, height: 10.0 }
+        RL.SetTargetFPS(60)
+        while (!RL.WindowShouldClose()) {
+            if RL.IsWindowResized() {
+                RL.UnloadRenderTexture(viewport.target)
+                viewport = resize(mode, gameWidth, gameHeight)
+            }
+            let mousePosition: Vector2 = RL.GetMousePosition()
+            let mousePressed: bool = RL.IsMouseButtonPressed(MOUSE_BUTTON_LEFT)
+            if (RL.CheckCollisionPointRec(mousePosition, decreaseResolutionButton) && mousePressed) {
+                resolutionIndex = (((resolutionIndex + 4) - 1) % 4)
+                gameWidth = (resolutionList[resolutionIndex.to_u64()].x).to_i32()
+                gameHeight = (resolutionList[resolutionIndex.to_u64()].y).to_i32()
+                RL.UnloadRenderTexture(viewport.target)
+                viewport = resize(mode, gameWidth, gameHeight)
+            }
+            if (RL.CheckCollisionPointRec(mousePosition, increaseResolutionButton) && mousePressed) {
+                resolutionIndex = ((resolutionIndex + 1) % 4)
+                gameWidth = (resolutionList[resolutionIndex.to_u64()].x).to_i32()
+                gameHeight = (resolutionList[resolutionIndex.to_u64()].y).to_i32()
+                RL.UnloadRenderTexture(viewport.target)
+                viewport = resize(mode, gameWidth, gameHeight)
+            }
+            if (RL.CheckCollisionPointRec(mousePosition, decreaseTypeButton) && mousePressed) {
+                mode = (mode + 5) % 6
+                RL.UnloadRenderTexture(viewport.target)
+                viewport = resize(mode, gameWidth, gameHeight)
+            }
+            if (RL.CheckCollisionPointRec(mousePosition, increaseTypeButton) && mousePressed) {
+                mode = (mode + 1) % 6
+                RL.UnloadRenderTexture(viewport.target)
+                viewport = resize(mode, gameWidth, gameHeight)
+            }
+            let textureMousePosition: Vector2 = Vector2Scale(Vector2Subtract(mousePosition, Vector2 { x: viewport.dest.x, y: viewport.dest.y }), viewport.source.width / viewport.dest.width)
+            RL.BeginTextureMode(viewport.target)
+            RL.ClearBackground(WHITE)
+            RL.DrawCircleV(textureMousePosition, 20.0, LIME)
+            RL.EndTextureMode()
+            RL.BeginDrawing()
+            RL.ClearBackground(BLACK)
+            RL.DrawTexturePro(viewport.target.texture, viewport.source, viewport.dest, Vector2 { x: 0.0, y: 0.0 }, 0.0, WHITE)
+            let infoRect: Rectangle = Rectangle { x: 5.0, y: 5.0, width: 330.0, height: 105.0 }
+            RL.DrawRectangleRec(infoRect, RL.Fade(LIGHTGRAY, 0.7))
+            RL.DrawRectangleLinesEx(infoRect, 1.0, BLUE)
+            provide { std.mem.Arena } { RL.DrawText(galleryText(["Window Resolution: ", galleryInt(RL.GetScreenWidth()), " x ", galleryInt(RL.GetScreenHeight())]), 15, 15, 10, BLACK) }
+            provide { std.mem.Arena } { RL.DrawText(galleryText(["Game Resolution: ", galleryInt(gameWidth), " x ", galleryInt(gameHeight)]), 15, 30, 10, BLACK) }
+            provide { std.mem.Arena } { RL.DrawText(galleryText(["Type: ", (names[mode.to_u64()].to_str() ?? "")]), 15, 45, 10, BLACK) }
+            let scaleRatio: Vector2 = Vector2 { x: (viewport.dest.width / viewport.source.width), y: ((-viewport.dest.height) / viewport.source.height) }
+            if ((scaleRatio.x < 0.001) || (scaleRatio.y < 0.001)) {
+                provide { std.mem.Arena } { RL.DrawText(galleryText(["Scale ratio: INVALID"]), 15, 60, 10, BLACK) }
+            } else {
+                provide { std.mem.Arena } { RL.DrawText(galleryText(["Scale ratio: ", std.text.fmt_f64_fixed_ties_even((scaleRatio.x).to_f64(), 2), " x ", std.text.fmt_f64_fixed_ties_even((scaleRatio.y).to_f64(), 2)]), 15, 60, 10, BLACK) }
+            }
+            provide { std.mem.Arena } { RL.DrawText(galleryText(["Source size: ", std.text.fmt_f64_fixed_ties_even((viewport.source.width).to_f64(), 2), " x ", std.text.fmt_f64_fixed_ties_even(((-viewport.source.height)).to_f64(), 2)]), 15, 75, 10, BLACK) }
+            provide { std.mem.Arena } { RL.DrawText(galleryText(["Destination size: ", std.text.fmt_f64_fixed_ties_even((viewport.dest.width).to_f64(), 2), " x ", std.text.fmt_f64_fixed_ties_even((viewport.dest.height).to_f64(), 2)]), 15, 90, 10, BLACK) }
+            RL.DrawRectangleRec(decreaseTypeButton, SKYBLUE)
+            RL.DrawRectangleRec(increaseTypeButton, SKYBLUE)
+            RL.DrawRectangleRec(decreaseResolutionButton, SKYBLUE)
+            RL.DrawRectangleRec(increaseResolutionButton, SKYBLUE)
+            RL.DrawText(c"<", ((decreaseTypeButton.x).to_i32() + 3), ((decreaseTypeButton.y).to_i32() + 1), 10, BLACK)
+            RL.DrawText(c">", ((increaseTypeButton.x).to_i32() + 3), ((increaseTypeButton.y).to_i32() + 1), 10, BLACK)
+            RL.DrawText(c"<", ((decreaseResolutionButton.x).to_i32() + 3), ((decreaseResolutionButton.y).to_i32() + 1), 10, BLACK)
+            RL.DrawText(c">", ((increaseResolutionButton.x).to_i32() + 3), ((increaseResolutionButton.y).to_i32() + 1), 10, BLACK)
+            RL.EndDrawing()
+        }
+        RL.UnloadRenderTexture(viewport.target)
+        RL.CloseWindow()
+        return
+    }
+}

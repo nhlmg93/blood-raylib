@@ -1,0 +1,104 @@
+// Blood adaptation of shapes/shapes_math_sine_cosine.c, not the original. See RAYLIB-LICENSE.
+// Copyright (c) 2025 Jopestpe (@jopestpe)
+namespace raylib
+
+fn as_f32_from_i32(v: i32) -> f32 { v.to_f32() }
+pub fn main() {
+    provide { RL, Gui, Buffer } {
+        let screenWidth: i32 = 800
+        let screenHeight: i32 = 450
+        RL.SetConfigFlags(FLAG_MSAA_4X_HINT)
+        RL.InitWindow(screenWidth, screenHeight, c"raylib [shapes] example - math sine cosine")
+        let sinePoints: [Vector2; 36] = [Vector2 { x: 0.0, y: 0.0 }; 36]
+        let cosPoints: [Vector2; 36] = [Vector2 { x: 0.0, y: 0.0 }; 36]
+        let center: Vector2 = Vector2 { x: (((screenWidth).to_f32() / 2.0) - 30.0), y: ((screenHeight).to_f32() / 2.0) }
+        let start: Rectangle = Rectangle { x: 20.0, y: ((screenHeight).to_f32() - 120.0), width: 200.0, height: 100.0 }
+        let radius: f32 = 130.0
+        let angle: f32 = 0.0
+        let pause: bool = false
+        let i: i32 = 0
+        while (i < 36) {
+            let t: f32 = ((i).to_f32() / as_f32_from_i32((36 - 1)))
+            let currentAngle: f32 = ((t * 360.0) * (3.1415927 / 180.0))
+            sinePoints[i.to_u64()] = Vector2 { x: (start.x + (t * start.width)), y: ((start.y + (start.height / 2.0)) - (std.f32.sin(currentAngle) * (start.height / 2.0))) }
+            cosPoints[i.to_u64()] = Vector2 { x: (start.x + (t * start.width)), y: ((start.y + (start.height / 2.0)) - (std.f32.cos(currentAngle) * (start.height / 2.0))) }
+            i += 1
+        }
+        RL.SetTargetFPS(60)
+        while (!RL.WindowShouldClose()) {
+            let angleRad: f32 = (angle * (3.1415927 / 180.0))
+            let cosRad: f32 = std.f32.cos(angleRad)
+            let sinRad: f32 = std.f32.sin(angleRad)
+            let point: Vector2 = Vector2 { x: (center.x + (cosRad * radius)), y: (center.y - (sinRad * radius)) }
+            let limitMin: Vector2 = Vector2 { x: (center.x - radius), y: (center.y - radius) }
+            let limitMax: Vector2 = Vector2 { x: (center.x + radius), y: (center.y + radius) }
+            let complementary: f32 = (90.0 - angle)
+            let supplementary: f32 = (180.0 - angle)
+            let explementary: f32 = (360.0 - angle)
+            let tangent: f32 = Clamp(std.f32.tan(angleRad), (-10.0), 10.0)
+            let cotangent: f32 = (if (std.f32.abs(tangent) > 0.001) { Clamp((1.0 / tangent), (-radius), radius) } else { 0.0 })
+            let tangentPoint: Vector2 = Vector2 { x: (center.x + radius), y: (center.y - (tangent * radius)) }
+            let cotangentPoint: Vector2 = Vector2 { x: (center.x + (cotangent * radius)), y: (center.y - radius) }
+            angle = Wrap((angle + (if (!pause) { 1.0 } else { 0.0 })), 0.0, 360.0)
+            RL.BeginDrawing()
+            RL.ClearBackground(RAYWHITE)
+            RL.DrawLineEx(Vector2 { x: center.x, y: limitMin.y }, Vector2 { x: cotangentPoint.x, y: limitMin.y }, 2.0, ORANGE)
+            RL.DrawLineDashed(center, cotangentPoint, 10, 4, ORANGE)
+            RL.DrawLine(580, 0, 580, RL.GetScreenHeight(), Color { r: 218, g: 218, b: 218, a: 255 })
+            RL.DrawRectangle(580, 0, RL.GetScreenWidth(), RL.GetScreenHeight(), Color { r: 232, g: 232, b: 232, a: 255 })
+            RL.DrawCircleLinesV(center, radius, GRAY)
+            RL.DrawLineEx(Vector2 { x: center.x, y: limitMin.y }, Vector2 { x: center.x, y: limitMax.y }, 1.0, GRAY)
+            RL.DrawLineEx(Vector2 { x: limitMin.x, y: center.y }, Vector2 { x: limitMax.x, y: center.y }, 1.0, GRAY)
+            RL.DrawLineEx(Vector2 { x: start.x, y: start.y }, Vector2 { x: start.x, y: (start.y + start.height) }, 2.0, GRAY)
+            RL.DrawLineEx(Vector2 { x: (start.x + start.width), y: start.y }, Vector2 { x: (start.x + start.width), y: (start.y + start.height) }, 2.0, GRAY)
+            RL.DrawLineEx(Vector2 { x: start.x, y: (start.y + (start.height / 2.0)) }, Vector2 { x: (start.x + start.width), y: (start.y + (start.height / 2.0)) }, 2.0, GRAY)
+            RL.DrawText(c"1", ((start.x).to_i32() - 8), (start.y).to_i32(), 6, GRAY)
+            RL.DrawText(c"0", ((start.x).to_i32() - 8), (((start.y).to_i32() + ((start.height).to_i32() / 2)) - 6), 6, GRAY)
+            RL.DrawText(c"-1", ((start.x).to_i32() - 12), (((start.y).to_i32() + (start.height).to_i32()) - 8), 6, GRAY)
+            RL.DrawText(c"0", ((start.x).to_i32() - 2), (((start.y).to_i32() + (start.height).to_i32()) + 4), 6, GRAY)
+            RL.DrawText(c"360", (((start.x).to_i32() + (start.width).to_i32()) - 8), (((start.y).to_i32() + (start.height).to_i32()) + 4), 6, GRAY)
+            RL.DrawLineEx(Vector2 { x: center.x, y: center.y }, Vector2 { x: center.x, y: point.y }, 2.0, RED)
+            RL.DrawLineDashed(Vector2 { x: point.x, y: center.y }, Vector2 { x: point.x, y: point.y }, 10, 4, RED)
+            provide { std.mem.Arena } { RL.DrawText(galleryText(["Sine ", std.text.fmt_f64_fixed_ties_even((sinRad).to_f64(), 2)]), 640, 190, 6, RED) }
+            RL.DrawCircleV(Vector2 { x: (start.x + ((angle / 360.0) * start.width)), y: (start.y + ((((-sinRad) + 1.0) * start.height) / 2.0)) }, 4.0, RED)
+            Buffer.DrawSplineLinear(sinePoints, 36, 1.0, RED)
+            RL.DrawLineEx(Vector2 { x: center.x, y: center.y }, Vector2 { x: point.x, y: center.y }, 2.0, BLUE)
+            RL.DrawLineDashed(Vector2 { x: center.x, y: point.y }, Vector2 { x: point.x, y: point.y }, 10, 4, BLUE)
+            provide { std.mem.Arena } { RL.DrawText(galleryText(["Cosine ", std.text.fmt_f64_fixed_ties_even((cosRad).to_f64(), 2)]), 640, 210, 6, BLUE) }
+            RL.DrawCircleV(Vector2 { x: (start.x + ((angle / 360.0) * start.width)), y: (start.y + ((((-cosRad) + 1.0) * start.height) / 2.0)) }, 4.0, BLUE)
+            Buffer.DrawSplineLinear(cosPoints, 36, 1.0, BLUE)
+            RL.DrawLineEx(Vector2 { x: limitMax.x, y: center.y }, Vector2 { x: limitMax.x, y: tangentPoint.y }, 2.0, PURPLE)
+            RL.DrawLineDashed(center, tangentPoint, 10, 4, PURPLE)
+            provide { std.mem.Arena } { RL.DrawText(galleryText(["Tangent ", std.text.fmt_f64_fixed_ties_even((tangent).to_f64(), 2)]), 640, 230, 6, PURPLE) }
+            provide { std.mem.Arena } { RL.DrawText(galleryText(["Cotangent ", std.text.fmt_f64_fixed_ties_even((cotangent).to_f64(), 2)]), 640, 250, 6, ORANGE) }
+            RL.DrawCircleSectorLines(center, (radius * 0.6), (-angle), (-90.0), 36, BEIGE)
+            provide { std.mem.Arena } { RL.DrawText(galleryText(["Complementary  ", std.text.fmt_f64_fixed_ties_even((complementary).to_f64(), 0), "°"]), 640, 150, 6, BEIGE) }
+            RL.DrawCircleSectorLines(center, (radius * 0.5), (-angle), (-180.0), 36, DARKBLUE)
+            provide { std.mem.Arena } { RL.DrawText(galleryText(["Supplementary  ", std.text.fmt_f64_fixed_ties_even((supplementary).to_f64(), 0), "°"]), 640, 130, 6, DARKBLUE) }
+            RL.DrawCircleSectorLines(center, (radius * 0.4), (-angle), (-360.0), 36, PINK)
+            provide { std.mem.Arena } { RL.DrawText(galleryText(["Explementary  ", std.text.fmt_f64_fixed_ties_even((explementary).to_f64(), 0), "°"]), 640, 170, 6, PINK) }
+            RL.DrawCircleSectorLines(center, (radius * 0.7), (-angle), 0.0, 36, LIME)
+            RL.DrawLineEx(Vector2 { x: center.x, y: center.y }, point, 2.0, BLACK)
+            RL.DrawCircleV(point, 4.0, BLACK)
+            Gui.GuiSetStyle(GUI_LABEL, GUI_TEXT_COLOR_NORMAL, RL.ColorToInt(GRAY))
+            let _ = provide { std.mem.Arena } { {
+                let state0: [bool; 1] = [pause]
+                let result = Gui.GuiToggle(Rectangle { x: 640.0, y: 70.0, width: 120.0, height: 20.0 }, galleryText(["Pause"]), mut state0)
+                pause = state0[0]
+                result
+            } }
+            Gui.GuiSetStyle(GUI_LABEL, GUI_TEXT_COLOR_NORMAL, RL.ColorToInt(LIME))
+            let _ = provide { std.mem.Arena } { {
+                let state0: [f32; 1] = [angle]
+                let result = Gui.GuiSliderBar(Rectangle { x: 640.0, y: 40.0, width: 120.0, height: 20.0 }, .Some(c"Angle"), .Some(galleryText([std.text.fmt_f64_fixed_ties_even((angle).to_f64(), 0), "°"])), mut state0, 0.0, 360.0)
+                angle = state0[0]
+                result
+            } }
+            let _ = Gui.GuiGroupBox(Rectangle { x: 620.0, y: 110.0, width: 140.0, height: 170.0 }, c"Angle Values")
+            RL.DrawFPS(10, 10)
+            RL.EndDrawing()
+        }
+        RL.CloseWindow()
+        return
+    }
+}

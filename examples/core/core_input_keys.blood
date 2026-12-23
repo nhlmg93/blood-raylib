@@ -1,0 +1,34 @@
+// Blood adaptation of core/core_input_keys.c, not the original. See RAYLIB-LICENSE.
+// Copyright (c) 2014-2025 Ramon Santamaria (@raysan5)
+namespace raylib
+
+pub fn main() {
+    provide { RL } {
+        let screenWidth: i32 = 800
+        let screenHeight: i32 = 450
+        RL.InitWindow(screenWidth, screenHeight, c"raylib [core] example - input keys")
+        let ballPosition: Vector2 = Vector2 { x: ((screenWidth).to_f32() / 2.0), y: ((screenHeight).to_f32() / 2.0) }
+        RL.SetTargetFPS(60)
+        while (!RL.WindowShouldClose()) {
+            if RL.IsKeyDown(KEY_RIGHT) {
+                ballPosition.x += 2.0
+            }
+            if RL.IsKeyDown(KEY_LEFT) {
+                ballPosition.x -= 2.0
+            }
+            if RL.IsKeyDown(KEY_UP) {
+                ballPosition.y -= 2.0
+            }
+            if RL.IsKeyDown(KEY_DOWN) {
+                ballPosition.y += 2.0
+            }
+            RL.BeginDrawing()
+            RL.ClearBackground(RAYWHITE)
+            RL.DrawText(c"move the ball with arrow keys", 10, 10, 20, DARKGRAY)
+            RL.DrawCircleV(ballPosition, 50.0, MAROON)
+            RL.EndDrawing()
+        }
+        RL.CloseWindow()
+        return
+    }
+}

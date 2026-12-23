@@ -1,0 +1,82 @@
+// Blood adaptation of shapes/shapes_ellipse_collision.c, not the original. See RAYLIB-LICENSE.
+// Copyright (c) 2025 Ziya (@Monjaris)
+namespace raylib
+
+priv fn containsPoint(point: Vector2, center: Vector2, rx: f32, ry: f32) -> bool {
+    let dx = (point.x - center.x)/rx
+    let dy = (point.y - center.y)/ry
+    dx*dx + dy*dy <= 1.0
+}
+
+priv fn radialDistance(rx: f32, ry: f32, cosine: f32, sine: f32) -> f32 {
+    let x = ry*cosine
+    let y = rx*sine
+    rx*ry/std.f32.sqrt(x*x + y*y)
+}
+
+priv fn ellipsesOverlap(a: Vector2, ax: f32, ay: f32, b: Vector2, bx: f32, by: f32) -> bool {
+    let dx = b.x - a.x
+    let dy = b.y - a.y
+    let dist = std.f32.sqrt(dx*dx + dy*dy)
+    if dist == 0.0 { return true }
+    let theta = std.f32.atan2(dy, dx)
+    let cosine = std.f32.cos(theta)
+    let sine = std.f32.sin(theta)
+    dist <= radialDistance(ax, ay, cosine, sine) + radialDistance(bx, by, cosine, sine)
+}
+
+pub fn main() {
+    provide { RL } {
+        let screenWidth: i32 = 800
+        let screenHeight: i32 = 450
+        RL.InitWindow(screenWidth, screenHeight, c"raylib [shapes] example - ellipse collision")
+        RL.SetTargetFPS(60)
+        let ellipseACenter: Vector2 = Vector2 { x: ((screenWidth).to_f32() / 4.0), y: ((screenHeight).to_f32() / 2.0) }
+        let ellipseARx: f32 = 120.0
+        let ellipseARy: f32 = 70.0
+        let ellipseBCenter: Vector2 = Vector2 { x: (((screenWidth).to_f32() * 3.0) / 4.0), y: ((screenHeight).to_f32() / 2.0) }
+        let ellipseBRx: f32 = 90.0
+        let ellipseBRy: f32 = 140.0
+        let controlled: i32 = 0
+        while (!RL.WindowShouldClose()) {
+            if RL.IsKeyPressed(KEY_A) {
+                controlled = 0
+            }
+            if RL.IsKeyPressed(KEY_B) {
+                controlled = 1
+            }
+            if (controlled == 0) {
+                ellipseACenter = RL.GetMousePosition()
+            } else {
+                ellipseBCenter = RL.GetMousePosition()
+            }
+            let ellipsesCollide: bool = ellipsesOverlap(ellipseACenter, ellipseARx, ellipseARy, ellipseBCenter, ellipseBRx, ellipseBRy)
+            let mouseInA: bool = containsPoint(RL.GetMousePosition(), ellipseACenter, ellipseARx, ellipseARy)
+            let mouseInB: bool = containsPoint(RL.GetMousePosition(), ellipseBCenter, ellipseBRx, ellipseBRy)
+            RL.BeginDrawing()
+            RL.ClearBackground(RAYWHITE)
+            RL.DrawEllipse((ellipseACenter.x).to_i32(), (ellipseACenter.y).to_i32(), ellipseARx, ellipseARy, (if ellipsesCollide { RED } else { BLUE }))
+            RL.DrawEllipse((ellipseBCenter.x).to_i32(), (ellipseBCenter.y).to_i32(), ellipseBRx, ellipseBRy, (if ellipsesCollide { RED } else { GREEN }))
+            RL.DrawEllipseLines((ellipseACenter.x).to_i32(), (ellipseACenter.y).to_i32(), ellipseARx, ellipseARy, WHITE)
+            RL.DrawEllipseLines((ellipseBCenter.x).to_i32(), (ellipseBCenter.y).to_i32(), ellipseBRx, ellipseBRy, WHITE)
+            RL.DrawCircleV(ellipseACenter, 4.0, WHITE)
+            RL.DrawCircleV(ellipseBCenter, 4.0, WHITE)
+            if ellipsesCollide {
+                RL.DrawText(c"ELLIPSES COLLIDE", ((screenWidth / 2) - 120), 40, 28, RED)
+            } else {
+                RL.DrawText(c"NO COLLISION", ((screenWidth / 2) - 80), 40, 28, DARKGRAY)
+            }
+            RL.DrawText(if controlled == 0 { c"Controlling: A" } else { c"Controlling: B" }, 20, (screenHeight - 40), 20, YELLOW)
+            if (mouseInA && (controlled != 0)) {
+                RL.DrawText(c"Mouse inside ellipse A", 20, (screenHeight - 70), 20, BLUE)
+            }
+            if (mouseInB && (controlled != 1)) {
+                RL.DrawText(c"Mouse inside ellipse B", 20, (screenHeight - 70), 20, GREEN)
+            }
+            RL.DrawText(c"Press [A] or [B] to switch control", 20, 20, 20, GRAY)
+            RL.EndDrawing()
+        }
+        RL.CloseWindow()
+        return
+    }
+}

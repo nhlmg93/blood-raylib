@@ -1,0 +1,23 @@
+// Blood adaptation of textures/textures_logo_raylib.c, not the original. See RAYLIB-LICENSE.
+// Copyright (c) 2014-2025 Ramon Santamaria (@raysan5)
+namespace raylib
+
+pub fn main() {
+    provide { RL } {
+        let screenWidth: i32 = 800
+        let screenHeight: i32 = 450
+        RL.InitWindow(screenWidth, screenHeight, c"raylib [textures] example - logo raylib")
+        let texture: Texture = RL.LoadTexture(c"resources/raylib_logo.png")
+        RL.SetTargetFPS(60)
+        while (!RL.WindowShouldClose()) {
+            RL.BeginDrawing()
+            RL.ClearBackground(RAYWHITE)
+            RL.DrawTexture(texture, ((screenWidth / 2) - (texture.width / 2)), ((screenHeight / 2) - (texture.height / 2)), WHITE)
+            RL.DrawText(c"this IS a texture!", 360, 370, 10, GRAY)
+            RL.EndDrawing()
+        }
+        RL.UnloadTexture(texture)
+        RL.CloseWindow()
+        return
+    }
+}

@@ -1,0 +1,57 @@
+// Blood adaptation of core/core_delta_time.c, not the original. See RAYLIB-LICENSE.
+// Copyright (c) 2025 Robin (@RobinsAviary)
+namespace raylib
+
+pub fn main() {
+    provide { RL } {
+        let screenWidth: i32 = 800
+        let screenHeight: i32 = 450
+        RL.InitWindow(screenWidth, screenHeight, c"raylib [core] example - delta time")
+        let currentFps: i32 = 60
+        let deltaCircle: Vector2 = Vector2 { x: 0.0, y: ((screenHeight).to_f32() / 3.0) }
+        let frameCircle: Vector2 = Vector2 { x: 0.0, y: ((screenHeight).to_f32() * (2.0 / 3.0)) }
+        let speed: f32 = 10.0
+        let circleRadius: f32 = 32.0
+        RL.SetTargetFPS(currentFps)
+        while (!RL.WindowShouldClose()) {
+            let mouseWheel: f32 = RL.GetMouseWheelMove()
+            if (mouseWheel != 0.0) {
+                currentFps += (mouseWheel).to_i32()
+                if (currentFps < 0) {
+                    currentFps = 0
+                }
+                RL.SetTargetFPS(currentFps)
+            }
+            deltaCircle.x += ((RL.GetFrameTime() * 6.0) * speed)
+            frameCircle.x += (0.1 * speed)
+            if (deltaCircle.x > (screenWidth).to_f32()) {
+                deltaCircle.x = 0.0
+            }
+            if (frameCircle.x > (screenWidth).to_f32()) {
+                frameCircle.x = 0.0
+            }
+            if RL.IsKeyPressed(KEY_R) {
+                deltaCircle.x = 0.0
+                frameCircle.x = 0.0
+            }
+            RL.BeginDrawing()
+            RL.ClearBackground(RAYWHITE)
+            RL.DrawCircleV(deltaCircle, circleRadius, RED)
+            RL.DrawCircleV(frameCircle, circleRadius, BLUE)
+            let fpsText: str = ""
+            if (currentFps <= 0) {
+                fpsText = std.text.join(["FPS: unlimited (", galleryInt(RL.GetFPS()), ")"], "")
+            } else {
+                fpsText = std.text.join(["FPS: ", galleryInt(RL.GetFPS()), " (target: ", galleryInt(currentFps), ")"], "")
+            }
+            provide { std.mem.Arena } { RL.DrawText(galleryText([fpsText.clone()]), 10, 10, 20, DARKGRAY) }
+            provide { std.mem.Arena } { RL.DrawText(galleryText(["Frame time: ", galleryPad(std.text.fmt_f64_fixed_ties_even(((RL.GetFrameTime() * 1000.0)).to_f64(), 2), 2, true), " ms"]), 10, 30, 20, DARKGRAY) }
+            RL.DrawText(c"Use the scroll wheel to change the fps limit, r to reset", 10, 50, 20, DARKGRAY)
+            RL.DrawText(c"FUNC: x += GetFrameTime()*speed", 10, 90, 20, RED)
+            RL.DrawText(c"FUNC: x += speed", 10, 240, 20, BLUE)
+            RL.EndDrawing()
+        }
+        RL.CloseWindow()
+        return
+    }
+}

@@ -1,0 +1,68 @@
+// Blood adaptation of shaders/shaders_basic_lighting.c, not the original. See RAYLIB-LICENSE.
+// Copyright (c) 2019-2025 Chris Camacho (@chriscamacho) and Ramon Santamaria (@raysan5)
+namespace raylib
+
+fn slot_locs(owner: Shader, index: i32) -> std.ffi.MutPtr<i32> needs { std.Unsafe } {
+    assert index >= 0 && index < 32 && !owner.locs.is_null()
+    std.ffi.MutPtr<i32>.from_raw(owner.locs.raw()).add(index.to_u64())
+}
+
+pub fn main() {
+    provide { RL, LightUniform, std.Unsafe, Buffer } {
+        let screenWidth: i32 = 800
+        let screenHeight: i32 = 450
+        RL.SetConfigFlags(FLAG_MSAA_4X_HINT)
+        RL.InitWindow(screenWidth, screenHeight, c"raylib [shaders] example - basic lighting")
+        let camera = Camera3D {
+            position: Vector3 { x: 2.0, y: 4.0, z: 6.0 },
+            target: Vector3 { x: 0.0, y: 0.5, z: 0.0 },
+            up: Vector3 { x: 0.0, y: 1.0, z: 0.0 },
+            fovy: 45.0,
+            projection: CAMERA_PERSPECTIVE
+        }
+        let shader: Shader = RL.LoadShader(c"resources/shaders/glsl330/lighting.vs", c"resources/shaders/glsl330/lighting.fs")
+        slot_locs(shader, SHADER_LOC_VECTOR_VIEW).write(RL.GetShaderLocation(shader, c"viewPos"))
+        let ambientLoc: i32 = RL.GetShaderLocation(shader, c"ambient")
+        LightUniform.vector(shader, ambientLoc, [0.1, 0.1, 0.1, 1.0], SHADER_UNIFORM_VEC4)
+        let lights: [Light; 4] = [
+            createLight(shader, 0, LIGHT_POINT, Vector3 { x: -2.0, y: 1.0, z: -2.0 }, Vector3Zero(), YELLOW),
+            createLight(shader, 1, LIGHT_POINT, Vector3 { x: 2.0, y: 1.0, z: 2.0 }, Vector3Zero(), RED),
+            createLight(shader, 2, LIGHT_POINT, Vector3 { x: -2.0, y: 1.0, z: 2.0 }, Vector3Zero(), GREEN),
+            createLight(shader, 3, LIGHT_POINT, Vector3 { x: 2.0, y: 1.0, z: -2.0 }, Vector3Zero(), BLUE)
+        ]
+        let keys: [i32; 4] = [KEY_Y, KEY_R, KEY_G, KEY_B]
+        RL.SetTargetFPS(60)
+        while !RL.WindowShouldClose() {
+            let cameraBuffer = [camera]
+            Buffer.UpdateCamera(mut cameraBuffer, CAMERA_ORBITAL)
+            camera = cameraBuffer[0]
+            let cameraPos: [f32; 3] = [camera.position.x, camera.position.y, camera.position.z]
+            LightUniform.vector(shader, slot_locs(shader, SHADER_LOC_VECTOR_VIEW).read(), cameraPos, SHADER_UNIFORM_VEC3)
+            for i in 0..4 {
+                if RL.IsKeyPressed(keys[i]) { lights[i].enabled = !lights[i].enabled }
+                updateLightValues(shader, lights[i])
+            }
+            RL.BeginDrawing()
+            RL.ClearBackground(RAYWHITE)
+            RL.BeginMode3D(camera)
+            RL.BeginShaderMode(shader)
+            RL.DrawPlane(Vector3Zero(), Vector2 { x: 10.0, y: 10.0 }, WHITE)
+            RL.DrawCube(Vector3Zero(), 2.0, 4.0, 2.0, WHITE)
+            RL.EndShaderMode()
+            for light in lights {
+                if light.enabled {
+                    RL.DrawSphereEx(light.position, 0.2, 8, 8, light.color)
+                } else {
+                    RL.DrawSphereWires(light.position, 0.2, 8, 8, RL.ColorAlpha(light.color, 0.3))
+                }
+            }
+            RL.DrawGrid(10, 1.0)
+            RL.EndMode3D()
+            RL.DrawFPS(10, 10)
+            RL.DrawText(c"Use keys [Y][R][G][B] to toggle lights", 10, 40, 20, DARKGRAY)
+            RL.EndDrawing()
+        }
+        RL.UnloadShader(shader)
+        RL.CloseWindow()
+    }
+}

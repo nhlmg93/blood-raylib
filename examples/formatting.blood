@@ -1,0 +1,42 @@
+// The translator resolves the gallery's literal TextFormat strings at generation
+// time. The enclosing synchronous call owns the arena, not the game loop.
+namespace raylib
+
+fn galleryText(parts: Vec<str>) -> std.ffi.CStr needs { std.mem.Arena } {
+    // Raylib reserves 1024 bytes including the terminator and truncates
+    // oversized TextFormat results with an ellipsis.
+    let text = std.text.join(parts, "")
+    if text.len() >= 1024 {
+        let prefix = text[0..text.floor_char_boundary(1020)].clone()
+        prefix.push("...")
+        return std.ffi.CStr.from_str(prefix) ?? c""
+    }
+    std.ffi.CStr.from_str(text) ?? c""
+}
+
+fn galleryPad(s: str, width: u64, zero: bool) -> str {
+    if s.len() >= width { return s.clone() }
+    let signed = zero && s.starts_with("-")
+    let out = if signed { "-" } else { "" }
+    for _ in s.len()..width { out.push(if zero { "0" } else { " " }) }
+    if signed { out.push(s[1..s.len()]) } else { out.push(s) }
+    out
+}
+
+fn galleryInt(n: i32) -> str { "$n" }
+fn galleryUint(n: u32) -> str { "$n" }
+
+// In the desktop examples %02X and %02x always denote a single color byte.
+fn galleryHex(n: i32, upper: bool) -> str {
+    let digits = if upper { "0123456789ABCDEF" } else { "0123456789abcdef" }
+    let hi = n.to_u64() / 16
+    let lo = n.to_u64() % 16
+    let out = ""
+    out.push(digits[hi..hi+1])
+    out.push(digits[lo..lo+1])
+    out
+}
+
+fn galleryChar(n: i32) -> str {
+    std.text.from_utf8([(n & 255).to_u8()]) ?? ""
+}

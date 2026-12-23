@@ -1,0 +1,83 @@
+// Blood adaptation of shapes/shapes_double_pendulum.c, not the original. See RAYLIB-LICENSE.
+// Copyright (c) 2025 JoeCheong (@Joecheong2006)
+namespace raylib
+
+priv fn endpoint(length: f32, theta: f32) -> Vector2 {
+    Vector2 { x: 10.0*length*std.f32.sin(theta), y: 10.0*length*std.f32.cos(theta) }
+}
+
+priv fn doubleEndpoint(l1: f32, theta1: f32, l2: f32, theta2: f32) -> Vector2 {
+    let a = endpoint(l1, theta1)
+    let b = endpoint(l2, theta2)
+    Vector2 { x: a.x + b.x, y: a.y + b.y }
+}
+
+pub fn main() {
+    provide { RL } {
+        let screenWidth: i32 = 800
+        let screenHeight: i32 = 450
+        RL.SetConfigFlags(FLAG_WINDOW_HIGHDPI)
+        RL.InitWindow(screenWidth, screenHeight, c"raylib [shapes] example - double pendulum")
+        let l1: f32 = 15.0
+        let m1: f32 = 0.2
+        let theta1: f32 = ((3.1415927 / 180.0) * 170.0)
+        let w1: f32 = 0.0
+        let l2: f32 = 15.0
+        let m2: f32 = 0.1
+        let theta2: f32 = ((3.1415927 / 180.0) * 0.0)
+        let w2: f32 = 0.0
+        let lengthScaler: f32 = 0.1
+        let totalM: f32 = (m1 + m2)
+        let previousPosition: Vector2 = doubleEndpoint(l1, theta1, l2, theta2)
+        previousPosition.x += ((screenWidth).to_f32() / 2.0)
+        previousPosition.y += (((screenHeight).to_f32() / 2.0) - 100.0)
+        let L1: f32 = (l1 * lengthScaler)
+        let L2: f32 = (l2 * lengthScaler)
+        let lineThick: f32 = 20.0
+        let trailThick: f32 = 2.0
+        let fateAlpha: f32 = 0.01
+        let target: RenderTexture = RL.LoadRenderTexture(screenWidth, screenHeight)
+        RL.SetTextureFilter(target.texture, TEXTURE_FILTER_BILINEAR)
+        RL.SetTargetFPS(60)
+        while (!RL.WindowShouldClose()) {
+            let dt: f32 = RL.GetFrameTime()
+            let step: f32 = (dt / 30.0)
+            let step2: f32 = (step * step)
+            let i: i32 = 0
+            while (i < 30) {
+                let delta: f32 = (theta1 - theta2)
+                let sinD: f32 = std.f32.sin(delta)
+                let cosD: f32 = std.f32.cos(delta)
+                let cos2D: f32 = std.f32.cos((2.0 * delta))
+                let ww1: f32 = (w1 * w1)
+                let ww2: f32 = (w2 * w2)
+                let a1: f32 = ((((((-9.81) * ((2.0 * m1) + m2)) * std.f32.sin(theta1)) - ((m2 * 9.81) * std.f32.sin((theta1 - (2.0 * theta2))))) - (((2.0 * sinD) * m2) * ((ww2 * L2) + ((ww1 * L1) * cosD)))) / (L1 * (((2.0 * m1) + m2) - (m2 * cos2D))))
+                let a2: f32 = (((2.0 * sinD) * ((((ww1 * L1) * totalM) + ((9.81 * totalM) * std.f32.cos(theta1))) + (((ww2 * L2) * m2) * cosD))) / (L2 * (((2.0 * m1) + m2) - (m2 * cos2D))))
+                theta1 += ((w1 * step) + ((0.5 * a1) * step2))
+                theta2 += ((w2 * step) + ((0.5 * a2) * step2))
+                w1 += (a1 * step)
+                w2 += (a2 * step)
+                i += 1
+            }
+            let currentPosition: Vector2 = doubleEndpoint(l1, theta1, l2, theta2)
+            currentPosition.x += ((screenWidth).to_f32() / 2.0)
+            currentPosition.y += (((screenHeight).to_f32() / 2.0) - 100.0)
+            RL.BeginTextureMode(target)
+            RL.DrawRectangle(0, 0, screenWidth, screenHeight, RL.Fade(BLACK, fateAlpha))
+            RL.DrawCircleV(previousPosition, trailThick, RED)
+            RL.DrawLineEx(previousPosition, currentPosition, (trailThick * 2.0), RED)
+            RL.EndTextureMode()
+            previousPosition = currentPosition
+            RL.BeginDrawing()
+            RL.ClearBackground(BLACK)
+            RL.DrawTextureRec(target.texture, Rectangle { x: 0.0, y: 0.0, width: (target.texture.width).to_f32(), height: ((-target.texture.height)).to_f32() }, Vector2 { x: 0.0, y: 0.0 }, WHITE)
+            RL.DrawRectanglePro(Rectangle { x: ((screenWidth).to_f32() / 2.0), y: (((screenHeight).to_f32() / 2.0) - 100.0), width: (10.0 * l1), height: lineThick }, Vector2 { x: 0.0, y: (lineThick * 0.5) }, (90.0 - ((180.0 / 3.1415927) * theta1)), RAYWHITE)
+            let endpoint1: Vector2 = endpoint(l1, theta1)
+            RL.DrawRectanglePro(Rectangle { x: (((screenWidth).to_f32() / 2.0) + endpoint1.x), y: ((((screenHeight).to_f32() / 2.0) - 100.0) + endpoint1.y), width: (10.0 * l2), height: lineThick }, Vector2 { x: 0.0, y: (lineThick * 0.5) }, (90.0 - ((180.0 / 3.1415927) * theta2)), RAYWHITE)
+            RL.EndDrawing()
+        }
+        RL.UnloadRenderTexture(target)
+        RL.CloseWindow()
+        return
+    }
+}

@@ -1,0 +1,96 @@
+// Blood adaptation of text/text_unicode_ranges.c, not the original. See RAYLIB-LICENSE.
+// Copyright (c) 2025 Vadim Gunko (@GuvaCode) and Ramon Santamaria (@raysan5)
+// Example contributed by Vadim Gunko (@GuvaCode) and reviewed by Ramon Santamaria (@raysan5)
+namespace raylib
+
+// Copy the actual glyphs retained by raylib, then append the inclusive range.
+fn addCodepointRange(font: Font, start: i32, stop: i32) -> Font needs { RL, std.Unsafe } {
+    let count = font.glyphCount + stop - start + 1
+    let .Some(storage) = RL.MemAlloc(count.to_u32() * std.mem.size_of<i32>().to_u32()) else { return font }
+    let codes = std.ffi.MutPtr<i32>.from_raw(storage.raw())
+    let glyphs = std.ffi.MutPtr<GlyphInfo>.from_raw(font.glyphs.raw())
+    for i in 0..font.glyphCount.to_u64() { codes.add(i).write(glyphs.add(i).read().value) }
+    for i in font.glyphCount.to_u64()..count.to_u64() {
+        codes.add(i).write(start + i.to_i32() - font.glyphCount)
+    }
+    RL.UnloadFont(font)
+    let updated = RL.LoadFontEx(c"resources/NotoSansTC-Regular.ttf", 32, .Some(std.ffi.Ptr<u8>.from_raw(storage.raw())), count)
+    RL.MemFree(.Some(storage))
+    updated
+}
+
+pub fn main() {
+    provide { RL, std.Unsafe } {
+        let screenWidth: i32 = 800
+        let screenHeight: i32 = 450
+        RL.InitWindow(screenWidth, screenHeight, c"raylib [text] example - unicode ranges")
+        let font = RL.LoadFont(c"resources/NotoSansTC-Regular.ttf")
+        RL.SetTextureFilter(font.texture, TEXTURE_FILTER_BILINEAR)
+        let unicodeRange: i32 = 0
+        let prevUnicodeRange: i32 = 0
+        RL.SetTargetFPS(60)
+        while (!RL.WindowShouldClose()) {
+            if (unicodeRange != prevUnicodeRange) {
+                RL.UnloadFont(font)
+                font = RL.LoadFont(c"resources/NotoSansTC-Regular.ttf")
+                if unicodeRange >= 4 {
+                    font = addCodepointRange(font, 0x4e00, 0x9fff)
+                    font = addCodepointRange(font, 0x3400, 0x4dbf)
+                    font = addCodepointRange(font, 0x3000, 0x303f)
+                    font = addCodepointRange(font, 0x3040, 0x309f)
+                    font = addCodepointRange(font, 0x30A0, 0x30ff)
+                    font = addCodepointRange(font, 0x31f0, 0x31ff)
+                    font = addCodepointRange(font, 0xff00, 0xffef)
+                    font = addCodepointRange(font, 0xac00, 0xd7af)
+                    font = addCodepointRange(font, 0x1100, 0x11ff)
+                }
+                if unicodeRange >= 3 {
+                    font = addCodepointRange(font, 0x400, 0x4ff)
+                    font = addCodepointRange(font, 0x500, 0x52f)
+                    font = addCodepointRange(font, 0x2de0, 0x2Dff)
+                    font = addCodepointRange(font, 0xa640, 0xA69f)
+                }
+                if unicodeRange >= 2 {
+                    font = addCodepointRange(font, 0x370, 0x3ff)
+                    font = addCodepointRange(font, 0x1f00, 0x1fff)
+                }
+                if unicodeRange >= 1 {
+                    font = addCodepointRange(font, 0xc0, 0x17f)
+                    font = addCodepointRange(font, 0x180, 0x24f)
+                }
+                prevUnicodeRange = unicodeRange
+                RL.SetTextureFilter(font.texture, TEXTURE_FILTER_BILINEAR)
+            }
+            if RL.IsKeyPressed(KEY_ZERO) { unicodeRange = 0 }
+            else if RL.IsKeyPressed(KEY_ONE) { unicodeRange = 1 }
+            else if RL.IsKeyPressed(KEY_TWO) { unicodeRange = 2 }
+            else if RL.IsKeyPressed(KEY_THREE) { unicodeRange = 3 }
+            else if RL.IsKeyPressed(KEY_FOUR) { unicodeRange = 4 }
+            RL.BeginDrawing()
+            RL.ClearBackground(RAYWHITE)
+            RL.DrawText(c"ADD CODEPOINTS: [1][2][3][4]", 20, 20, 20, MAROON)
+            RL.DrawTextEx(font, c"> English: Hello World!", Vector2 { x: 50.0, y: 70.0 }, 32.0, 1.0, DARKGRAY)
+            RL.DrawTextEx(font, c"> Español: Hola mundo!", Vector2 { x: 50.0, y: 120.0 }, 32.0, 1.0, DARKGRAY)
+            RL.DrawTextEx(font, c"> Ελληνικά: Γειά σου κόσμε!", Vector2 { x: 50.0, y: 170.0 }, 32.0, 1.0, DARKGRAY)
+            RL.DrawTextEx(font, c"> Русский: Привет мир!", Vector2 { x: 50.0, y: 220.0 }, 32.0, 0.0, DARKGRAY)
+            RL.DrawTextEx(font, c"> 中文: 你好世界!", Vector2 { x: 50.0, y: 270.0 }, 32.0, 1.0, DARKGRAY)
+            RL.DrawTextEx(font, c"> 日本語: こんにちは世界!", Vector2 { x: 50.0, y: 320.0 }, 32.0, 1.0, DARKGRAY)
+            let atlasScale: f32 = (380.0 / (font.texture.width).to_f32())
+            RL.DrawRectangleRec(Rectangle { x: 400.0, y: 16.0, width: ((font.texture.width).to_f32() * atlasScale), height: ((font.texture.height).to_f32() * atlasScale) }, BLACK)
+            RL.DrawTexturePro(font.texture, Rectangle { x: 0.0, y: 0.0, width: (font.texture.width).to_f32(), height: (font.texture.height).to_f32() }, Rectangle { x: 400.0, y: 16.0, width: ((font.texture.width).to_f32() * atlasScale), height: ((font.texture.height).to_f32() * atlasScale) }, Vector2 { x: 0.0, y: 0.0 }, 0.0, WHITE)
+            RL.DrawRectangleLines(400, 16, 380, 380, RED)
+            provide { std.mem.Arena } { RL.DrawText(galleryText(["ATLAS SIZE: ", galleryInt(font.texture.width), "x", galleryInt(font.texture.height), " px (x", galleryPad(std.text.fmt_f64_fixed_ties_even((atlasScale).to_f64(), 2), 2, true), ")"]), 20, 380, 20, BLUE) }
+            provide { std.mem.Arena } { RL.DrawText(galleryText(["CODEPOINTS GLYPHS LOADED: ", galleryInt(font.glyphCount)]), 20, 410, 20, LIME) }
+            RL.DrawText(c"Font: Noto Sans TC. License: SIL Open Font License 1.1", (screenWidth - 300), (screenHeight - 20), 10, GRAY)
+            if (prevUnicodeRange != unicodeRange) {
+                RL.DrawRectangle(0, 0, screenWidth, screenHeight, RL.Fade(WHITE, 0.8))
+                RL.DrawRectangle(0, 125, screenWidth, 200, GRAY)
+                RL.DrawText(c"GENERATING FONT ATLAS...", 120, 210, 40, BLACK)
+            }
+            RL.EndDrawing()
+        }
+        RL.UnloadFont(font)
+        RL.CloseWindow()
+        return
+    }
+}

@@ -1,0 +1,6 @@
+Package {
+    name: "showcase"
+    version: "0.1.0"
+    entry: "showcase.main"
+    deps: [Dep { name: "raylib", allow_ffi: true }]
+}

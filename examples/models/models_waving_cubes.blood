@@ -1,0 +1,53 @@
+// Blood adaptation of models/models_waving_cubes.c, not the original. See RAYLIB-LICENSE.
+// Copyright (c) 2019-2025 Codecat (@codecat) and Ramon Santamaria (@raysan5)
+namespace raylib
+
+pub fn main() {
+    provide { RL } {
+        let screenWidth: i32 = 800
+        let screenHeight: i32 = 450
+        RL.InitWindow(screenWidth, screenHeight, c"raylib [models] example - waving cubes")
+        let camera: Camera3D = Camera3D { position: Vector3 { x: 0.0, y: 0.0, z: 0.0 }, target: Vector3 { x: 0.0, y: 0.0, z: 0.0 }, up: Vector3 { x: 0.0, y: 0.0, z: 0.0 }, fovy: 0.0, projection: 0 }
+        camera.position = Vector3 { x: 30.0, y: 20.0, z: 30.0 }
+        camera.target = Vector3 { x: 0.0, y: 0.0, z: 0.0 }
+        camera.up = Vector3 { x: 0.0, y: 1.0, z: 0.0 }
+        camera.fovy = 70.0
+        camera.projection = CAMERA_PERSPECTIVE
+        let numBlocks: i32 = 15
+        RL.SetTargetFPS(60)
+        while (!RL.WindowShouldClose()) {
+            let time: f64 = RL.GetTime()
+            let scale: f32 = ((2.0 + (std.f64.sin(time)).to_f32()) * 0.7)
+            let cameraTime: f64 = (time * 0.3)
+            camera.position.x = ((std.f64.cos(cameraTime)).to_f32() * 40.0)
+            camera.position.z = ((std.f64.sin(cameraTime)).to_f32() * 40.0)
+            RL.BeginDrawing()
+            RL.ClearBackground(RAYWHITE)
+            RL.BeginMode3D(camera)
+            RL.DrawGrid(10, 5.0)
+            let x: i32 = 0
+            while (x < numBlocks) {
+                let y: i32 = 0
+                while (y < numBlocks) {
+                    let z: i32 = 0
+                    while (z < numBlocks) {
+                        let blockScale: f32 = ((((x + y) + z)).to_f32() / 30.0)
+                        let scatter: f32 = std.f32.sin(((blockScale * 20.0) + ((time * 4.0)).to_f32()))
+                        let cubePos: Vector3 = Vector3 { x: ((((x).to_f32() - ((numBlocks).to_f32() / 2.0)) * (scale * 3.0)) + scatter), y: ((((y).to_f32() - ((numBlocks).to_f32() / 2.0)) * (scale * 2.0)) + scatter), z: ((((z).to_f32() - ((numBlocks).to_f32() / 2.0)) * (scale * 3.0)) + scatter) }
+                        let cubeColor: Color = RL.ColorFromHSV((((((x + y) + z) * 18) % 360)).to_f32(), 0.75, 0.9)
+                        let cubeSize: f32 = ((2.4 - scale) * blockScale)
+                        RL.DrawCube(cubePos, cubeSize, cubeSize, cubeSize, cubeColor)
+                        z += 1
+                    }
+                    y += 1
+                }
+                x += 1
+            }
+            RL.EndMode3D()
+            RL.DrawFPS(10, 10)
+            RL.EndDrawing()
+        }
+        RL.CloseWindow()
+        return
+    }
+}

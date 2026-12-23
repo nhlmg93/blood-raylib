@@ -1,0 +1,90 @@
+// Blood adaptation of models/models_rlgl_solar_system.c, not the original. See RAYLIB-LICENSE.
+// Copyright (c) 2018-2025 Ramon Santamaria (@raysan5)
+namespace raylib
+
+pub fn main() {
+    provide { RL } {
+        let screenWidth: i32 = 800
+        let screenHeight: i32 = 450
+        let sunRadius: f32 = 4.0
+        let earthRadius: f32 = 0.6
+        let earthOrbitRadius: f32 = 8.0
+        let moonRadius: f32 = 0.16
+        let moonOrbitRadius: f32 = 1.5
+        RL.InitWindow(screenWidth, screenHeight, c"raylib [models] example - rlgl solar system")
+        let camera: Camera3D = Camera3D { position: Vector3 { x: 0.0, y: 0.0, z: 0.0 }, target: Vector3 { x: 0.0, y: 0.0, z: 0.0 }, up: Vector3 { x: 0.0, y: 0.0, z: 0.0 }, fovy: 0.0, projection: 0 }
+        camera.position = Vector3 { x: 16.0, y: 16.0, z: 16.0 }
+        camera.target = Vector3 { x: 0.0, y: 0.0, z: 0.0 }
+        camera.up = Vector3 { x: 0.0, y: 1.0, z: 0.0 }
+        camera.fovy = 45.0
+        camera.projection = CAMERA_PERSPECTIVE
+        let rotationSpeed: f32 = 0.2
+        let earthRotation: f32 = 0.0
+        let earthOrbitRotation: f32 = 0.0
+        let moonRotation: f32 = 0.0
+        let moonOrbitRotation: f32 = 0.0
+        RL.SetTargetFPS(60)
+        while (!RL.WindowShouldClose()) {
+            earthRotation += (5.0 * rotationSpeed)
+            earthOrbitRotation += (((365.0 / 360.0) * (5.0 * rotationSpeed)) * rotationSpeed)
+            moonRotation += (2.0 * rotationSpeed)
+            moonOrbitRotation += (8.0 * rotationSpeed)
+            RL.BeginDrawing()
+            RL.ClearBackground(RAYWHITE)
+            RL.BeginMode3D(camera)
+            RL.rlPushMatrix()
+            RL.rlScalef(sunRadius, sunRadius, sunRadius)
+            drawSphereBasic(GOLD)
+            RL.rlPopMatrix()
+            RL.rlPushMatrix()
+            RL.rlRotatef(earthOrbitRotation, 0.0, 1.0, 0.0)
+            RL.rlTranslatef(earthOrbitRadius, 0.0, 0.0)
+            RL.rlPushMatrix()
+            RL.rlRotatef(earthRotation, 0.25, 1.0, 0.0)
+            RL.rlScalef(earthRadius, earthRadius, earthRadius)
+            drawSphereBasic(BLUE)
+            RL.rlPopMatrix()
+            RL.rlRotatef(moonOrbitRotation, 0.0, 1.0, 0.0)
+            RL.rlTranslatef(moonOrbitRadius, 0.0, 0.0)
+            RL.rlRotatef(moonRotation, 0.0, 1.0, 0.0)
+            RL.rlScalef(moonRadius, moonRadius, moonRadius)
+            drawSphereBasic(LIGHTGRAY)
+            RL.rlPopMatrix()
+            RL.DrawCircle3D(Vector3 { x: 0.0, y: 0.0, z: 0.0 }, earthOrbitRadius, Vector3 { x: 1.0, y: 0.0, z: 0.0 }, 90.0, RL.Fade(RED, 0.5))
+            RL.DrawGrid(20, 1.0)
+            RL.EndMode3D()
+            RL.DrawText(c"EARTH ORBITING AROUND THE SUN!", 400, 10, 20, MAROON)
+            RL.DrawFPS(10, 10)
+            RL.EndDrawing()
+        }
+        RL.CloseWindow()
+        return
+    }
+}
+
+// Unit sphere about the origin; the caller supplies the current transform.
+fn sphereVertex(i: u64, j: u64, rings: u64, slices: u64) needs { RL } {
+    let latitude = DEG2RAD * (270.0 + (180.0 / (rings + 1).to_f32()) * i.to_f32())
+    let longitude = DEG2RAD * (j.to_f32() * 360.0 / slices.to_f32())
+    let radius = std.f32.cos(latitude)
+    RL.rlVertex3f(radius * std.f32.sin(longitude), std.f32.sin(latitude), radius * std.f32.cos(longitude))
+}
+
+fn drawSphereBasic(color: Color) needs { RL } {
+    let rings: u64 = 16
+    let slices: u64 = 16
+    let _ = RL.rlCheckRenderBatchLimit(((rings + 2) * slices * 6).to_i32())
+    RL.rlBegin(RL_TRIANGLES)
+    RL.rlColor4ub(color.r, color.g, color.b, color.a)
+    for i in 0..(rings + 2) {
+        for j in 0..slices {
+            sphereVertex(i, j, rings, slices)
+            sphereVertex(i + 1, j + 1, rings, slices)
+            sphereVertex(i + 1, j, rings, slices)
+            sphereVertex(i, j, rings, slices)
+            sphereVertex(i, j + 1, rings, slices)
+            sphereVertex(i + 1, j + 1, rings, slices)
+        }
+    }
+    RL.rlEnd()
+}

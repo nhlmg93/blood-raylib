@@ -1,0 +1,36 @@
+// Blood adaptation of text/text_writing_anim.c, not the original. See RAYLIB-LICENSE.
+// Copyright (c) 2016-2025 Ramon Santamaria (@raysan5)
+namespace raylib
+
+extern service Subtext {
+    fn TextSubtext(text: std.ffi.CStr, position: i32, length: i32) -> std.ffi.CStr = "TextSubtext"
+}
+
+pub fn main() {
+    provide { RL, Subtext } {
+        let screenWidth: i32 = 800
+        let screenHeight: i32 = 450
+        RL.InitWindow(screenWidth, screenHeight, c"raylib [text] example - writing anim")
+        let message: std.ffi.CStr = c"This sample illustrates a text writing\nanimation effect! Check it out! ;)"
+        let framesCounter: i32 = 0
+        RL.SetTargetFPS(60)
+        while (!RL.WindowShouldClose()) {
+            if RL.IsKeyDown(KEY_SPACE) {
+                framesCounter += 8
+            } else {
+                framesCounter += 1
+            }
+            if RL.IsKeyPressed(KEY_ENTER) {
+                framesCounter = 0
+            }
+            RL.BeginDrawing()
+            RL.ClearBackground(RAYWHITE)
+            RL.DrawText(Subtext.TextSubtext(message, 0, (framesCounter / 10)), 210, 160, 20, MAROON)
+            RL.DrawText(c"PRESS [ENTER] to RESTART!", 240, 260, 20, LIGHTGRAY)
+            RL.DrawText(c"HOLD [SPACE] to SPEED UP!", 239, 300, 20, LIGHTGRAY)
+            RL.EndDrawing()
+        }
+        RL.CloseWindow()
+        return
+    }
+}

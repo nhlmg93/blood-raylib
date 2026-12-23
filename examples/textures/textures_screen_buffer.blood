@@ -1,0 +1,73 @@
+// Blood adaptation of textures/textures_screen_buffer.c, not the original. See RAYLIB-LICENSE.
+// Copyright (c) 2025 Agnis Aldiņš (@nezvers)
+// Original example reviewed by Ramon Santamaria (@raysan5).
+namespace raylib
+
+pub fn main() {
+    provide { RL, std.Unsafe } {
+        let screenWidth: i32 = 800
+        let screenHeight: i32 = 450
+        RL.InitWindow(screenWidth, screenHeight, c"raylib [textures] example - screen buffer")
+        let width = (screenWidth / 2).to_u64()
+        let height = (screenHeight / 2).to_u64()
+        let palette: [Color; 256] = [BLACK; 256]
+        let indices: Vec<u8> = Vec.with_capacity(width * height)
+        let roots: Vec<u8> = Vec.with_capacity(width)
+        for _ in 0..(width * height) { indices.push(0) }
+        for _ in 0..width { roots.push(0) }
+
+        let screen = RL.GenImageColor(width.to_i32(), height.to_i32(), BLACK)
+        let texScreen = RL.LoadTextureFromImage(screen)
+        let storage = RL.MemAlloc(std.mem.size_of<Image>().to_u32())
+        let .Some(bytes) = storage else { assert false; return }
+        std.ffi.MutPtr<Image>.from_raw(bytes.raw()).write(screen)
+        let pixels = std.ffi.Ptr<u8>.from_raw(screen.data.raw())
+        for i in 0..256 {
+            let t: f32 = i.to_f32() / 255.0
+            palette[i] = RL.ColorFromHSV(250.0 + 150.0 * (t * t), t, t)
+        }
+        RL.SetTargetFPS(60)
+        while !RL.WindowShouldClose() {
+            // Grow the roots, refill the bottom row and clear the top row.
+            for x in 2..width {
+                let flame = roots[x].to_i32() + RL.GetRandomValue(0, 2)
+                roots[x] = if flame > 255 { 255 } else { flame.to_u8() }
+            }
+            for x in 0..width {
+                indices[x + (height - 1) * width] = roots[x]
+                indices[x] = 0
+            }
+            // Scan downwards so each pixel rises at most one row per frame.
+            for y in 1..height {
+                for x in 0..width {
+                    let i = x + y * width
+                    let intensity = indices[i]
+                    if intensity != 0 {
+                        indices[i] = 0
+                        let newX = x.to_i32() + RL.GetRandomValue(0, 2) - 1
+                        if newX > 0 && newX < width.to_i32() {
+                            let above = newX.to_u64() + (y - 1) * width
+                            let decay = RL.GetRandomValue(0, 3).to_u8()
+                            indices[above] = if intensity > decay { intensity - decay } else { 0 }
+                        }
+                    }
+                }
+            }
+            for y in 1..height {
+                for x in 0..width {
+                    let color = palette[indices[x + y * width].to_u64()]
+                    RL.ImageDrawPixel(storage, x.to_i32(), y.to_i32(), color)
+                }
+            }
+            RL.UpdateTexture(texScreen, .Some(pixels))
+            RL.BeginDrawing()
+            RL.ClearBackground(RAYWHITE)
+            RL.DrawTextureEx(texScreen, Vector2 { x: 0.0, y: 0.0 }, 0.0, 2.0, WHITE)
+            RL.EndDrawing()
+        }
+        RL.MemFree(storage)
+        RL.UnloadTexture(texScreen)
+        RL.UnloadImage(screen)
+        RL.CloseWindow()
+    }
+}

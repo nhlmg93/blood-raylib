@@ -1,0 +1,57 @@
+// Blood adaptation of core/core_input_gestures.c, not the original. See RAYLIB-LICENSE.
+// Copyright (c) 2016-2025 Ramon Santamaria (@raysan5)
+namespace raylib
+
+priv fn gestureName(id: u32) -> std.ffi.CStr {
+    if id == GESTURE_TAP { return c"GESTURE TAP" }
+    if id == GESTURE_DOUBLETAP { return c"GESTURE DOUBLETAP" }
+    if id == GESTURE_HOLD { return c"GESTURE HOLD" }
+    if id == GESTURE_DRAG { return c"GESTURE DRAG" }
+    if id == GESTURE_SWIPE_RIGHT { return c"GESTURE SWIPE RIGHT" }
+    if id == GESTURE_SWIPE_LEFT { return c"GESTURE SWIPE LEFT" }
+    if id == GESTURE_SWIPE_UP { return c"GESTURE SWIPE UP" }
+    if id == GESTURE_SWIPE_DOWN { return c"GESTURE SWIPE DOWN" }
+    if id == GESTURE_PINCH_IN { return c"GESTURE PINCH IN" }
+    if id == GESTURE_PINCH_OUT { return c"GESTURE PINCH OUT" }
+    c""
+}
+
+pub fn main() {
+    provide { RL } {
+        let screenWidth: i32 = 800
+        let screenHeight: i32 = 450
+        RL.InitWindow(screenWidth, screenHeight, c"raylib [core] example - input gestures")
+        let touchArea = Rectangle { x: 220.0, y: 10.0, width: 570.0, height: 430.0 }
+        let history: Vec<std.ffi.CStr> = []
+        let currentGesture = GESTURE_NONE
+        RL.SetTargetFPS(60)
+        while (!RL.WindowShouldClose()) {
+            let lastGesture = currentGesture
+            currentGesture = RL.GetGestureDetected().to_u32()
+            let touchPosition = RL.GetTouchPosition(0)
+            if RL.CheckCollisionPointRec(touchPosition, touchArea) && currentGesture != GESTURE_NONE && currentGesture != lastGesture {
+                history.push(gestureName(currentGesture))
+                if history.len() >= 20 { history.clear() }
+            }
+            RL.BeginDrawing()
+            RL.ClearBackground(RAYWHITE)
+            RL.DrawRectangleRec(touchArea, GRAY)
+            RL.DrawRectangle(225, 15, (screenWidth - 240), (screenHeight - 30), RAYWHITE)
+            RL.DrawText(c"GESTURES TEST AREA", (screenWidth - 270), (screenHeight - 40), 20, RL.Fade(GRAY, 0.5))
+            for row in 0..history.len() {
+                let y = 20 * row.to_i32()
+                let alpha: f32 = if row % 2 == 0 { 0.5 } else { 0.3 }
+                RL.DrawRectangle(10, 30 + y, 200, 20, RL.Fade(LIGHTGRAY, alpha))
+                RL.DrawText(history[row], 35, 36 + y, 10, if row + 1 == history.len() { MAROON } else { DARKGRAY })
+            }
+            RL.DrawRectangleLines(10, 29, 200, (screenHeight - 50), GRAY)
+            RL.DrawText(c"DETECTED GESTURES", 50, 15, 10, GRAY)
+            if (currentGesture != GESTURE_NONE) {
+                RL.DrawCircleV(touchPosition, 30.0, MAROON)
+            }
+            RL.EndDrawing()
+        }
+        RL.CloseWindow()
+        return
+    }
+}

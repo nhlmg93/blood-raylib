@@ -1,0 +1,50 @@
+// Blood adaptation of models/models_directional_billboard.c, not the original. See RAYLIB-LICENSE.
+// Copyright (c) 2025 Robin (@RobinsAviary)
+namespace raylib
+
+pub fn main() {
+    provide { RL, Buffer } {
+        let screenWidth: i32 = 800
+        let screenHeight: i32 = 450
+        RL.InitWindow(screenWidth, screenHeight, c"raylib [models] example - directional billboard")
+        let camera: Camera3D = Camera3D { position: Vector3 { x: 0.0, y: 0.0, z: 0.0 }, target: Vector3 { x: 0.0, y: 0.0, z: 0.0 }, up: Vector3 { x: 0.0, y: 0.0, z: 0.0 }, fovy: 0.0, projection: 0 }
+        camera.position = Vector3 { x: 2.0, y: 1.0, z: 2.0 }
+        camera.target = Vector3 { x: 0.0, y: 0.5, z: 0.0 }
+        camera.up = Vector3 { x: 0.0, y: 1.0, z: 0.0 }
+        camera.fovy = 45.0
+        camera.projection = CAMERA_PERSPECTIVE
+        let texSkillbot: Texture = RL.LoadTexture(c"resources/skillbot.png")
+        let deltaTime: f32 = 0.0
+        let anim: u32 = 0
+        RL.SetTargetFPS(60)
+        while (!RL.WindowShouldClose()) {
+            let cameras_14 = [camera]
+            Buffer.UpdateCamera(mut cameras_14, CAMERA_ORBITAL)
+            camera = cameras_14[0]
+            deltaTime += RL.GetFrameTime()
+            if (deltaTime > 0.5) {
+                deltaTime = 0.0
+                anim += 1
+            }
+            if (anim >= 4) {
+                anim = 0
+            }
+            let direction: f32 = (std.f64.floor(((((Vector2Angle(Vector2 { x: 2.0, y: 0.0 }, Vector2 { x: camera.position.x, y: camera.position.z }) / 3.1415927) * 4.0) + 0.25)).to_f64())).to_f32()
+            if (direction < 0.0) {
+                direction = (8.0 - std.f32.abs(std.f32.trunc(direction)))
+            }
+            RL.BeginDrawing()
+            RL.ClearBackground(RAYWHITE)
+            RL.BeginMode3D(camera)
+            RL.DrawGrid(10, 1.0)
+            RL.DrawBillboardPro(camera, texSkillbot, Rectangle { x: (0.0 + ((anim).to_f32() * 24.0)), y: (0.0 + (direction * 24.0)), width: 24.0, height: 24.0 }, Vector3Zero(), Vector3 { x: 0.0, y: 1.0, z: 0.0 }, Vector2One(), Vector2 { x: 0.5, y: 0.0 }, 0.0, WHITE)
+            RL.EndMode3D()
+            provide { std.mem.Arena } { RL.DrawText(galleryText(["animation: ", galleryUint(anim)]), 10, 10, 20, DARKGRAY) }
+            provide { std.mem.Arena } { RL.DrawText(galleryText(["direction frame: ", std.text.fmt_f64_fixed_ties_even((direction).to_f64(), 0)]), 10, 40, 20, DARKGRAY) }
+            RL.EndDrawing()
+        }
+        RL.UnloadTexture(texSkillbot)
+        RL.CloseWindow()
+        return
+    }
+}

@@ -1,0 +1,49 @@
+// Blood adaptation of shapes/shapes_easings_ball.c, not the original. See RAYLIB-LICENSE.
+// Copyright (c) 2014-2025 Ramon Santamaria (@raysan5)
+namespace raylib
+
+pub fn main() {
+    provide { RL } {
+        RL.InitWindow(800, 450, c"raylib [shapes] example - easings ball")
+        RL.SetTargetFPS(60)
+        let x: i32 = -100
+        let radius: i32 = 20
+        let alpha: f32 = 0.0
+        let state: i32 = 0
+        let frame: f32 = 0.0
+
+        while !RL.WindowShouldClose() {
+            if state < 3 {
+                frame += 1.0
+                if state == 0 {
+                    x = EaseElasticOut(frame, -100.0, 500.0, 120.0).to_i32()
+                } else if state == 1 {
+                    radius = EaseElasticIn(frame, 20.0, 500.0, 200.0).to_i32()
+                } else {
+                    alpha = EaseCubicOut(frame, 0.0, 1.0, 200.0)
+                }
+                let duration: f32 = if state == 0 { 120.0 } else { 200.0 }
+                if frame >= duration {
+                    frame = 0.0
+                    state += 1
+                }
+            } else if RL.IsKeyPressed(KEY_ENTER) {
+                x = -100
+                radius = 20
+                alpha = 0.0
+                state = 0
+            }
+            if RL.IsKeyPressed(KEY_R) { frame = 0.0 }
+
+            RL.BeginDrawing()
+            RL.ClearBackground(RAYWHITE)
+            if state >= 2 { RL.DrawRectangle(0, 0, 800, 450, GREEN) }
+            RL.DrawCircle(x, 200, radius.to_f32(), RL.Fade(RED, 1.0 - alpha))
+            if state == 3 {
+                RL.DrawText(c"PRESS [ENTER] TO PLAY AGAIN!", 240, 200, 20, BLACK)
+            }
+            RL.EndDrawing()
+        }
+        RL.CloseWindow()
+    }
+}

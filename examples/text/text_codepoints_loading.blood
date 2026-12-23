@@ -1,0 +1,76 @@
+// Blood adaptation of text/text_codepoints_loading.c, not the original. See RAYLIB-LICENSE.
+// Copyright (c) 2022-2025 Ramon Santamaria (@raysan5)
+namespace raylib
+
+// Keep first occurrences in order, compacting raylib's owned buffer in place.
+fn codepointRemoveDuplicates(codes: std.ffi.MutPtr<i32>, count: u64) -> i32 needs { std.Unsafe } {
+    let unique: u64 = 0
+    for i in 0..count {
+        let code = codes.add(i).read()
+        let j: u64 = 0
+        while j < unique && codes.add(j).read() != code { j += 1 }
+        if j == unique {
+            codes.add(unique).write(code)
+            unique += 1
+        }
+    }
+    unique.to_i32()
+}
+
+pub fn main() {
+    provide { RL, Buffer, std.Unsafe } {
+        let screenWidth: i32 = 800
+        let screenHeight: i32 = 450
+        RL.InitWindow(screenWidth, screenHeight, c"raylib [text] example - codepoints loading")
+        let text = c"いろはにほへと　ちりぬるを\nわかよたれそ　つねならむ\nうゐのおくやま　けふこえて\nあさきゆめみし　ゑひもせす"
+        let source = text.to_str() ?? ""
+        let .Some(outCount) = RL.MemAlloc(std.mem.size_of<i32>().to_u32()) else { RL.CloseWindow(); return }
+        let loaded = RL.LoadCodepoints(text, .Some(outCount))
+        let .Some(buffer) = loaded else { RL.MemFree(.Some(outCount)); RL.CloseWindow(); return }
+        let count = std.ffi.MutPtr<i32>.from_raw(outCount.raw()).read()
+        RL.MemFree(.Some(outCount))
+        let codes = std.ffi.MutPtr<i32>.from_raw(buffer.raw())
+        let unique = codepointRemoveDuplicates(codes, count.to_u64())
+        let font = RL.LoadFontEx(c"resources/DotGothic16-Regular.ttf", 36, .Some(std.ffi.Ptr<u8>.from_raw(buffer.raw())), unique)
+        RL.UnloadCodepoints(loaded)
+        RL.SetTextureFilter(font.texture, TEXTURE_FILTER_BILINEAR)
+        RL.SetTextLineSpacing(20)
+        let showFontAtlas = false
+        let cursor: u64 = 0
+        RL.SetTargetFPS(60)
+        while (!RL.WindowShouldClose()) {
+            if RL.IsKeyPressed(KEY_SPACE) {
+                showFontAtlas = (!showFontAtlas)
+            }
+            // Step through UTF-8 without moving past either end of the source.
+            if RL.IsKeyPressed(KEY_RIGHT) {
+                if cursor < source.len() {
+                    provide { std.mem.Arena } {
+                        let suffix = std.ffi.CStr.from_str(source[cursor..source.len()]) ?? c""
+                        let size: [i32; 1] = [0]
+                        let _ = Buffer.GetCodepointNext(suffix, mut size)
+                        cursor += size[0].to_u64()
+                    }
+                }
+            } else if RL.IsKeyPressed(KEY_LEFT) && cursor > 0 {
+                cursor = source.floor_char_boundary(cursor - 1)
+            }
+            RL.BeginDrawing()
+            RL.ClearBackground(RAYWHITE)
+            RL.DrawRectangle(0, 0, RL.GetScreenWidth(), 70, BLACK)
+            provide { std.mem.Arena } { RL.DrawText(galleryText(["Total codepoints contained in provided text: ", galleryInt(count)]), 10, 10, 20, GREEN) }
+            provide { std.mem.Arena } { RL.DrawText(galleryText(["Total codepoints required for font atlas (duplicates excluded): ", galleryInt(unique)]), 10, 40, 20, GREEN) }
+            if showFontAtlas {
+                RL.DrawTexture(font.texture, 150, 100, BLACK)
+                RL.DrawRectangleLines(150, 100, font.texture.width, font.texture.height, BLACK)
+            } else {
+                RL.DrawTextEx(font, text, Vector2 { x: 160.0, y: 110.0 }, 48.0, 5.0, BLACK)
+            }
+            RL.DrawText(c"Press SPACE to toggle font atlas view!", 10, (RL.GetScreenHeight() - 30), 20, GRAY)
+            RL.EndDrawing()
+        }
+        RL.UnloadFont(font)
+        RL.CloseWindow()
+        return
+    }
+}

@@ -1,0 +1,106 @@
+// Blood adaptation of core/core_clipboard_text.c, not the original. See RAYLIB-LICENSE.
+// Copyright (c) 2025 Ananth S (@Ananth1839)
+// Original example licensed under the unmodified zlib/libpng license.
+// Original example reviewed by Ramon Santamaria (@raysan5).
+namespace raylib
+
+// Own a snapshot: the platform can invalidate its clipboard pointer on the next call.
+fn refreshClipboard(snapshot: std.ffi.MutPtr<u8>, paste: Option<std.ffi.MutPtr<u8>>) needs { RL, std.Unsafe } {
+    let .Some(src) = RL.GetClipboardText() else { snapshot.write(0); return }
+    let length: u64 = 0
+    while length < 255 && src.read_at(length) != 0 { length += 1 }
+    // If the clipboard is longer than the text box, keep a complete UTF-8 prefix.
+    while length > 0 && (src.read_at(length) & 192) == 128 { length -= 1 }
+    for i in 0..length { snapshot.write_at(i, src.read_at(i)) }
+    snapshot.write_at(length, 0)
+    if paste is .Some(dst) {
+        for i in 0..=length { dst.write_at(i, snapshot.read_at(i)) }
+    }
+}
+
+fn copyInput(input: std.ffi.MutPtr<u8>) needs { RL, std.Unsafe } {
+    let bytes: Vec<u8> = []
+    while bytes.len() < 255 && input.read_at(bytes.len()) != 0 {
+        bytes.push(input.read_at(bytes.len()))
+    }
+    provide { std.mem.Arena } {
+        RL.SetClipboardText(std.ffi.CStr.from_bytes(bytes) ?? c"")
+    }
+}
+
+pub fn main() {
+    provide { RL, Gui, std.Unsafe } {
+        let screenWidth: i32 = 800
+        let screenHeight: i32 = 450
+        RL.InitWindow(screenWidth, screenHeight, c"raylib [core] example - clipboard text")
+        let sampleTexts: [std.ffi.CStr; 5] = [c"Hello from raylib!", c"The quick brown fox jumps over the lazy dog", c"Clipboard operations are useful!", c"raylib is a simple and easy-to-use library", c"Copy and paste me!"]
+        let .Some(input) = RL.MemAlloc(512) else { RL.CloseWindow(); return }
+        let snapshot = input.add(256)
+        snapshot.write(0)
+        let _ = RL.TextCopy(.Some(input), sampleTexts[0])
+        let textBoxEditMode: bool = false
+        let btnCutPressed: bool = false
+        let btnCopyPressed: bool = false
+        let btnPastePressed: bool = false
+        let btnClearPressed: bool = false
+        let btnRandomPressed: bool = false
+        Gui.GuiSetStyle(GUI_DEFAULT, GUI_TEXT_SIZE, 20)
+        Gui.GuiSetIconScale(2)
+        RL.SetTargetFPS(60)
+        while (!RL.WindowShouldClose()) {
+            if btnCutPressed {
+                copyInput(input)
+                refreshClipboard(snapshot, .None)
+                input.write(0)
+            }
+            if btnCopyPressed {
+                copyInput(input)
+                refreshClipboard(snapshot, .None)
+            }
+            if btnPastePressed {
+                refreshClipboard(snapshot, .Some(input))
+            }
+            if btnClearPressed {
+                input.write(0)
+            }
+            if btnRandomPressed {
+                let _ = RL.TextCopy(.Some(input), sampleTexts[RL.GetRandomValue(0, 4).to_u64()])
+            }
+            if (RL.IsKeyDown(KEY_LEFT_CONTROL) || RL.IsKeyDown(KEY_RIGHT_CONTROL)) {
+                if RL.IsKeyPressed(KEY_X) {
+                    copyInput(input)
+                    input.write(0)
+                }
+                if RL.IsKeyPressed(KEY_C) {
+                    copyInput(input)
+                }
+                if RL.IsKeyPressed(KEY_V) {
+                    refreshClipboard(snapshot, .Some(input))
+                }
+            }
+            RL.BeginDrawing()
+            RL.ClearBackground(RAYWHITE)
+            let _ = Gui.GuiLabel(Rectangle { x: 50.0, y: 20.0, width: 700.0, height: 36.0 }, c"Use the BUTTONS or KEY SHORTCUTS:")
+            RL.DrawText(c"[CTRL+X] - CUT | [CTRL+C] COPY | [CTRL+V] | PASTE", 50, 60, 20, MAROON)
+            if (Gui.GuiTextBox(Rectangle { x: 50.0, y: 120.0, width: 652.0, height: 40.0 }, .Some(input), 256, textBoxEditMode) != 0) {
+                textBoxEditMode = (!textBoxEditMode)
+            }
+            btnRandomPressed = (Gui.GuiButton(Rectangle { x: 710.0, y: 120.0, width: 40.0, height: 40.0 }, c"#77#") != 0)
+            btnCutPressed = (Gui.GuiButton(Rectangle { x: 50.0, y: 180.0, width: 158.0, height: 40.0 }, c"#17#CUT") != 0)
+            btnCopyPressed = (Gui.GuiButton(Rectangle { x: 215.0, y: 180.0, width: 158.0, height: 40.0 }, c"#16#COPY") != 0)
+            btnPastePressed = (Gui.GuiButton(Rectangle { x: 380.0, y: 180.0, width: 158.0, height: 40.0 }, c"#18#PASTE") != 0)
+            btnClearPressed = (Gui.GuiButton(Rectangle { x: 545.0, y: 180.0, width: 158.0, height: 40.0 }, c"#143#CLEAR") != 0)
+            Gui.GuiSetState(GUI_STATE_DISABLED)
+            let _ = Gui.GuiLabel(Rectangle { x: 50.0, y: 260.0, width: 700.0, height: 40.0 }, c"Clipboard current text data:")
+            Gui.GuiSetStyle(GUI_TEXTBOX, GUI_TEXT_READONLY, 1)
+            let _ = Gui.GuiTextBox(Rectangle { x: 50.0, y: 300.0, width: 700.0, height: 40.0 }, .Some(snapshot), 256, false)
+            Gui.GuiSetStyle(GUI_TEXTBOX, GUI_TEXT_READONLY, 0)
+            let _ = Gui.GuiLabel(Rectangle { x: 50.0, y: 360.0, width: 700.0, height: 40.0 }, c"Try copying text from other applications and pasting here!")
+            Gui.GuiSetState(GUI_STATE_NORMAL)
+            RL.EndDrawing()
+        }
+        RL.MemFree(.Some(input))
+        RL.CloseWindow()
+        return
+    }
+}

@@ -1,0 +1,70 @@
+// Blood adaptation of textures/textures_npatch_drawing.c, not the original. See RAYLIB-LICENSE.
+// Copyright (c) 2018-2025 Jorge A. Gomes (@overdev) and Ramon Santamaria (@raysan5)
+namespace raylib
+
+pub fn main() {
+    provide { RL } {
+        let screenWidth: i32 = 800
+        let screenHeight: i32 = 450
+        RL.InitWindow(screenWidth, screenHeight, c"raylib [textures] example - npatch drawing")
+        let texNPatch: Texture = RL.LoadTexture(c"resources/ninepatch_button.png")
+        let mousePosition: Vector2 = Vector2 { x: 0.0, y: 0.0 }
+        let origin: Vector2 = Vector2 { x: 0.0, y: 0.0 }
+        let dstRec1: Rectangle = Rectangle { x: 480.0, y: 160.0, width: 32.0, height: 32.0 }
+        let dstRec2: Rectangle = Rectangle { x: 160.0, y: 160.0, width: 32.0, height: 32.0 }
+        let dstRecH: Rectangle = Rectangle { x: 160.0, y: 93.0, width: 32.0, height: 32.0 }
+        let dstRecV: Rectangle = Rectangle { x: 92.0, y: 160.0, width: 32.0, height: 32.0 }
+        let ninePatchInfo1: NPatchInfo = NPatchInfo { source: Rectangle { x: 0.0, y: 0.0, width: 64.0, height: 64.0 }, left: 12, top: 40, right: 12, bottom: 12, layout: NPATCH_NINE_PATCH }
+        let ninePatchInfo2: NPatchInfo = NPatchInfo { source: Rectangle { x: 0.0, y: 128.0, width: 64.0, height: 64.0 }, left: 16, top: 16, right: 16, bottom: 16, layout: NPATCH_NINE_PATCH }
+        let h3PatchInfo: NPatchInfo = NPatchInfo { source: Rectangle { x: 0.0, y: 64.0, width: 64.0, height: 64.0 }, left: 8, top: 8, right: 8, bottom: 8, layout: NPATCH_THREE_PATCH_HORIZONTAL }
+        let v3PatchInfo: NPatchInfo = NPatchInfo { source: Rectangle { x: 0.0, y: 192.0, width: 64.0, height: 64.0 }, left: 6, top: 6, right: 6, bottom: 6, layout: NPATCH_THREE_PATCH_VERTICAL }
+        RL.SetTargetFPS(60)
+        while (!RL.WindowShouldClose()) {
+            mousePosition = RL.GetMousePosition()
+            dstRec1.width = (mousePosition.x - dstRec1.x)
+            dstRec1.height = (mousePosition.y - dstRec1.y)
+            dstRec2.width = (mousePosition.x - dstRec2.x)
+            dstRec2.height = (mousePosition.y - dstRec2.y)
+            dstRecH.width = (mousePosition.x - dstRecH.x)
+            dstRecV.height = (mousePosition.y - dstRecV.y)
+            if (dstRec1.width < 1.0) {
+                dstRec1.width = 1.0
+            }
+            if (dstRec1.width > 300.0) {
+                dstRec1.width = 300.0
+            }
+            if (dstRec1.height < 1.0) {
+                dstRec1.height = 1.0
+            }
+            if (dstRec2.width < 1.0) {
+                dstRec2.width = 1.0
+            }
+            if (dstRec2.width > 300.0) {
+                dstRec2.width = 300.0
+            }
+            if (dstRec2.height < 1.0) {
+                dstRec2.height = 1.0
+            }
+            if (dstRecH.width < 1.0) {
+                dstRecH.width = 1.0
+            }
+            if (dstRecV.height < 1.0) {
+                dstRecV.height = 1.0
+            }
+            RL.BeginDrawing()
+            RL.ClearBackground(RAYWHITE)
+            RL.DrawTextureNPatch(texNPatch, ninePatchInfo2, dstRec2, origin, 0.0, WHITE)
+            RL.DrawTextureNPatch(texNPatch, ninePatchInfo1, dstRec1, origin, 0.0, WHITE)
+            RL.DrawTextureNPatch(texNPatch, h3PatchInfo, dstRecH, origin, 0.0, WHITE)
+            RL.DrawTextureNPatch(texNPatch, v3PatchInfo, dstRecV, origin, 0.0, WHITE)
+            RL.DrawRectangleLines(5, 88, 74, 266, BLUE)
+            RL.DrawTexture(texNPatch, 10, 93, WHITE)
+            RL.DrawText(c"TEXTURE", 15, 360, 10, DARKGRAY)
+            RL.DrawText(c"Move the mouse to stretch or shrink the n-patches", 10, 20, 20, DARKGRAY)
+            RL.EndDrawing()
+        }
+        RL.UnloadTexture(texNPatch)
+        RL.CloseWindow()
+        return
+    }
+}

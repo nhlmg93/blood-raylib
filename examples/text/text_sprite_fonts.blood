@@ -1,0 +1,56 @@
+// Blood adaptation of text/text_sprite_fonts.c, not the original. See RAYLIB-LICENSE.
+// Copyright (c) 2017-2025 Ramon Santamaria (@raysan5)
+namespace raylib
+
+pub fn main() {
+    provide { RL } {
+        let screenWidth: i32 = 800
+        let screenHeight: i32 = 450
+        RL.InitWindow(screenWidth, screenHeight, c"raylib [text] example - sprite fonts")
+        let fonts = [
+            RL.LoadFont(c"resources/sprite_fonts/alagard.png"),
+            RL.LoadFont(c"resources/sprite_fonts/pixelplay.png"),
+            RL.LoadFont(c"resources/sprite_fonts/mecha.png"),
+            RL.LoadFont(c"resources/sprite_fonts/setback.png"),
+            RL.LoadFont(c"resources/sprite_fonts/romulus.png"),
+            RL.LoadFont(c"resources/sprite_fonts/pixantiqua.png"),
+            RL.LoadFont(c"resources/sprite_fonts/alpha_beta.png"),
+            RL.LoadFont(c"resources/sprite_fonts/jupiter_crash.png")
+        ]
+        let messages = [
+            c"ALAGARD FONT designed by Hewett Tsoi",
+            c"PIXELPLAY FONT designed by Aleksander Shevchuk",
+            c"MECHA FONT designed by Captain Falcon",
+            c"SETBACK FONT designed by Brian Kent (AEnigma)",
+            c"ROMULUS FONT designed by Hewett Tsoi",
+            c"PIXANTIQUA FONT designed by Gerhard Grossmann",
+            c"ALPHA_BETA FONT designed by Brian Kent (AEnigma)",
+            c"JUPITER_CRASH FONT designed by Brian Kent (AEnigma)"
+        ]
+        let spacings: [i32; 8] = [2, 4, 8, 4, 3, 4, 4, 1]
+        let positions: [Vector2; 8] = [Vector2 { x: 0.0, y: 0.0 }; 8]
+        for i in 0..8 {
+            let base = fonts[i].baseSize.to_f32()
+            let width = RL.MeasureTextEx(fonts[i], messages[i], base*2.0, spacings[i].to_f32()).x
+            positions[i].x = screenWidth.to_f32()/2.0 - width/2.0
+            positions[i].y = 60.0 + base + 45.0*i.to_f32()
+        }
+        positions[3].y += 8.0
+        positions[4].y += 2.0
+        positions[7].y -= 8.0
+        let colors: [Color; 8] = [MAROON, ORANGE, DARKGREEN, DARKBLUE, DARKPURPLE, LIME, GOLD, RED]
+        RL.SetTargetFPS(60)
+        while (!RL.WindowShouldClose()) {
+            RL.BeginDrawing()
+            RL.ClearBackground(RAYWHITE)
+            RL.DrawText(c"free sprite fonts included with raylib", 220, 20, 20, DARKGRAY)
+            RL.DrawLine(220, 50, 600, 50, DARKGRAY)
+            for i in 0..8 {
+                RL.DrawTextEx(fonts[i], messages[i], positions[i], fonts[i].baseSize.to_f32()*2.0, spacings[i].to_f32(), colors[i])
+            }
+            RL.EndDrawing()
+        }
+        for i in 0..8 { RL.UnloadFont(fonts[i]) }
+        RL.CloseWindow()
+    }
+}

@@ -1,0 +1,64 @@
+// Blood adaptation of text/text_input_box.c, not the original. See RAYLIB-LICENSE.
+// Copyright (c) 2017-2025 Ramon Santamaria (@raysan5)
+namespace raylib
+
+pub fn main() {
+    provide { RL } {
+        let screenWidth: i32 = 800
+        let screenHeight: i32 = 450
+        RL.InitWindow(screenWidth, screenHeight, c"raylib [text] example - input box")
+        let name = ""
+        let letterCount: i32 = 0
+        let textBox: Rectangle = Rectangle { x: (((screenWidth).to_f32() / 2.0) - 100.0), y: 180.0, width: 225.0, height: 50.0 }
+        let framesCounter: i32 = 0
+        RL.SetTargetFPS(60)
+        while (!RL.WindowShouldClose()) {
+            let mouseOnText = RL.CheckCollisionPointRec(RL.GetMousePosition(), textBox)
+            if mouseOnText {
+                RL.SetMouseCursor(MOUSE_CURSOR_IBEAM)
+                let key: i32 = RL.GetCharPressed()
+                while (key > 0) {
+                    if key >= 32 && key <= 125 && letterCount < 9 {
+                        name.push(galleryChar(key))
+                        letterCount += 1
+                    }
+                    key = RL.GetCharPressed()
+                }
+                if RL.IsKeyPressed(KEY_BACKSPACE) && letterCount > 0 {
+                    letterCount -= 1
+                    name = name[0..letterCount.to_u64()].clone()
+                }
+            } else {
+                RL.SetMouseCursor(MOUSE_CURSOR_DEFAULT)
+            }
+            if mouseOnText {
+                framesCounter += 1
+            } else {
+                framesCounter = 0
+            }
+            RL.BeginDrawing()
+            RL.ClearBackground(RAYWHITE)
+            RL.DrawText(c"PLACE MOUSE OVER INPUT BOX!", 240, 140, 20, GRAY)
+            RL.DrawRectangleRec(textBox, LIGHTGRAY)
+            let border = if mouseOnText { RED } else { DARKGRAY }
+            RL.DrawRectangleLines(textBox.x.to_i32(), textBox.y.to_i32(), textBox.width.to_i32(), textBox.height.to_i32(), border)
+            provide { std.mem.Arena } {
+                let nameText = std.ffi.CStr.from_str(name) ?? c""
+                RL.DrawText(nameText, ((textBox.x).to_i32() + 5), ((textBox.y).to_i32() + 8), 40, MAROON)
+                RL.DrawText(galleryText(["INPUT CHARS: ", galleryInt(letterCount), "/", galleryInt(9)]), 315, 250, 20, DARKGRAY)
+                if mouseOnText {
+                    if (letterCount < 9) {
+                        if (((framesCounter / 20) % 2) == 0) {
+                            RL.DrawText(c"_", (((textBox.x).to_i32() + 8) + RL.MeasureText(nameText, 40)), ((textBox.y).to_i32() + 12), 40, MAROON)
+                        }
+                    } else {
+                        RL.DrawText(c"Press BACKSPACE to delete chars...", 230, 300, 20, GRAY)
+                    }
+                }
+            }
+            RL.EndDrawing()
+        }
+        RL.CloseWindow()
+        return
+    }
+}

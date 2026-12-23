@@ -1,0 +1,69 @@
+// Blood adaptation of models/models_cubicmap_rendering.c, not the original. See RAYLIB-LICENSE.
+// Copyright (c) 2015-2025 Ramon Santamaria (@raysan5)
+namespace raylib
+
+fn slot_maps(owner: Material, index: i32) -> std.ffi.MutPtr<MaterialMap> needs { std.Unsafe } {
+    assert index >= 0 && index < 12 && !owner.maps.is_null()
+    std.ffi.MutPtr<MaterialMap>.from_raw(owner.maps.raw()).add(index.to_u64())
+}
+
+fn slot_materials(owner: Model, index: i32) -> std.ffi.MutPtr<Material> needs { std.Unsafe } {
+    assert index >= 0 && index < owner.materialCount && !owner.materials.is_null()
+    std.ffi.MutPtr<Material>.from_raw(owner.materials.raw()).add(index.to_u64())
+}
+
+fn set_MaterialMap_texture(slot: std.ffi.MutPtr<MaterialMap>, next: Texture) needs { std.Unsafe } {
+    let current = slot.read()
+    current.texture = next
+    slot.write(current)
+}
+
+pub fn main() {
+    provide { RL, std.Unsafe, Buffer } {
+        let screenWidth: i32 = 800
+        let screenHeight: i32 = 450
+        RL.InitWindow(screenWidth, screenHeight, c"raylib [models] example - cubicmap rendering")
+        let camera: Camera3D = Camera3D { position: Vector3 { x: 0.0, y: 0.0, z: 0.0 }, target: Vector3 { x: 0.0, y: 0.0, z: 0.0 }, up: Vector3 { x: 0.0, y: 0.0, z: 0.0 }, fovy: 0.0, projection: 0 }
+        camera.position = Vector3 { x: 16.0, y: 14.0, z: 16.0 }
+        camera.target = Vector3 { x: 0.0, y: 0.0, z: 0.0 }
+        camera.up = Vector3 { x: 0.0, y: 1.0, z: 0.0 }
+        camera.fovy = 45.0
+        camera.projection = CAMERA_PERSPECTIVE
+        let imCubicmap: Image = RL.LoadImage(c"resources/cubicmap.png")
+        let texCubicmap: Texture = RL.LoadTextureFromImage(imCubicmap)
+        let mesh: Mesh = RL.GenMeshCubicmap(imCubicmap, Vector3 { x: 1.0, y: 1.0, z: 1.0 })
+        let model: Model = RL.LoadModelFromMesh(mesh)
+        let texAtlas: Texture = RL.LoadTexture(c"resources/cubicmap_atlas.png")
+        set_MaterialMap_texture(slot_maps(slot_materials(model, 0).read(), MATERIAL_MAP_ALBEDO), texAtlas)
+        let mapPosition: Vector3 = Vector3 { x: (-16.0), y: 0.0, z: (-8.0) }
+        RL.UnloadImage(imCubicmap)
+        let pause: bool = false
+        RL.SetTargetFPS(60)
+        while (!RL.WindowShouldClose()) {
+            if RL.IsKeyPressed(KEY_P) {
+                pause = (!pause)
+            }
+            if (!pause) {
+                let cameras_24 = [camera]
+                Buffer.UpdateCamera(mut cameras_24, CAMERA_ORBITAL)
+                camera = cameras_24[0]
+            }
+            RL.BeginDrawing()
+            RL.ClearBackground(RAYWHITE)
+            RL.BeginMode3D(camera)
+            RL.DrawModel(model, mapPosition, 1.0, WHITE)
+            RL.EndMode3D()
+            RL.DrawTextureEx(texCubicmap, Vector2 { x: (((screenWidth).to_f32() - ((texCubicmap.width).to_f32() * 4.0)) - 20.0), y: 20.0 }, 0.0, 4.0, WHITE)
+            RL.DrawRectangleLines(((screenWidth - (texCubicmap.width * 4)) - 20), 20, (texCubicmap.width * 4), (texCubicmap.height * 4), GREEN)
+            RL.DrawText(c"cubicmap image used to", 658, 90, 10, GRAY)
+            RL.DrawText(c"generate map 3d model", 658, 104, 10, GRAY)
+            RL.DrawFPS(10, 10)
+            RL.EndDrawing()
+        }
+        RL.UnloadTexture(texCubicmap)
+        RL.UnloadTexture(texAtlas)
+        RL.UnloadModel(model)
+        RL.CloseWindow()
+        return
+    }
+}

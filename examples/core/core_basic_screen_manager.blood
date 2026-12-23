@@ -1,0 +1,55 @@
+// Blood adaptation of core/core_basic_screen_manager.c, not the original. See RAYLIB-LICENSE.
+// Copyright (c) 2021-2025 Ramon Santamaria (@raysan5)
+namespace raylib
+
+@derive(Copy)
+priv enum Screen { Logo, Title, Gameplay, Ending }
+
+pub fn main() {
+    provide { RL } {
+        let screenWidth: i32 = 800
+        let screenHeight: i32 = 450
+        RL.InitWindow(screenWidth, screenHeight, c"raylib [core] example - basic screen manager")
+        let screen: Screen = .Logo
+        let framesCounter: i32 = 0
+        RL.SetTargetFPS(60)
+        while (!RL.WindowShouldClose()) {
+            if screen is .Logo {
+                framesCounter += 1
+                if framesCounter > 120 { screen = .Title }
+            } else if RL.IsKeyPressed(KEY_ENTER) || RL.IsGestureDetected(GESTURE_TAP) {
+                screen = match screen {
+                    .Title => .Gameplay
+                    .Gameplay => .Ending
+                    _ => .Title
+                }
+            }
+            RL.BeginDrawing()
+            RL.ClearBackground(RAYWHITE)
+            match screen {
+                .Logo => {
+                    RL.DrawText(c"LOGO SCREEN", 20, 20, 40, LIGHTGRAY)
+                    RL.DrawText(c"WAIT for 2 SECONDS...", 290, 220, 20, GRAY)
+                }
+                .Title => {
+                    RL.DrawRectangle(0, 0, screenWidth, screenHeight, GREEN)
+                    RL.DrawText(c"TITLE SCREEN", 20, 20, 40, DARKGREEN)
+                    RL.DrawText(c"PRESS ENTER or TAP to JUMP to GAMEPLAY SCREEN", 120, 220, 20, DARKGREEN)
+                }
+                .Gameplay => {
+                    RL.DrawRectangle(0, 0, screenWidth, screenHeight, PURPLE)
+                    RL.DrawText(c"GAMEPLAY SCREEN", 20, 20, 40, MAROON)
+                    RL.DrawText(c"PRESS ENTER or TAP to JUMP to ENDING SCREEN", 130, 220, 20, MAROON)
+                }
+                .Ending => {
+                    RL.DrawRectangle(0, 0, screenWidth, screenHeight, BLUE)
+                    RL.DrawText(c"ENDING SCREEN", 20, 20, 40, DARKBLUE)
+                    RL.DrawText(c"PRESS ENTER or TAP to RETURN to TITLE SCREEN", 120, 220, 20, DARKBLUE)
+                }
+            }
+            RL.EndDrawing()
+        }
+        RL.CloseWindow()
+        return
+    }
+}

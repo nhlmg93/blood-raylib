@@ -1,0 +1,96 @@
+// Blood adaptation of audio/audio_raw_stream.c, not the original. See RAYLIB-LICENSE.
+// Copyright (c) 2015-2026 Ramon Santamaria (@raysan5) and James Hofmann (@triplefox)
+namespace raylib
+
+extern service FloatStream {
+    fn UpdateAudioStream(move stream: AudioStream, @ptr data: [f32], frameCount: i32) = "UpdateAudioStream"
+}
+
+pub fn main() {
+    provide { RL, FloatStream } {
+        let screenWidth: i32 = 800
+        let screenHeight: i32 = 450
+        RL.InitWindow(screenWidth, screenHeight, c"raylib [audio] example - raw stream")
+        RL.InitAudioDevice()
+        RL.SetAudioStreamBufferSizeDefault(4096)
+        let buffer: Vec<f32> = []
+        for _ in 0..4096 { buffer.push(0.0) }
+        let stream: AudioStream = RL.LoadAudioStream(44100, 32, 1)
+        let pan: f32 = 0.0
+        RL.SetAudioStreamPan(stream, pan)
+        RL.PlayAudioStream(stream)
+        let sineFrequency: i32 = 440
+        let newSineFrequency: i32 = 440
+        let sineIndex: i32 = 0
+        let sineStartTime: f64 = 0.0
+        RL.SetTargetFPS(30)
+        while (!RL.WindowShouldClose()) {
+            if RL.IsKeyDown(KEY_UP) {
+                newSineFrequency += 10
+                if (newSineFrequency > 12500) {
+                    newSineFrequency = 12500
+                }
+            }
+            if RL.IsKeyDown(KEY_DOWN) {
+                newSineFrequency -= 10
+                if (newSineFrequency < 20) {
+                    newSineFrequency = 20
+                }
+            }
+            if RL.IsKeyDown(KEY_LEFT) {
+                pan -= 0.01
+                if (pan < (-1.0)) {
+                    pan = (-1.0)
+                }
+                RL.SetAudioStreamPan(stream, pan)
+            }
+            if RL.IsKeyDown(KEY_RIGHT) {
+                pan += 0.01
+                if (pan > 1.0) {
+                    pan = 1.0
+                }
+                RL.SetAudioStreamPan(stream, pan)
+            }
+            if RL.IsAudioStreamProcessed(stream) {
+                let i: i32 = 0
+                while (i < 4096) {
+                    let wavelength: i32 = (44100 / sineFrequency)
+                    buffer[i.to_u64()] = std.f32.sin(6.2831854 * sineIndex.to_f32() / wavelength.to_f32())
+                    sineIndex += 1
+                    if (sineIndex >= wavelength) {
+                        sineFrequency = newSineFrequency
+                        sineIndex = 0
+                        sineStartTime = RL.GetTime()
+                    }
+                    i += 1
+                }
+                FloatStream.UpdateAudioStream(stream, buffer, 4096)
+            }
+            RL.BeginDrawing()
+            RL.ClearBackground(RAYWHITE)
+            provide { std.mem.Arena } {
+                RL.DrawText(galleryText(["sine frequency: $sineFrequency"]), screenWidth - 220, 10, 20, RED)
+                RL.DrawText(galleryText(["pan: ", std.text.fmt_f64_fixed_ties_even(pan.to_f64(), 2)]), screenWidth - 220, 30, 20, RED)
+            }
+            RL.DrawText(c"Up/down to change frequency", 10, 10, 20, DARKGRAY)
+            RL.DrawText(c"Left/right to pan", 10, 30, 20, DARKGRAY)
+            let windowStart: i32 = (((RL.GetTime() - sineStartTime) * 44100.0)).to_i32()
+            let windowSize: i32 = (44100 / 10)
+            let wavelength_2: i32 = (44100 / sineFrequency)
+            let i_2: i32 = 0
+            while (i_2 < screenWidth) {
+                let t0: i32 = (windowStart + ((i_2 * windowSize) / screenWidth))
+                let t1: i32 = (windowStart + (((i_2 + 1) * windowSize) / screenWidth))
+                let startPos: Vector2 = Vector2 { x: (i_2).to_f32(), y: (250.0 + (50.0 * std.f32.sin((((2.0 * 3.1415927) * (t0).to_f32()) / (wavelength_2).to_f32())))) }
+                let endPos: Vector2 = Vector2 { x: ((i_2).to_f32() + 1.0), y: (250.0 + (50.0 * std.f32.sin((((2.0 * 3.1415927) * (t1).to_f32()) / (wavelength_2).to_f32())))) }
+                RL.DrawLineV(startPos, endPos, RED)
+                i_2 += 1
+            }
+            RL.EndDrawing()
+        }
+        RL.UnloadAudioStream(stream)
+        RL.CloseAudioDevice()
+        RL.CloseWindow()
+        return
+    }
+}

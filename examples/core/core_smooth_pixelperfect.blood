@@ -1,0 +1,80 @@
+// Blood adaptation of core/core_smooth_pixelperfect.c, not the original. See RAYLIB-LICENSE.
+// Copyright (c) 2021-2025 Giancamillo Alessandroni (@NotManyIdeasDev) and Ramon Santamaria (@raysan5)
+namespace raylib
+
+pub fn main() {
+    provide { RL } {
+        let screenWidth: i32 = 800
+        let screenHeight: i32 = 450
+        let virtualScreenWidth: i32 = 160
+        let virtualScreenHeight: i32 = 90
+        let virtualRatio: f32 = ((screenWidth).to_f32() / (virtualScreenWidth).to_f32())
+        RL.InitWindow(screenWidth, screenHeight, c"raylib [core] example - smooth pixelperfect")
+        let worldSpaceCamera: Camera2D = Camera2D { offset: Vector2 { x: 0.0, y: 0.0 }, target: Vector2 { x: 0.0, y: 0.0 }, rotation: 0.0, zoom: 0.0 }
+        worldSpaceCamera.zoom = 1.0
+        let screenSpaceCamera: Camera2D = Camera2D { offset: Vector2 { x: 0.0, y: 0.0 }, target: Vector2 { x: 0.0, y: 0.0 }, rotation: 0.0, zoom: 0.0 }
+        screenSpaceCamera.zoom = 1.0
+        let target: RenderTexture = RL.LoadRenderTexture(virtualScreenWidth, virtualScreenHeight)
+        let rec01: Rectangle = Rectangle { x: 70.0, y: 35.0, width: 20.0, height: 20.0 }
+        let rec02: Rectangle = Rectangle { x: 90.0, y: 55.0, width: 30.0, height: 10.0 }
+        let rec03: Rectangle = Rectangle { x: 80.0, y: 65.0, width: 15.0, height: 25.0 }
+        let sourceRec: Rectangle = Rectangle { x: 0.0, y: 0.0, width: (target.texture.width).to_f32(), height: (-(target.texture.height).to_f32()) }
+        let destRec: Rectangle = Rectangle { x: (((screenWidth).to_f32() - ((screenWidth).to_f32() / 1.25)) / 2.0), y: (((screenHeight).to_f32() - ((screenHeight).to_f32() / 1.25)) / 2.0), width: ((screenWidth).to_f32() / 1.25), height: ((screenHeight).to_f32() / 1.25) }
+        let origin: Vector2 = Vector2 { x: 0.0, y: 0.0 }
+        let rotation: f32 = 0.0
+        let cameraX: f32 = 0.0
+        let cameraY: f32 = 0.0
+        let smoothOn: bool = true
+        let overscan: bool = false
+        RL.SetTargetFPS(60)
+        while (!RL.WindowShouldClose()) {
+            rotation += (60.0 * RL.GetFrameTime())
+            cameraX = ((std.f32.sin((RL.GetTime()).to_f32()) * 50.0) - 10.0)
+            cameraY = (std.f32.cos((RL.GetTime()).to_f32()) * 30.0)
+            screenSpaceCamera.target = Vector2 { x: cameraX, y: cameraY }
+            worldSpaceCamera.target.x = std.f32.trunc(screenSpaceCamera.target.x)
+            screenSpaceCamera.target.x -= worldSpaceCamera.target.x
+            screenSpaceCamera.target.x *= virtualRatio
+            worldSpaceCamera.target.y = std.f32.trunc(screenSpaceCamera.target.y)
+            screenSpaceCamera.target.y -= worldSpaceCamera.target.y
+            screenSpaceCamera.target.y *= virtualRatio
+            if RL.IsKeyPressed(KEY_S) {
+                smoothOn = (!smoothOn)
+            }
+            if RL.IsKeyPressed(KEY_O) {
+                overscan = (!overscan)
+            }
+            if overscan {
+                destRec = Rectangle { x: (-virtualRatio), y: (-virtualRatio), width: ((screenWidth).to_f32() + (virtualRatio * 2.0)), height: ((screenHeight).to_f32() + (virtualRatio * 2.0)) }
+            } else {
+                destRec = Rectangle { x: (((screenWidth).to_f32() - ((screenWidth).to_f32() / 1.25)) / 2.0), y: (((screenHeight).to_f32() - ((screenHeight).to_f32() / 1.25)) / 2.0), width: ((screenWidth).to_f32() / 1.25), height: ((screenHeight).to_f32() / 1.25) }
+            }
+            RL.BeginTextureMode(target)
+            RL.ClearBackground(RAYWHITE)
+            RL.BeginMode2D(worldSpaceCamera)
+            RL.DrawRectanglePro(rec01, origin, rotation, BLACK)
+            RL.DrawRectanglePro(rec02, origin, (-rotation), RED)
+            RL.DrawRectanglePro(rec03, origin, (rotation + 45.0), BLUE)
+            RL.EndMode2D()
+            RL.EndTextureMode()
+            RL.BeginDrawing()
+            RL.ClearBackground(LIGHTGRAY)
+            if smoothOn {
+                RL.BeginMode2D(screenSpaceCamera)
+                RL.DrawTexturePro(target.texture, sourceRec, destRec, origin, 0.0, WHITE)
+                RL.EndMode2D()
+            } else {
+                RL.DrawTexturePro(target.texture, sourceRec, destRec, origin, 0.0, WHITE)
+            }
+            provide { std.mem.Arena } { RL.DrawText(galleryText(["Screen resolution: ", galleryInt(screenWidth), "x", galleryInt(screenHeight)]), 10, 10, 20, DARKBLUE) }
+            provide { std.mem.Arena } { RL.DrawText(galleryText(["World resolution: ", galleryInt(virtualScreenWidth), "x", galleryInt(virtualScreenHeight)]), 10, 40, 20, DARKGREEN) }
+            provide { std.mem.Arena } { RL.DrawText(galleryText(["Smooth: ", (if smoothOn { "ON" } else { "OFF" })]), 10, (screenHeight - 60), 20, RED) }
+            provide { std.mem.Arena } { RL.DrawText(galleryText(["Overscan: ", (if overscan { "ON" } else { "OFF" })]), 10, (screenHeight - 30), 20, RED) }
+            RL.DrawFPS((RL.GetScreenWidth() - 95), 10)
+            RL.EndDrawing()
+        }
+        RL.UnloadRenderTexture(target)
+        RL.CloseWindow()
+        return
+    }
+}

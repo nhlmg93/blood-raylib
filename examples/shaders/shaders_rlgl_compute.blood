@@ -1,0 +1,99 @@
+// Blood adaptation of shaders/shaders_rlgl_compute.c, not the original. See RAYLIB-LICENSE.
+// Copyright (c) 2021-2025 Teddy Astie (@tsnake41)
+namespace raylib
+
+
+// Requires raylib built with OpenGL 4.3 support.
+extern service Compute {
+    fn load(source: Option<std.ffi.MutPtr<u8>>, kind: i32) -> u32 = "rlLoadShader"
+    fn upload(id: u32, @ptr words: [i32], size: u32, offset: u32) = "rlUpdateShaderBuffer"
+    fn fragment(vertex: Option<std.ffi.Ptr<u8>>, fragment: std.ffi.CStr) -> Shader = "LoadShader"
+}
+
+extern service Uniform {
+    fn set_Vector2(move shader: Shader, location: i32, @ptr data: [Vector2], kind: i32) = "SetShaderValue"
+}
+
+pub fn main() {
+    provide { RL, Uniform, Compute } {
+        let screenWidth: i32 = 768
+        let screenHeight: i32 = 768
+        RL.InitWindow(screenWidth, screenHeight, c"raylib [shaders] example - rlgl compute")
+        let resolution: Vector2 = Vector2 { x: (screenWidth).to_f32(), y: (screenHeight).to_f32() }
+        let brushSize: i32 = 8
+        let logic = RL.LoadFileText(c"resources/shaders/glsl430/gol.glsl")
+        let golLogicShader = Compute.load(logic, 37305)
+        let golLogicProgram = RL.rlLoadShaderProgramCompute(golLogicShader)
+        RL.UnloadFileText(logic)
+        let golRenderShader = Compute.fragment(.None, c"resources/shaders/glsl430/gol_render.glsl")
+        let resUniformLoc = RL.GetShaderLocation(golRenderShader, c"resolution")
+        let transfer = RL.LoadFileText(c"resources/shaders/glsl430/gol_transfert.glsl")
+        let golTransfertShader = Compute.load(transfer, 37305)
+        let golTransfertProgram = RL.rlLoadShaderProgramCompute(golTransfertShader)
+        RL.UnloadFileText(transfer)
+        let ssboA = RL.rlLoadShaderBuffer(768*768*4, .None, 35050)
+        let ssboB = RL.rlLoadShaderBuffer(768*768*4, .None, 35050)
+        // std430: count followed by 48 packed (x, y, width, enabled) commands.
+        // Signed coordinates preserve the low 32 bits at the left and top edges.
+        let commands: [i32; 193] = [0; 193]
+        let transferBytes: u32 = 193*4
+        let ssboTransfert = RL.rlLoadShaderBuffer(transferBytes, .None, 35050)
+        let imCanvas: Image = RL.GenImageColor(768, 768, WHITE)
+        let texCanvas: Texture = RL.LoadTextureFromImage(imCanvas)
+        RL.UnloadImage(imCanvas)
+        RL.SetTargetFPS(0)
+        while (!RL.WindowShouldClose()) {
+            brushSize += RL.GetMouseWheelMove().to_i32()
+            if brushSize < 0 { brushSize = 0 }
+            if (RL.IsMouseButtonDown(MOUSE_BUTTON_LEFT) || RL.IsMouseButtonDown(MOUSE_BUTTON_RIGHT)) && commands[0] < 48 {
+                let base = 1 + commands[0].to_u64()*4
+                commands[base] = RL.GetMouseX() - brushSize/2
+                commands[base + 1] = RL.GetMouseY() - brushSize/2
+                commands[base + 2] = brushSize
+                commands[base + 3] = if RL.IsMouseButtonDown(MOUSE_BUTTON_LEFT) { 1 } else { 0 }
+                commands[0] += 1
+            } else {
+                if commands[0] > 0 {
+                    Compute.upload(ssboTransfert, commands, transferBytes, 0)
+                    RL.rlEnableShader(golTransfertProgram)
+                    RL.rlBindShaderBuffer(ssboA, 1)
+                    RL.rlBindShaderBuffer(ssboTransfert, 3)
+                    RL.rlComputeShaderDispatch(commands[0].to_u32(), 1, 1)
+                    RL.rlDisableShader()
+                    commands[0] = 0
+                } else {
+                    RL.rlEnableShader(golLogicProgram)
+                    RL.rlBindShaderBuffer(ssboA, 1)
+                    RL.rlBindShaderBuffer(ssboB, 2)
+                    RL.rlComputeShaderDispatch(768/16, 768/16, 1)
+                    RL.rlDisableShader()
+                    let temp = ssboA
+                    ssboA = ssboB
+                    ssboB = temp
+                }
+            }
+            RL.rlBindShaderBuffer(ssboA, 1)
+            Uniform.set_Vector2(golRenderShader, resUniformLoc, [resolution], SHADER_UNIFORM_VEC2)
+            RL.BeginDrawing()
+            RL.ClearBackground(BLANK)
+            RL.BeginShaderMode(golRenderShader)
+            RL.DrawTexture(texCanvas, 0, 0, WHITE)
+            RL.EndShaderMode()
+            RL.DrawRectangleLines(RL.GetMouseX() - brushSize/2, RL.GetMouseY() - brushSize/2, brushSize, brushSize, RED)
+            RL.DrawText(c"Use Mouse wheel to increase/decrease brush size", 10, 10, 20, WHITE)
+            RL.DrawFPS((RL.GetScreenWidth() - 100), 10)
+            RL.EndDrawing()
+        }
+        RL.rlUnloadShaderBuffer(ssboA)
+        RL.rlUnloadShaderBuffer(ssboB)
+        RL.rlUnloadShaderBuffer(ssboTransfert)
+        RL.rlUnloadShader(golLogicShader)
+        RL.rlUnloadShader(golTransfertShader)
+        RL.rlUnloadShaderProgram(golTransfertProgram)
+        RL.rlUnloadShaderProgram(golLogicProgram)
+        RL.UnloadTexture(texCanvas)
+        RL.UnloadShader(golRenderShader)
+        RL.CloseWindow()
+        return
+    }
+}

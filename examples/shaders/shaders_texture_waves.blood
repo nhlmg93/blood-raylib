@@ -1,0 +1,64 @@
+// Blood adaptation of shaders/shaders_texture_waves.c, not the original. See RAYLIB-LICENSE.
+// Copyright (c) 2019-2025 Anata (@anatagawa) and Ramon Santamaria (@raysan5)
+namespace raylib
+
+extern service Fragment {
+    fn LoadShader(vertex: Option<std.ffi.Ptr<u8>>, fragment: std.ffi.CStr) -> Shader = "LoadShader"
+}
+
+extern service ArrayUniform {
+    fn SetShaderValue(move shader: Shader, location: i32, @ptr data: [f32], kind: i32) = "SetShaderValue"
+    fn SetShaderValueV(move shader: Shader, location: i32, @ptr data: [Vector3], kind: i32, count: i32) = "SetShaderValueV"
+}
+
+extern service Uniform {
+    fn set_f32(move shader: Shader, location: i32, @ptr data: [f32], kind: i32) = "SetShaderValue"
+}
+
+pub fn main() {
+    provide { RL, ArrayUniform, Fragment, Uniform } {
+        let screenWidth: i32 = 800
+        let screenHeight: i32 = 450
+        RL.InitWindow(screenWidth, screenHeight, c"raylib [shaders] example - texture waves")
+        let texture: Texture = RL.LoadTexture(c"resources/space.png")
+        let shader: Shader = Fragment.LoadShader(.None, c"resources/shaders/glsl330/wave.fs")
+        let secondsLoc: i32 = RL.GetShaderLocation(shader, c"seconds")
+        let freqXLoc: i32 = RL.GetShaderLocation(shader, c"freqX")
+        let freqYLoc: i32 = RL.GetShaderLocation(shader, c"freqY")
+        let ampXLoc: i32 = RL.GetShaderLocation(shader, c"ampX")
+        let ampYLoc: i32 = RL.GetShaderLocation(shader, c"ampY")
+        let speedXLoc: i32 = RL.GetShaderLocation(shader, c"speedX")
+        let speedYLoc: i32 = RL.GetShaderLocation(shader, c"speedY")
+        let freqX: f32 = 25.0
+        let freqY: f32 = 25.0
+        let ampX: f32 = 5.0
+        let ampY: f32 = 5.0
+        let speedX: f32 = 8.0
+        let speedY: f32 = 8.0
+        let screenSize: [f32; 2] = [(RL.GetScreenWidth()).to_f32(), (RL.GetScreenHeight()).to_f32()]
+        ArrayUniform.SetShaderValue(shader, RL.GetShaderLocation(shader, c"size"), screenSize, SHADER_UNIFORM_VEC2)
+        Uniform.set_f32(shader, freqXLoc, [freqX], SHADER_UNIFORM_FLOAT)
+        Uniform.set_f32(shader, freqYLoc, [freqY], SHADER_UNIFORM_FLOAT)
+        Uniform.set_f32(shader, ampXLoc, [ampX], SHADER_UNIFORM_FLOAT)
+        Uniform.set_f32(shader, ampYLoc, [ampY], SHADER_UNIFORM_FLOAT)
+        Uniform.set_f32(shader, speedXLoc, [speedX], SHADER_UNIFORM_FLOAT)
+        Uniform.set_f32(shader, speedYLoc, [speedY], SHADER_UNIFORM_FLOAT)
+        let seconds: f32 = 0.0
+        RL.SetTargetFPS(60)
+        while (!RL.WindowShouldClose()) {
+            seconds += RL.GetFrameTime()
+            Uniform.set_f32(shader, secondsLoc, [seconds], SHADER_UNIFORM_FLOAT)
+            RL.BeginDrawing()
+            RL.ClearBackground(RAYWHITE)
+            RL.BeginShaderMode(shader)
+            RL.DrawTexture(texture, 0, 0, WHITE)
+            RL.DrawTexture(texture, texture.width, 0, WHITE)
+            RL.EndShaderMode()
+            RL.EndDrawing()
+        }
+        RL.UnloadShader(shader)
+        RL.UnloadTexture(texture)
+        RL.CloseWindow()
+        return
+    }
+}

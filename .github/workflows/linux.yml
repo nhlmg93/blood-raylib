@@ -1,0 +1,16 @@
+name: Linux native bindings
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        base: ['ubuntu:24.04', 'debian:trixie-slim']
+    steps:
+      - uses: actions/checkout@v4
+      - name: Native ABI, package, tests, generated files and frame replay
+        run: tools/docker/run.sh '${{ matrix.base }}'

@@ -1,0 +1,50 @@
+// Blood adaptation of textures/textures_sprite_button.c, not the original. See RAYLIB-LICENSE.
+// Copyright (c) 2019-2025 Ramon Santamaria (@raysan5)
+namespace raylib
+
+pub fn main() {
+    provide { RL } {
+        let screenWidth: i32 = 800
+        let screenHeight: i32 = 450
+        RL.InitWindow(screenWidth, screenHeight, c"raylib [textures] example - sprite button")
+        RL.InitAudioDevice()
+        let fxButton: Sound = RL.LoadSound(c"resources/buttonfx.wav")
+        let texButton: Texture = RL.LoadTexture(c"resources/button.png")
+        let frameHeight: f32 = ((texButton.height).to_f32() / 3.0)
+        let sourceRec: Rectangle = Rectangle { x: 0.0, y: 0.0, width: (texButton.width).to_f32(), height: frameHeight }
+        let btnBounds: Rectangle = Rectangle { x: (((screenWidth).to_f32() / 2.0) - ((texButton.width).to_f32() / 2.0)), y: (((screenHeight).to_f32() / 2.0) - (((texButton.height).to_f32() / 3.0) / 2.0)), width: (texButton.width).to_f32(), height: frameHeight }
+        let btnState: i32 = 0
+        let btnAction: bool = false
+        let mousePoint: Vector2 = Vector2 { x: 0.0, y: 0.0 }
+        RL.SetTargetFPS(60)
+        while (!RL.WindowShouldClose()) {
+            mousePoint = RL.GetMousePosition()
+            btnAction = false
+            if RL.CheckCollisionPointRec(mousePoint, btnBounds) {
+                if RL.IsMouseButtonDown(MOUSE_BUTTON_LEFT) {
+                    btnState = 2
+                } else {
+                    btnState = 1
+                }
+                if RL.IsMouseButtonReleased(MOUSE_BUTTON_LEFT) {
+                    btnAction = true
+                }
+            } else {
+                btnState = 0
+            }
+            if btnAction {
+                RL.PlaySound(fxButton)
+            }
+            sourceRec.y = ((btnState).to_f32() * frameHeight)
+            RL.BeginDrawing()
+            RL.ClearBackground(RAYWHITE)
+            RL.DrawTextureRec(texButton, sourceRec, Vector2 { x: btnBounds.x, y: btnBounds.y }, WHITE)
+            RL.EndDrawing()
+        }
+        RL.UnloadTexture(texButton)
+        RL.UnloadSound(fxButton)
+        RL.CloseAudioDevice()
+        RL.CloseWindow()
+        return
+    }
+}

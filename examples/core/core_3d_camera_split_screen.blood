@@ -1,0 +1,100 @@
+// Blood adaptation of core/core_3d_camera_split_screen.c, not the original. See RAYLIB-LICENSE.
+// Copyright (c) 2021-2025 Jeffery Myers (@JeffM2501)
+namespace raylib
+
+pub fn main() {
+    provide { RL } {
+        let screenWidth: i32 = 800
+        let screenHeight: i32 = 450
+        RL.InitWindow(screenWidth, screenHeight, c"raylib [core] example - 3d camera split screen")
+        let cameraPlayer1: Camera3D = Camera3D { position: Vector3 { x: 0.0, y: 0.0, z: 0.0 }, target: Vector3 { x: 0.0, y: 0.0, z: 0.0 }, up: Vector3 { x: 0.0, y: 0.0, z: 0.0 }, fovy: 0.0, projection: 0 }
+        cameraPlayer1.fovy = 45.0
+        cameraPlayer1.up.y = 1.0
+        cameraPlayer1.target.y = 1.0
+        cameraPlayer1.position.z = (-3.0)
+        cameraPlayer1.position.y = 1.0
+        let rtScreenPlayer1: RenderTexture = RL.LoadRenderTexture((screenWidth / 2), screenHeight)
+        let cameraPlayer2: Camera3D = Camera3D { position: Vector3 { x: 0.0, y: 0.0, z: 0.0 }, target: Vector3 { x: 0.0, y: 0.0, z: 0.0 }, up: Vector3 { x: 0.0, y: 0.0, z: 0.0 }, fovy: 0.0, projection: 0 }
+        cameraPlayer2.fovy = 45.0
+        cameraPlayer2.up.y = 1.0
+        cameraPlayer2.target.y = 3.0
+        cameraPlayer2.position.x = (-3.0)
+        cameraPlayer2.position.y = 3.0
+        let rtScreenPlayer2: RenderTexture = RL.LoadRenderTexture((screenWidth / 2), screenHeight)
+        let recSplitScreen: Rectangle = Rectangle { x: 0.0, y: 0.0, width: (rtScreenPlayer1.texture.width).to_f32(), height: ((-rtScreenPlayer1.texture.height)).to_f32() }
+        let count: i32 = 5
+        let spacing: f32 = 4.0
+        RL.SetTargetFPS(60)
+        while (!RL.WindowShouldClose()) {
+            let offsetThisFrame: f32 = (10.0 * RL.GetFrameTime())
+            if RL.IsKeyDown(KEY_W) {
+                cameraPlayer1.position.z += offsetThisFrame
+                cameraPlayer1.target.z += offsetThisFrame
+            } else {
+                if RL.IsKeyDown(KEY_S) {
+                    cameraPlayer1.position.z -= offsetThisFrame
+                    cameraPlayer1.target.z -= offsetThisFrame
+                }
+            }
+            if RL.IsKeyDown(KEY_UP) {
+                cameraPlayer2.position.x += offsetThisFrame
+                cameraPlayer2.target.x += offsetThisFrame
+            } else {
+                if RL.IsKeyDown(KEY_DOWN) {
+                    cameraPlayer2.position.x -= offsetThisFrame
+                    cameraPlayer2.target.x -= offsetThisFrame
+                }
+            }
+            RL.BeginTextureMode(rtScreenPlayer1)
+            RL.ClearBackground(SKYBLUE)
+            RL.BeginMode3D(cameraPlayer1)
+            RL.DrawPlane(Vector3 { x: 0.0, y: 0.0, z: 0.0 }, Vector2 { x: 50.0, y: 50.0 }, BEIGE)
+            let x: f32 = (((-count)).to_f32() * spacing)
+            while (x <= ((count).to_f32() * spacing)) {
+                let z: f32 = (((-count)).to_f32() * spacing)
+                while (z <= ((count).to_f32() * spacing)) {
+                    RL.DrawCube(Vector3 { x: x, y: 1.5, z: z }, 1.0, 1.0, 1.0, LIME)
+                    RL.DrawCube(Vector3 { x: x, y: 0.5, z: z }, 0.25, 1.0, 0.25, BROWN)
+                    z += spacing
+                }
+                x += spacing
+            }
+            RL.DrawCube(cameraPlayer1.position, 1.0, 1.0, 1.0, RED)
+            RL.DrawCube(cameraPlayer2.position, 1.0, 1.0, 1.0, BLUE)
+            RL.EndMode3D()
+            RL.DrawRectangle(0, 0, (RL.GetScreenWidth() / 2), 40, RL.Fade(RAYWHITE, 0.8))
+            RL.DrawText(c"PLAYER1: W/S to move", 10, 10, 20, MAROON)
+            RL.EndTextureMode()
+            RL.BeginTextureMode(rtScreenPlayer2)
+            RL.ClearBackground(SKYBLUE)
+            RL.BeginMode3D(cameraPlayer2)
+            RL.DrawPlane(Vector3 { x: 0.0, y: 0.0, z: 0.0 }, Vector2 { x: 50.0, y: 50.0 }, BEIGE)
+            let x_2: f32 = (((-count)).to_f32() * spacing)
+            while (x_2 <= ((count).to_f32() * spacing)) {
+                let z_2: f32 = (((-count)).to_f32() * spacing)
+                while (z_2 <= ((count).to_f32() * spacing)) {
+                    RL.DrawCube(Vector3 { x: x_2, y: 1.5, z: z_2 }, 1.0, 1.0, 1.0, LIME)
+                    RL.DrawCube(Vector3 { x: x_2, y: 0.5, z: z_2 }, 0.25, 1.0, 0.25, BROWN)
+                    z_2 += spacing
+                }
+                x_2 += spacing
+            }
+            RL.DrawCube(cameraPlayer1.position, 1.0, 1.0, 1.0, RED)
+            RL.DrawCube(cameraPlayer2.position, 1.0, 1.0, 1.0, BLUE)
+            RL.EndMode3D()
+            RL.DrawRectangle(0, 0, (RL.GetScreenWidth() / 2), 40, RL.Fade(RAYWHITE, 0.8))
+            RL.DrawText(c"PLAYER2: UP/DOWN to move", 10, 10, 20, DARKBLUE)
+            RL.EndTextureMode()
+            RL.BeginDrawing()
+            RL.ClearBackground(BLACK)
+            RL.DrawTextureRec(rtScreenPlayer1.texture, recSplitScreen, Vector2 { x: 0.0, y: 0.0 }, WHITE)
+            RL.DrawTextureRec(rtScreenPlayer2.texture, recSplitScreen, Vector2 { x: ((screenWidth).to_f32() / 2.0), y: 0.0 }, WHITE)
+            RL.DrawRectangle(((RL.GetScreenWidth() / 2) - 2), 0, 4, RL.GetScreenHeight(), LIGHTGRAY)
+            RL.EndDrawing()
+        }
+        RL.UnloadRenderTexture(rtScreenPlayer1)
+        RL.UnloadRenderTexture(rtScreenPlayer2)
+        RL.CloseWindow()
+        return
+    }
+}

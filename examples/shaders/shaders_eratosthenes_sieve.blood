@@ -1,0 +1,34 @@
+// Blood adaptation of shaders/shaders_eratosthenes_sieve.c, not the original. See RAYLIB-LICENSE.
+// Copyright (c) 2019-2025 ProfJski (@ProfJski) and Ramon Santamaria (@raysan5)
+namespace raylib
+
+extern service Fragment {
+    fn LoadShader(vertex: Option<std.ffi.Ptr<u8>>, fragment: std.ffi.CStr) -> Shader = "LoadShader"
+}
+
+pub fn main() {
+    provide { RL, Fragment } {
+        let screenWidth: i32 = 800
+        let screenHeight: i32 = 450
+        RL.InitWindow(screenWidth, screenHeight, c"raylib [shaders] example - eratosthenes sieve")
+        let target: RenderTexture = RL.LoadRenderTexture(screenWidth, screenHeight)
+        let shader: Shader = Fragment.LoadShader(.None, c"resources/shaders/glsl330/eratosthenes.fs")
+        RL.SetTargetFPS(60)
+        while (!RL.WindowShouldClose()) {
+            RL.BeginTextureMode(target)
+            RL.ClearBackground(BLACK)
+            RL.DrawRectangle(0, 0, RL.GetScreenWidth(), RL.GetScreenHeight(), BLACK)
+            RL.EndTextureMode()
+            RL.BeginDrawing()
+            RL.ClearBackground(RAYWHITE)
+            RL.BeginShaderMode(shader)
+            RL.DrawTextureRec(target.texture, Rectangle { x: 0.0, y: 0.0, width: (target.texture.width).to_f32(), height: ((-target.texture.height)).to_f32() }, Vector2 { x: 0.0, y: 0.0 }, WHITE)
+            RL.EndShaderMode()
+            RL.EndDrawing()
+        }
+        RL.UnloadShader(shader)
+        RL.UnloadRenderTexture(target)
+        RL.CloseWindow()
+        return
+    }
+}

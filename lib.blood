@@ -1,0 +1,46 @@
+namespace raylib
+
+// Construction and consumption stay in this namespace. Never expose a second owner.
+pub linear struct OwnedImage { priv handle: Image }
+pub linear struct OwnedTexture { priv handle: Texture }
+
+pub fn solid(width: i32, height: i32, color: Color) -> OwnedImage needs { RL } {
+    assert width > 0 && height > 0
+    OwnedImage { handle: RL.GenImageColor(width, height, color) }
+}
+
+pub fn pixel(image: OwnedImage, x: i32, y: i32) -> Color needs { RL } {
+    RL.GetImageColor(image.handle, x, y)
+}
+
+pub fn upload(image: OwnedImage) -> OwnedTexture needs { RL } {
+    OwnedTexture { handle: RL.LoadTextureFromImage(image.handle) }
+}
+
+pub fn draw(texture: OwnedTexture, x: i32, y: i32, tint: Color) needs { RL } {
+    RL.DrawTexture(texture.handle, x, y, tint)
+}
+
+pub fn release_image(move image: OwnedImage) needs { RL } {
+    let OwnedImage { handle } = image
+    RL.UnloadImage(handle)
+}
+
+pub fn release_texture(move texture: OwnedTexture) needs { RL } {
+    let OwnedTexture { handle } = texture
+    RL.UnloadTexture(handle)
+}
+
+test "linear image" {
+    provide { RL } {
+        let image = solid(8, 8, RED)
+        assert pixel(image, 2, 3).r == RED.r
+        release_image(move image)
+    }
+}
+
+test "native Vector2 by value" {
+    provide { RL } {
+        assert RL.Vector2Length(Vector2 { x: 3.0, y: 4.0 }) == 5.0
+    }
+}

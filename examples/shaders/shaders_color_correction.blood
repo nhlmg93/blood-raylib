@@ -1,0 +1,85 @@
+// Blood adaptation of shaders/shaders_color_correction.c, not the original. See RAYLIB-LICENSE.
+// Copyright (c) 2025 Jordi Santonja (@JordSant)
+// Example contributed by Jordi Santonja (@JordSant) and reviewed by Ramon Santamaria (@raysan5)
+// Licensed under the unmodified zlib/libpng license.
+namespace raylib
+
+extern service Fragment {
+    fn LoadShader(vertex: Option<std.ffi.Ptr<u8>>, fragment: std.ffi.CStr) -> Shader = "LoadShader"
+}
+
+extern service Uniform {
+    fn set_f32(move shader: Shader, location: i32, @ptr data: [f32], kind: i32) = "SetShaderValue"
+}
+
+fn correctionSlider(y: f32, label: std.ffi.CStr, value: f32) -> f32 needs { Gui } {
+    let bounds = Rectangle { x: 645.0, y: y, width: 120.0, height: 20.0 }
+    let state = [value]
+    provide { std.mem.Arena } {
+        let text = galleryText([std.text.fmt_f64_fixed_ties_even(value.to_f64(), 0)])
+        let _ = Gui.GuiSliderBar(bounds, .Some(label), .Some(text), mut state, -100.0, 100.0)
+    }
+    state[0]
+}
+
+pub fn main() {
+    provide { RL, Gui, Fragment, Uniform } {
+        let screenWidth: i32 = 800
+        let screenHeight: i32 = 450
+        RL.InitWindow(screenWidth, screenHeight, c"raylib [shaders] example - color correction")
+        let textures: [Texture; 4] = [RL.LoadTexture(c"resources/parrots.png"), RL.LoadTexture(c"resources/cat.png"), RL.LoadTexture(c"resources/mandrill.png"), RL.LoadTexture(c"resources/fudesumi.png")]
+        let shdrColorCorrection: Shader = Fragment.LoadShader(.None, c"resources/shaders/glsl330/color_correction.fs")
+        let imageIndex: i32 = 0
+        let resetButtonClicked: i32 = 0
+        let contrast: f32 = 0.0
+        let saturation: f32 = 0.0
+        let brightness: f32 = 0.0
+        let contrastLoc: i32 = RL.GetShaderLocation(shdrColorCorrection, c"contrast")
+        let saturationLoc: i32 = RL.GetShaderLocation(shdrColorCorrection, c"saturation")
+        let brightnessLoc: i32 = RL.GetShaderLocation(shdrColorCorrection, c"brightness")
+        Uniform.set_f32(shdrColorCorrection, contrastLoc, [contrast], SHADER_UNIFORM_FLOAT)
+        Uniform.set_f32(shdrColorCorrection, saturationLoc, [saturation], SHADER_UNIFORM_FLOAT)
+        Uniform.set_f32(shdrColorCorrection, brightnessLoc, [brightness], SHADER_UNIFORM_FLOAT)
+        RL.SetTargetFPS(60)
+        while !RL.WindowShouldClose() {
+            for i in 0..4 {
+                if RL.IsKeyPressed(KEY_ONE + i.to_i32()) {
+                    imageIndex = i.to_i32()
+                    break
+                }
+            }
+            if (RL.IsKeyPressed(KEY_R) || resetButtonClicked != 0) {
+                contrast = 0.0
+                saturation = 0.0
+                brightness = 0.0
+            }
+            Uniform.set_f32(shdrColorCorrection, contrastLoc, [contrast], SHADER_UNIFORM_FLOAT)
+            Uniform.set_f32(shdrColorCorrection, saturationLoc, [saturation], SHADER_UNIFORM_FLOAT)
+            Uniform.set_f32(shdrColorCorrection, brightnessLoc, [brightness], SHADER_UNIFORM_FLOAT)
+            RL.BeginDrawing()
+            RL.ClearBackground(RAYWHITE)
+            RL.BeginShaderMode(shdrColorCorrection)
+            let image = textures[imageIndex.to_u64()]
+            RL.DrawTexture(image, 580 / 2 - image.width / 2, RL.GetScreenHeight() / 2 - image.height / 2, WHITE)
+            RL.EndShaderMode()
+            RL.DrawLine(580, 0, 580, RL.GetScreenHeight(), Color { r: 218, g: 218, b: 218, a: 255 })
+            RL.DrawRectangle(580, 0, RL.GetScreenWidth(), RL.GetScreenHeight(), Color { r: 232, g: 232, b: 232, a: 255 })
+            RL.DrawText(c"Color Correction", 585, 40, 20, GRAY)
+            RL.DrawText(c"Picture", 602, 75, 10, GRAY)
+            RL.DrawText(c"Press [1] - [4] to Change Picture", 600, 230, 8, GRAY)
+            RL.DrawText(c"Press [R] to Reset Values", 600, 250, 8, GRAY)
+            let selection = [imageIndex]
+            let _ = Gui.GuiToggleGroup(Rectangle { x: 645.0, y: 70.0, width: 20.0, height: 20.0 }, c"1;2;3;4", mut selection)
+            imageIndex = selection[0]
+            contrast = correctionSlider(100.0, c"Contrast", contrast)
+            saturation = correctionSlider(130.0, c"Saturation", saturation)
+            brightness = correctionSlider(160.0, c"Brightness", brightness)
+            resetButtonClicked = Gui.GuiButton(Rectangle { x: 645.0, y: 190.0, width: 40.0, height: 20.0 }, c"Reset")
+            RL.DrawFPS(710, 10)
+            RL.EndDrawing()
+        }
+        for i in 0..4 { RL.UnloadTexture(textures[i]) }
+        RL.UnloadShader(shdrColorCorrection)
+        RL.CloseWindow()
+    }
+}

@@ -1,0 +1,197 @@
+// Blood adaptation of shaders/shaders_deferred_rendering.c, not the original. See RAYLIB-LICENSE.
+// Copyright (c) 2023-2025 Justin Andreas Lacoste (@27justin)
+// Example contributed by Justin Andreas Lacoste (@27justin) and reviewed by Ramon Santamaria (@raysan5)
+// License: zlib/libpng.
+namespace raylib
+
+fn slot_locs(owner: Shader, index: i32) -> std.ffi.MutPtr<i32> needs { std.Unsafe } {
+    assert index >= 0 && index < 32 && !owner.locs.is_null()
+    std.ffi.MutPtr<i32>.from_raw(owner.locs.raw()).add(index.to_u64())
+}
+
+fn slot_materials(owner: Model, index: i32) -> std.ffi.MutPtr<Material> needs { std.Unsafe } {
+    assert index >= 0 && index < owner.materialCount && !owner.materials.is_null()
+    std.ffi.MutPtr<Material>.from_raw(owner.materials.raw()).add(index.to_u64())
+}
+
+fn set_Material_shader(slot: std.ffi.MutPtr<Material>, next: Shader) needs { std.Unsafe } {
+    let current = slot.read()
+    current.shader = next
+    slot.write(current)
+}
+
+const DEFERRED_SHADING: i32 = 3
+
+const DEFERRED_POSITION: i32 = 0
+const DEFERRED_NORMAL: i32 = 1
+const DEFERRED_ALBEDO: i32 = 2
+
+// Keep the same libc random sequence for the cube layout as the desktop example.
+extern service Random {
+    fn rand() -> i32 = "rand"
+}
+
+pub fn main() {
+    provide { RL, Random, LightUniform, std.Unsafe, Buffer } {
+        let screenWidth: i32 = 800
+        let screenHeight: i32 = 450
+        RL.InitWindow(screenWidth, screenHeight, c"raylib [shaders] example - deferred rendering")
+        let camera = Camera3D {
+            position: Vector3 { x: 5.0, y: 4.0, z: 5.0 },
+            target: Vector3 { x: 0.0, y: 1.0, z: 0.0 },
+            up: Vector3 { x: 0.0, y: 1.0, z: 0.0 },
+            fovy: 60.0,
+            projection: CAMERA_PERSPECTIVE
+        }
+        let model: Model = RL.LoadModelFromMesh(RL.GenMeshPlane(10.0, 10.0, 3, 3))
+        let cube: Model = RL.LoadModelFromMesh(RL.GenMeshCube(2.0, 2.0, 2.0))
+        let gbufferShader: Shader = RL.LoadShader(c"resources/shaders/glsl330/gbuffer.vs", c"resources/shaders/glsl330/gbuffer.fs")
+        let deferredShader: Shader = RL.LoadShader(c"resources/shaders/glsl330/deferred_shading.vs", c"resources/shaders/glsl330/deferred_shading.fs")
+        slot_locs(deferredShader, SHADER_LOC_VECTOR_VIEW).write(RL.GetShaderLocation(deferredShader, c"viewPosition"))
+        // Geometry pass outputs world positions, normals, and albedo with specular in alpha.
+        let framebuffer = RL.rlLoadFramebuffer()
+        if (framebuffer == 0) {
+            RL.TraceLog(LOG_WARNING, c"Failed to create framebufferId")
+        }
+        RL.rlEnableFramebuffer(framebuffer)
+        let positionTexture = RL.rlLoadTexture(.None, screenWidth, screenHeight, RL_PIXELFORMAT_UNCOMPRESSED_R16G16B16, 1)
+        let normalTexture = RL.rlLoadTexture(.None, screenWidth, screenHeight, RL_PIXELFORMAT_UNCOMPRESSED_R16G16B16, 1)
+        let albedoSpecTexture = RL.rlLoadTexture(.None, screenWidth, screenHeight, RL_PIXELFORMAT_UNCOMPRESSED_R8G8B8A8, 1)
+        RL.rlActiveDrawBuffers(3)
+        RL.rlFramebufferAttach(framebuffer, positionTexture, RL_ATTACHMENT_COLOR_CHANNEL0, RL_ATTACHMENT_TEXTURE2D, 0)
+        RL.rlFramebufferAttach(framebuffer, normalTexture, RL_ATTACHMENT_COLOR_CHANNEL1, RL_ATTACHMENT_TEXTURE2D, 0)
+        RL.rlFramebufferAttach(framebuffer, albedoSpecTexture, RL_ATTACHMENT_COLOR_CHANNEL2, RL_ATTACHMENT_TEXTURE2D, 0)
+        let depthBuffer = RL.rlLoadTextureDepth(screenWidth, screenHeight, true)
+        RL.rlFramebufferAttach(framebuffer, depthBuffer, RL_ATTACHMENT_DEPTH, RL_ATTACHMENT_RENDERBUFFER, 0)
+        if (!RL.rlFramebufferComplete(framebuffer)) {
+            RL.TraceLog(LOG_WARNING, c"Framebuffer is not complete")
+        }
+        RL.rlEnableShader(deferredShader.id)
+        let texUnitPosition: i32 = 0
+        let texUnitNormal: i32 = 1
+        let texUnitAlbedoSpec: i32 = 2
+        LightUniform.integer(deferredShader, RL.rlGetLocationUniform(deferredShader.id, c"gPosition"), [texUnitPosition], RL_SHADER_UNIFORM_SAMPLER2D)
+        LightUniform.integer(deferredShader, RL.rlGetLocationUniform(deferredShader.id, c"gNormal"), [texUnitNormal], RL_SHADER_UNIFORM_SAMPLER2D)
+        LightUniform.integer(deferredShader, RL.rlGetLocationUniform(deferredShader.id, c"gAlbedoSpec"), [texUnitAlbedoSpec], RL_SHADER_UNIFORM_SAMPLER2D)
+        RL.rlDisableShader()
+        set_Material_shader(slot_materials(model, 0), gbufferShader)
+        set_Material_shader(slot_materials(cube, 0), gbufferShader)
+        let lights = [
+            createLight(deferredShader, 0, LIGHT_POINT, Vector3 { x: -2.0, y: 1.0, z: -2.0 }, Vector3Zero(), YELLOW),
+            createLight(deferredShader, 1, LIGHT_POINT, Vector3 { x: 2.0, y: 1.0, z: 2.0 }, Vector3Zero(), RED),
+            createLight(deferredShader, 2, LIGHT_POINT, Vector3 { x: -2.0, y: 1.0, z: 2.0 }, Vector3Zero(), GREEN),
+            createLight(deferredShader, 3, LIGHT_POINT, Vector3 { x: 2.0, y: 1.0, z: -2.0 }, Vector3Zero(), BLUE)
+        ]
+        let lightKeys = [KEY_Y, KEY_R, KEY_G, KEY_B]
+        let CUBE_SCALE: f32 = 0.25
+        let cubePositions: [Vector3; 30] = [Vector3 { x: 0.0, y: 0.0, z: 0.0 }; 30]
+        let cubeRotations: [f32; 30] = [0.0; 30]
+        for i in 0..30 {
+            let x = (Random.rand() % 10).to_f32() - 5.0
+            let y = (Random.rand() % 5).to_f32()
+            let z = (Random.rand() % 10).to_f32() - 5.0
+            cubePositions[i] = Vector3 { x: x, y: y, z: z }
+            cubeRotations[i] = (Random.rand() % 360).to_f32()
+        }
+        let mode: i32 = DEFERRED_SHADING
+        RL.rlEnableDepthTest()
+        RL.SetTargetFPS(60)
+        while !RL.WindowShouldClose() {
+            let cameras = [camera]
+            Buffer.UpdateCamera(mut cameras, CAMERA_ORBITAL)
+            camera = cameras[0]
+            let cameraPos: [f32; 3] = [camera.position.x, camera.position.y, camera.position.z]
+            LightUniform.vector(deferredShader, slot_locs(deferredShader, SHADER_LOC_VECTOR_VIEW).read(), cameraPos, SHADER_UNIFORM_VEC3)
+            for index in 0..4 {
+                if RL.IsKeyPressed(lightKeys[index]) {
+                    lights[index].enabled = !lights[index].enabled
+                }
+            }
+            if RL.IsKeyPressed(KEY_ONE) {
+                mode = DEFERRED_POSITION
+            }
+            if RL.IsKeyPressed(KEY_TWO) {
+                mode = DEFERRED_NORMAL
+            }
+            if RL.IsKeyPressed(KEY_THREE) {
+                mode = DEFERRED_ALBEDO
+            }
+            if RL.IsKeyPressed(KEY_FOUR) {
+                mode = DEFERRED_SHADING
+            }
+            for index in 0..4 { updateLightValues(deferredShader, lights[index]) }
+            RL.BeginDrawing()
+            RL.rlEnableFramebuffer(framebuffer)
+            RL.rlClearColor(0, 0, 0, 0)
+            RL.rlClearScreenBuffers()
+            RL.rlDisableColorBlend()
+            RL.BeginMode3D(camera)
+            RL.rlEnableShader(gbufferShader.id)
+            RL.DrawModel(model, Vector3Zero(), 1.0, WHITE)
+            RL.DrawModel(cube, Vector3 { x: 0.0, y: 1.0, z: 0.0 }, 1.0, WHITE)
+            for index in 0..30 {
+                let position: Vector3 = cubePositions[index]
+                RL.DrawModelEx(cube, position, Vector3 { x: 1.0, y: 1.0, z: 1.0 }, cubeRotations[index], Vector3 { x: CUBE_SCALE, y: CUBE_SCALE, z: CUBE_SCALE }, WHITE)
+            }
+            RL.rlDisableShader()
+            RL.EndMode3D()
+            RL.rlEnableColorBlend()
+            RL.rlDisableFramebuffer()
+            RL.rlClearScreenBuffers()
+            if mode == DEFERRED_SHADING {
+                // Light the fullscreen quad with all three G-buffer textures.
+                RL.BeginMode3D(camera)
+                RL.rlDisableColorBlend()
+                RL.rlEnableShader(deferredShader.id)
+                RL.rlActiveTextureSlot(texUnitPosition)
+                RL.rlEnableTexture(positionTexture)
+                RL.rlActiveTextureSlot(texUnitNormal)
+                RL.rlEnableTexture(normalTexture)
+                RL.rlActiveTextureSlot(texUnitAlbedoSpec)
+                RL.rlEnableTexture(albedoSpecTexture)
+                RL.rlLoadDrawQuad()
+                RL.rlDisableShader()
+                RL.rlEnableColorBlend()
+                RL.EndMode3D()
+                // Transfer depth so the scene can occlude the light markers.
+                RL.rlBindFramebuffer(RL_READ_FRAMEBUFFER.to_u32(), framebuffer)
+                RL.rlBindFramebuffer(RL_DRAW_FRAMEBUFFER.to_u32(), 0)
+                RL.rlBlitFramebuffer(0, 0, screenWidth, screenHeight, 0, 0, screenWidth, screenHeight, 256)
+                RL.rlDisableFramebuffer()
+                RL.BeginMode3D(camera)
+                RL.rlEnableShader(RL.rlGetShaderIdDefault())
+                for index in 0..4 {
+                    let light = lights[index]
+                    if light.enabled {
+                        RL.DrawSphereEx(light.position, 0.2, 8, 8, light.color)
+                    } else {
+                        RL.DrawSphereWires(light.position, 0.2, 8, 8, RL.ColorAlpha(light.color, 0.3))
+                    }
+                }
+                RL.rlDisableShader()
+                RL.EndMode3D()
+                RL.DrawText(c"FINAL RESULT", 10, (screenHeight - 30), 20, DARKGREEN)
+            } else {
+                let textures = [positionTexture, normalTexture, albedoSpecTexture]
+                let labels = [c"POSITION TEXTURE", c"NORMAL TEXTURE", c"ALBEDO TEXTURE"]
+                let texture = Texture { id: textures[mode.to_u64()], width: screenWidth, height: screenHeight, mipmaps: 0, format: 0 }
+                let src = Rectangle { x: 0.0, y: 0.0, width: screenWidth.to_f32(), height: -screenHeight.to_f32() }
+                RL.DrawTextureRec(texture, src, Vector2Zero(), RAYWHITE)
+                RL.DrawText(labels[mode.to_u64()], 10, screenHeight - 30, 20, DARKGREEN)
+            }
+            RL.DrawText(c"Toggle lights keys: [Y][R][G][B]", 10, 40, 20, DARKGRAY)
+            RL.DrawText(c"Switch G-buffer textures: [1][2][3][4]", 10, 70, 20, DARKGRAY)
+            RL.DrawFPS(10, 10)
+            RL.EndDrawing()
+        }
+        RL.UnloadModel(model)
+        RL.UnloadModel(cube)
+        RL.UnloadShader(deferredShader)
+        RL.UnloadShader(gbufferShader)
+        RL.rlUnloadFramebuffer(framebuffer)
+        RL.rlUnloadTexture(positionTexture)
+        RL.rlUnloadTexture(normalTexture)
+        RL.rlUnloadTexture(albedoSpecTexture)
+        RL.CloseWindow()
+    }
+}

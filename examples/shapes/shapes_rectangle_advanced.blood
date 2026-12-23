@@ -1,0 +1,86 @@
+// Blood adaptation of shapes/shapes_rectangle_advanced.c, not the original. See RAYLIB-LICENSE.
+// Copyright (c) 2024-2025 Everton Jr. (@evertonse) and Ramon Santamaria (@raysan5)
+namespace raylib
+
+priv fn vertex(p: Vector2, tint: Color) needs { RL } {
+    RL.rlColor4ub(tint.r, tint.g, tint.b, tint.a)
+    RL.rlVertex2f(p.x, p.y)
+}
+
+priv fn arc(center: Vector2, radius: f32, degrees: f32) -> Vector2 {
+    let rad = (3.1415927/180.0)*degrees
+    Vector2 { x: center.x + std.f32.cos(rad)*radius, y: center.y + std.f32.sin(rad)*radius }
+}
+
+priv fn roundedGradient(rec: Rectangle, roundLeft: f32, roundRight: f32, segments: i32, left: Color, right: Color) needs { RL } {
+    if (roundLeft <= 0.0 && roundRight <= 0.0) || rec.width < 1.0 || rec.height < 1.0 {
+        RL.DrawRectangleGradientEx(rec, left, left, right, right)
+        return
+    }
+    let size = std.num.min(rec.width, rec.height)
+    let a = size*Clamp(roundLeft, 0.0, 1.0)/2.0
+    let b = size*Clamp(roundRight, 0.0, 1.0)/2.0
+    let x = rec.x
+    let y = rec.y
+    let w = x + rec.width
+    let h = y + rec.height
+    let points = [
+        Vector2 { x: x+a, y: y }, Vector2 { x: w-b, y: y },
+        Vector2 { x: w, y: y+b }, Vector2 { x: w, y: h-b },
+        Vector2 { x: w-b, y: h }, Vector2 { x: x+a, y: h },
+        Vector2 { x: x, y: h-a }, Vector2 { x: x, y: y+a },
+        Vector2 { x: x+a, y: y+a }, Vector2 { x: w-b, y: y+b },
+        Vector2 { x: w-b, y: h-b }, Vector2 { x: x+a, y: h-a }
+    ]
+    let angles: [f32; 4] = [180.0, 270.0, 0.0, 90.0]
+    let step = 90.0/segments.to_f32()
+    RL.rlBegin(RL_TRIANGLES)
+    for k in 0..4 {
+        let onLeft = k == 0 || k == 3
+        let radius = if onLeft { a } else { b }
+        let tint = if onLeft { left } else { right }
+        let center = points[k+8]
+        let angle = angles[k]
+        for _ in 0..segments.to_u64() {
+            vertex(center, tint)
+            vertex(arc(center, radius, angle + step), tint)
+            vertex(arc(center, radius, angle), tint)
+            angle += step
+        }
+    }
+    // Two triangles per strip: top, right, bottom, left, center.
+    let indices: [u64; 30] = [0,8,9, 1,0,9, 9,10,3, 2,9,3, 11,5,4, 10,11,4, 7,6,11, 8,7,11, 8,11,10, 9,8,10]
+    for i in indices {
+        let onLeft = i == 0 || (i >= 5 && i <= 8) || i == 11
+        vertex(points[i], if onLeft { left } else { right })
+    }
+    RL.rlEnd()
+}
+
+pub fn main() {
+    provide { RL } {
+        let screenWidth: i32 = 800
+        let screenHeight: i32 = 450
+        RL.InitWindow(screenWidth, screenHeight, c"raylib [shapes] example - rectangle advanced")
+        RL.SetTargetFPS(60)
+        while (!RL.WindowShouldClose()) {
+            let width: f32 = ((RL.GetScreenWidth()).to_f32() / 2.0)
+            let height: f32 = ((RL.GetScreenHeight()).to_f32() / 6.0)
+            let rec: Rectangle = Rectangle { x: (((RL.GetScreenWidth()).to_f32() / 2.0) - (width / 2.0)), y: (((RL.GetScreenHeight()).to_f32() / 2.0) - (5.0 * (height / 2.0))), width: width, height: height }
+            RL.BeginDrawing()
+            RL.ClearBackground(RAYWHITE)
+            roundedGradient(rec, 0.8, 0.8, 36, BLUE, RED)
+            rec.y += (rec.height + 1.0)
+            roundedGradient(rec, 0.5, 1.0, 36, RED, PINK)
+            rec.y += (rec.height + 1.0)
+            roundedGradient(rec, 1.0, 0.5, 36, RED, BLUE)
+            rec.y += (rec.height + 1.0)
+            roundedGradient(rec, 0.0, 1.0, 36, BLUE, BLACK)
+            rec.y += (rec.height + 1.0)
+            roundedGradient(rec, 1.0, 0.0, 36, BLUE, PINK)
+            RL.EndDrawing()
+        }
+        RL.CloseWindow()
+        return
+    }
+}

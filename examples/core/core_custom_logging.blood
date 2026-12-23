@@ -1,0 +1,48 @@
+// Blood adaptation of core/core_custom_logging.c, not the original. See RAYLIB-LICENSE.
+// Copyright (c) 2018-2025 Pablo Marcos Oltra (@pamarcos) and Ramon Santamaria (@raysan5)
+namespace raylib
+
+// On Linux x86-64 va_list decays to a pointer in both the callback and
+// vprintf. Forward it untouched, rather than trying to decode varargs.
+extern service Console {
+    @c_symbol("customTrace") fn callback() -> std.ffi.CFn<fn(i32, std.ffi.CStr, std.ffi.Ptr<u8>) -> ()>
+    fn time(@ptr mut now: [i64]) -> i64 = "time"
+    fn localtime(@ptr now: [i64]) -> Option<std.ffi.Ptr<u8>> = "localtime"
+    fn strftime(@ptr mut bufOut: [u8], capacity: u64, format: std.ffi.CStr, tm: std.ffi.Ptr<u8>) -> u64 = "strftime"
+    fn putchar(ch: i32) -> i32 = "putchar"
+    fn vprintf(format: std.ffi.CStr, args: std.ffi.Ptr<u8>) -> i32 = "vprintf"
+}
+
+@c_fn("customTrace") pub fn customTrace(level: i32, format: std.ffi.CStr, args: std.ffi.Ptr<u8>) {
+    provide { Console } {
+        let now: [i64; 1] = [0]
+        let _ = Console.time(mut now)
+        if Console.localtime(now) is .Some(tm) {
+            let stamp: [u8; 64] = [0; 64]
+            let count = Console.strftime(mut stamp, 64, c"[%Y-%m-%d %H:%M:%S] ", tm)
+            for i in 0..count { let _ = Console.putchar(stamp[i].to_i32()) }
+        }
+        let tag = if level == LOG_INFO { "[INFO] : " } else if level == LOG_ERROR { "[ERROR]: " } else if level == LOG_WARNING { "[WARN] : " } else if level == LOG_DEBUG { "[DEBUG]: " } else { "" }
+        for ch in tag.chars() { let _ = Console.putchar(ch.to_i32()) }
+        let _ = Console.vprintf(format, args)
+        let _ = Console.putchar(10)
+    }
+}
+
+pub fn main() {
+    provide { RL, Console, std.Unsafe } {
+        let screenWidth: i32 = 800
+        let screenHeight: i32 = 450
+        RL.SetTraceLogCallback(.Some(std.ffi.Ptr<u8>.from_raw(Console.callback().raw())))
+        RL.InitWindow(screenWidth, screenHeight, c"raylib [core] example - custom logging")
+        RL.SetTargetFPS(60)
+        while (!RL.WindowShouldClose()) {
+            RL.BeginDrawing()
+            RL.ClearBackground(RAYWHITE)
+            RL.DrawText(c"Check out the console output to see the custom logger in action!", 60, 200, 20, LIGHTGRAY)
+            RL.EndDrawing()
+        }
+        RL.CloseWindow()
+        return
+    }
+}

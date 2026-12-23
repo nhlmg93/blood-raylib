@@ -1,0 +1,111 @@
+// Blood adaptation of textures/textures_cellular_automata.c, not the original. See RAYLIB-LICENSE.
+// Copyright (c) 2025 Jordi Santonja (@JordSant)
+namespace raylib
+
+// GenImageColor uses contiguous RGBA8 pixels. Only write within this image's
+// allocation, and leave the first and last columns white on every line.
+priv fn setCell(image: Image, x: i32, y: i32, color: Color) needs { std.Unsafe } {
+    let index = (y * image.width + x).to_u64()
+    let pixel = std.ffi.MutPtr<Color>.from_raw(image.data.raw() + index * std.mem.size_of<Color>())
+    pixel.write(color)
+}
+
+priv fn computeLine(image: Image, line: i32, rule: i32) needs { RL, std.Unsafe } {
+    let x: i32 = 1
+    while x < image.width - 1 {
+        let pattern: i32 = 0
+        if RL.GetImageColor(image, x - 1, line - 1).r < 5 { pattern += 4 }
+        if RL.GetImageColor(image, x, line - 1).r < 5 { pattern += 2 }
+        if RL.GetImageColor(image, x + 1, line - 1).r < 5 { pattern += 1 }
+        let live = (rule & (1 << pattern)) != 0
+        setCell(image, x, line, if live { BLACK } else { RAYWHITE })
+        x += 1
+    }
+}
+
+priv fn ruleCell(i: i32) -> Rectangle {
+    return Rectangle { x: (600 - 50*i).to_f32(), y: 25.0, width: 14.0, height: 14.0 }
+}
+
+priv fn presetCell(i: i32) -> Rectangle {
+    return Rectangle { x: (4 + 44*(i/2)).to_f32(), y: (2 + 24*(i%2)).to_f32(), width: 42.0, height: 22.0 }
+}
+
+priv fn containsMouse(cell: Rectangle, mouse: Vector2) -> bool {
+    return mouse.x >= cell.x && mouse.x <= cell.x + cell.width && mouse.y >= cell.y && mouse.y <= cell.y + cell.height
+}
+
+priv fn drawCell(cell: Rectangle, hovered: bool) needs { RL } {
+    RL.DrawRectangleLines(cell.x.to_i32(), cell.y.to_i32(), cell.width.to_i32(), cell.height.to_i32(), BLUE)
+    if hovered {
+        let outline = Rectangle { x: cell.x - 2.0, y: cell.y - 2.0, width: cell.width + 4.0, height: cell.height + 4.0 }
+        RL.DrawRectangleLinesEx(outline, 3.0, RED)
+    }
+}
+
+pub fn main() {
+    provide { RL, std.Unsafe } {
+        RL.InitWindow(800, 450, c"raylib [textures] example - cellular automata")
+        let image = RL.GenImageColor(800, 400, RAYWHITE)
+        setCell(image, image.width/2, 0, BLACK)
+        let texture = RL.LoadTextureFromImage(image)
+        let presets: [i32; 10] = [18, 30, 60, 86, 102, 124, 126, 150, 182, 225]
+        let rule: i32 = 30
+        let line: i32 = 1
+        RL.SetTargetFPS(60)
+        while !RL.WindowShouldClose() {
+            let mouse = RL.GetMousePosition()
+            let hovered: i32 = -1
+            for i in 0..8 {
+                if containsMouse(ruleCell(i.to_i32()), mouse) { hovered = i.to_i32(); break }
+            }
+            if hovered < 0 {
+                for i in 0..presets.len() {
+                    if containsMouse(presetCell(i.to_i32()), mouse) { hovered = i.to_i32() + 8; break }
+                }
+            }
+            if RL.IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && hovered >= 0 {
+                if hovered < 8 { rule = rule ^ (1 << hovered) }
+                else { rule = presets[(hovered - 8).to_u64()] }
+                RL.UnloadImage(image)
+                image = RL.GenImageColor(800, 400, RAYWHITE)
+                setCell(image, image.width/2, 0, BLACK)
+                line = 1
+            }
+            if line < image.height {
+                let stop = std.num.min(line + 4, image.height)
+                while line < stop {
+                    computeLine(image, line, rule)
+                    line += 1
+                }
+                RL.UpdateTexture(texture, .Some(std.ffi.Ptr<u8>.from_raw(image.data.raw())))
+            }
+            RL.BeginDrawing()
+            RL.ClearBackground(RAYWHITE)
+            RL.DrawTexture(texture, 0, 450 - image.height, WHITE)
+            for i in 0..presets.len() {
+                let cell = presetCell(i.to_i32())
+                provide { std.mem.Arena } {
+                    RL.DrawText(galleryText([galleryInt(presets[i])]), cell.x.to_i32() + 4, cell.y.to_i32() + 2, 20, GRAY)
+                }
+                drawCell(cell, hovered == i.to_i32() + 8)
+            }
+            for i in 0..8 {
+                let bit = i.to_i32()
+                let cell = ruleCell(bit)
+                for j in 0..3 {
+                    let x = cell.x.to_i32() + 15*(j.to_i32() - 1)
+                    RL.DrawRectangleLines(x, 10, 14, 14, GRAY)
+                    if (bit & (4 >> j.to_i32())) != 0 { RL.DrawRectangle(x + 2, 12, 10, 10, BLACK) }
+                }
+                drawCell(cell, hovered == bit)
+                if (rule & (1 << bit)) != 0 { RL.DrawRectangle(cell.x.to_i32() + 2, 27, 10, 10, BLACK) }
+            }
+            provide { std.mem.Arena } { RL.DrawText(galleryText(["RULE: ", galleryInt(rule)]), 645, 11, 30, GRAY) }
+            RL.EndDrawing()
+        }
+        RL.UnloadImage(image)
+        RL.UnloadTexture(texture)
+        RL.CloseWindow()
+    }
+}

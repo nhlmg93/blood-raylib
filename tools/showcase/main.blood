@@ -1,0 +1,25 @@
+namespace showcase
+
+pub fn main() {
+    provide { raylib.RL } {
+        showcase()
+        raylib.RL.InitWindow(160, 90, c"linear ownership")
+        assert raylib.RL.IsWindowReady()
+        assert !raylib.RL.WindowShouldClose()
+        raylib.RL.SetTargetFPS(60)
+        assert raylib.RL.rlGetVersion() == raylib.RL_OPENGL_33
+        assert raylib.RL.rlGetFramebufferWidth() == 160
+        raylib.RL.UpdateGestures()
+        let image = raylib.solid(16, 16, raylib.BLUE)
+        let blue = raylib.pixel(image, 1, 1).b
+        let texture = raylib.upload(image)
+        raylib.release_image(move image)
+        raylib.RL.BeginDrawing()
+        raylib.RL.ClearBackground(raylib.RAYWHITE)
+        raylib.draw(texture, 72, 37, raylib.WHITE)
+        raylib.RL.EndDrawing()
+        raylib.release_texture(move texture)
+        assert blue == raylib.BLUE.b
+        raylib.RL.CloseWindow()
+    }
+}

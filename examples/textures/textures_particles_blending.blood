@@ -1,0 +1,83 @@
+// Blood adaptation of textures/textures_particles_blending.c, not the original. See RAYLIB-LICENSE.
+// Copyright (c) 2017-2025 Ramon Santamaria (@raysan5)
+namespace raylib
+
+@derive(Copy)
+priv struct Particle {
+    position: Vector2
+    color: Color
+    alpha: f32
+    size: f32
+    rotation: f32
+    active: bool
+}
+
+pub fn main() {
+    provide { RL } {
+        let screenWidth: i32 = 800
+        let screenHeight: i32 = 450
+        RL.InitWindow(screenWidth, screenHeight, c"raylib [textures] example - particles blending")
+        let texSmoke: Texture = RL.LoadTexture(c"resources/spark_flame.png")
+        let mouseTail: [Particle; 200] = [Particle { position: Vector2 { x: 0.0, y: 0.0 }, color: Color { r: 0, g: 0, b: 0, a: 0 }, alpha: 0.0, size: 0.0, rotation: 0.0, active: false }; 200]
+        for i in 0..200 {
+            mouseTail[i].color = Color {
+                r: RL.GetRandomValue(0, 255).to_u8(),
+                g: RL.GetRandomValue(0, 255).to_u8(),
+                b: RL.GetRandomValue(0, 255).to_u8(), a: 255
+            }
+            mouseTail[i].alpha = 1.0
+            mouseTail[i].size = RL.GetRandomValue(1, 30).to_f32() / 20.0
+            mouseTail[i].rotation = RL.GetRandomValue(0, 360).to_f32()
+        }
+        let gravity: f32 = 3.0
+        let blending: i32 = BLEND_ALPHA
+        RL.SetTargetFPS(60)
+        while (!RL.WindowShouldClose()) {
+            for i in 0..200 {
+                if !mouseTail[i].active {
+                    mouseTail[i].active = true
+                    mouseTail[i].alpha = 1.0
+                    mouseTail[i].position = RL.GetMousePosition()
+                    break
+                }
+            }
+            for i in 0..200 {
+                if mouseTail[i].active {
+                    mouseTail[i].position.y += gravity / 2.0
+                    mouseTail[i].alpha -= 0.005
+                    if mouseTail[i].alpha <= 0.0 { mouseTail[i].active = false }
+                    mouseTail[i].rotation += 2.0
+                }
+            }
+            if RL.IsKeyPressed(KEY_SPACE) {
+                if (blending == BLEND_ALPHA) {
+                    blending = BLEND_ADDITIVE
+                } else {
+                    blending = BLEND_ALPHA
+                }
+            }
+            RL.BeginDrawing()
+            RL.ClearBackground(DARKGRAY)
+            RL.BeginBlendMode(blending)
+            let src = Rectangle { x: 0.0, y: 0.0, width: texSmoke.width.to_f32(), height: texSmoke.height.to_f32() }
+            for i in 0..200 {
+                let p = mouseTail[i]
+                if p.active {
+                    let dst = Rectangle { x: p.position.x, y: p.position.y, width: src.width * p.size, height: src.height * p.size }
+                    let origin = Vector2 { x: dst.width / 2.0, y: dst.height / 2.0 }
+                    RL.DrawTexturePro(texSmoke, src, dst, origin, p.rotation, RL.Fade(p.color, p.alpha))
+                }
+            }
+            RL.EndBlendMode()
+            RL.DrawText(c"PRESS SPACE to CHANGE BLENDING MODE", 180, 20, 20, BLACK)
+            if (blending == BLEND_ALPHA) {
+                RL.DrawText(c"ALPHA BLENDING", 290, (screenHeight - 40), 20, BLACK)
+            } else {
+                RL.DrawText(c"ADDITIVE BLENDING", 280, (screenHeight - 40), 20, RAYWHITE)
+            }
+            RL.EndDrawing()
+        }
+        RL.UnloadTexture(texSmoke)
+        RL.CloseWindow()
+    }
+}

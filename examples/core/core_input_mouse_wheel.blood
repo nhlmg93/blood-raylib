@@ -1,0 +1,25 @@
+// Blood adaptation of core/core_input_mouse_wheel.c, not the original. See RAYLIB-LICENSE.
+// Copyright (c) 2014-2025 Ramon Santamaria (@raysan5)
+namespace raylib
+
+pub fn main() {
+    provide { RL } {
+        let screenWidth: i32 = 800
+        let screenHeight: i32 = 450
+        RL.InitWindow(screenWidth, screenHeight, c"raylib [core] example - input mouse wheel")
+        let boxPositionY: i32 = ((screenHeight / 2) - 40)
+        let scrollSpeed: i32 = 4
+        RL.SetTargetFPS(60)
+        while (!RL.WindowShouldClose()) {
+            boxPositionY -= ((RL.GetMouseWheelMove() * (scrollSpeed).to_f32())).to_i32()
+            RL.BeginDrawing()
+            RL.ClearBackground(RAYWHITE)
+            RL.DrawRectangle(((screenWidth / 2) - 40), boxPositionY, 80, 80, MAROON)
+            RL.DrawText(c"Use mouse wheel to move the cube up and down!", 10, 10, 20, GRAY)
+            provide { std.mem.Arena } { RL.DrawText(galleryText(["Box position Y: ", galleryPad(galleryInt(boxPositionY), 3, true)]), 10, 40, 20, LIGHTGRAY) }
+            RL.EndDrawing()
+        }
+        RL.CloseWindow()
+        return
+    }
+}

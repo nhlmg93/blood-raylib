@@ -1,0 +1,89 @@
+// Blood adaptation of core/core_input_virtual_controls.c, not the original. See RAYLIB-LICENSE.
+// Copyright (c) 2024-2025 GreenSnakeLinux (@GreenSnakeLinux) and Ramon Santamaria (@raysan5)
+namespace raylib
+
+const local_BUTTON_NONE_i32: i32 = -1
+const local_BUTTON_MAX_i32: i32 = 4
+const local_BUTTON_UP_i32: i32 = 0
+const local_BUTTON_LEFT_i32: i32 = 1
+const local_BUTTON_RIGHT_i32: i32 = 2
+const local_BUTTON_DOWN_i32: i32 = 3
+pub fn main() {
+    provide { RL } {
+        let screenWidth: i32 = 800
+        let screenHeight: i32 = 450
+        RL.InitWindow(screenWidth, screenHeight, c"raylib [core] example - input virtual controls")
+        let padPosition: Vector2 = Vector2 { x: 100.0, y: 350.0 }
+        let buttonRadius: f32 = 30.0
+        let buttonPositions: [Vector2; 4] = [Vector2 { x: padPosition.x, y: (padPosition.y - (buttonRadius * 1.5)) }, Vector2 { x: (padPosition.x - (buttonRadius * 1.5)), y: padPosition.y }, Vector2 { x: (padPosition.x + (buttonRadius * 1.5)), y: padPosition.y }, Vector2 { x: padPosition.x, y: (padPosition.y + (buttonRadius * 1.5)) }]
+        let arrowTris: [[Vector2; 3]; 4] = [[Vector2 { x: buttonPositions[0].x, y: (buttonPositions[0].y - 12.0) }, Vector2 { x: (buttonPositions[0].x - 9.0), y: (buttonPositions[0].y + 9.0) }, Vector2 { x: (buttonPositions[0].x + 9.0), y: (buttonPositions[0].y + 9.0) }], [Vector2 { x: (buttonPositions[1].x + 9.0), y: (buttonPositions[1].y - 9.0) }, Vector2 { x: (buttonPositions[1].x - 12.0), y: buttonPositions[1].y }, Vector2 { x: (buttonPositions[1].x + 9.0), y: (buttonPositions[1].y + 9.0) }], [Vector2 { x: (buttonPositions[2].x + 12.0), y: buttonPositions[2].y }, Vector2 { x: (buttonPositions[2].x - 9.0), y: (buttonPositions[2].y - 9.0) }, Vector2 { x: (buttonPositions[2].x - 9.0), y: (buttonPositions[2].y + 9.0) }], [Vector2 { x: (buttonPositions[3].x - 9.0), y: (buttonPositions[3].y - 9.0) }, Vector2 { x: buttonPositions[3].x, y: (buttonPositions[3].y + 12.0) }, Vector2 { x: (buttonPositions[3].x + 9.0), y: (buttonPositions[3].y - 9.0) }]]
+        let buttonLabelColors: [Color; 4] = [YELLOW, BLUE, RED, GREEN]
+        let pressedButton: i32 = local_BUTTON_NONE_i32
+        let inputPosition: Vector2 = Vector2 { x: 0.0, y: 0.0 }
+        let playerPosition: Vector2 = Vector2 { x: ((screenWidth).to_f32() / 2.0), y: ((screenHeight).to_f32() / 2.0) }
+        let playerSpeed: f32 = 75.0
+        RL.SetTargetFPS(60)
+        while (!RL.WindowShouldClose()) {
+            if (RL.GetTouchPointCount() > 0) {
+                inputPosition = RL.GetTouchPosition(0)
+            } else {
+                inputPosition = RL.GetMousePosition()
+            }
+            pressedButton = local_BUTTON_NONE_i32
+            if ((RL.GetTouchPointCount() > 0) || ((RL.GetTouchPointCount() == 0) && RL.IsMouseButtonDown(MOUSE_BUTTON_LEFT))) {
+                let i: i32 = 0
+                while (i < local_BUTTON_MAX_i32) {
+                    let distX: f32 = std.f32.abs((buttonPositions[i.to_u64()].x - inputPosition.x))
+                    let distY: f32 = std.f32.abs((buttonPositions[i.to_u64()].y - inputPosition.y))
+                    if ((distX + distY) < buttonRadius) {
+                        pressedButton = i
+                        break
+                    }
+                    i += 1
+                }
+            }
+            let key32: i32 = pressedButton
+            let fall32 = false
+            while true {
+                if fall32 || key32 == local_BUTTON_UP_i32 {
+                    fall32 = true
+                    playerPosition.y -= (playerSpeed * RL.GetFrameTime())
+                    break
+                }
+                if fall32 || key32 == local_BUTTON_LEFT_i32 {
+                    fall32 = true
+                    playerPosition.x -= (playerSpeed * RL.GetFrameTime())
+                    break
+                }
+                if fall32 || key32 == local_BUTTON_RIGHT_i32 {
+                    fall32 = true
+                    playerPosition.x += (playerSpeed * RL.GetFrameTime())
+                    break
+                }
+                if fall32 || key32 == local_BUTTON_DOWN_i32 {
+                    fall32 = true
+                    playerPosition.y += (playerSpeed * RL.GetFrameTime())
+                    break
+                }
+                if fall32 || true {
+                    fall32 = true
+                    break
+                }
+                break
+            }
+            RL.BeginDrawing()
+            RL.ClearBackground(RAYWHITE)
+            RL.DrawCircleV(playerPosition, 50.0, MAROON)
+            let i_2: i32 = 0
+            while (i_2 < local_BUTTON_MAX_i32) {
+                RL.DrawCircleV(buttonPositions[i_2.to_u64()], buttonRadius, (if (i_2 == pressedButton) { DARKGRAY } else { BLACK }))
+                RL.DrawTriangle(arrowTris[i_2.to_u64()][0], arrowTris[i_2.to_u64()][1], arrowTris[i_2.to_u64()][2], buttonLabelColors[i_2.to_u64()])
+                i_2 += 1
+            }
+            RL.DrawText(c"move the player with D-Pad buttons", 10, 10, 20, DARKGRAY)
+            RL.EndDrawing()
+        }
+        RL.CloseWindow()
+        return
+    }
+}

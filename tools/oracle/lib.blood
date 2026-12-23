@@ -1,0 +1,12 @@
+namespace oracle
+
+pub extern service Ref {
+    fn length(x: f32, y: f32) -> f32 = "br_length"
+    fn transform(x: f32, y: f32, z: f32, a: f32, b: f32, c: f32, axis: i32) -> f32 = "br_transform"
+    fn overlap(x: f32, y: f32, w: f32, h: f32, field: i32) -> f32 = "br_overlap"
+    fn blend(dst: u32, src: u32, tint: u32) -> i32 = "br_blend"
+    fn pixels(w: i32, h: i32, angle: i32, a: u32, b: u32, channel: i32) -> u64 = "br_pixels"
+    fn callback() -> std.ffi.Ptr<u8> = "br_callback"
+    fn check(path: std.ffi.CStr, text: std.ffi.CStr) -> bool = "br_check"
+}
+

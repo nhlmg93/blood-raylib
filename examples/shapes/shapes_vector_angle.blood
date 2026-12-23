@@ -1,0 +1,74 @@
+// Blood adaptation of shapes/shapes_vector_angle.c, not the original. See RAYLIB-LICENSE.
+// Copyright (c) 2023-2025 Ramon Santamaria (@raysan5)
+namespace raylib
+
+pub fn main() {
+    provide { RL } {
+        let screenWidth: i32 = 800
+        let screenHeight: i32 = 450
+        RL.InitWindow(screenWidth, screenHeight, c"raylib [shapes] example - vector angle")
+        let v0: Vector2 = Vector2 { x: ((screenWidth).to_f32() / 2.0), y: ((screenHeight).to_f32() / 2.0) }
+        let v1: Vector2 = Vector2Add(v0, Vector2 { x: 100.0, y: 80.0 })
+        let v2: Vector2 = Vector2 { x: 0.0, y: 0.0 }
+        let angle: f32 = 0.0
+        let angleMode: i32 = 0
+        RL.SetTargetFPS(60)
+        while (!RL.WindowShouldClose()) {
+            let startangle: f32 = 0.0
+            if (angleMode == 0) {
+                startangle = ((-Vector2LineAngle(v0, v1)) * (180.0 / 3.1415927))
+            }
+            if (angleMode == 1) {
+                startangle = 0.0
+            }
+            v2 = RL.GetMousePosition()
+            if RL.IsKeyPressed(KEY_SPACE) {
+                angleMode = if angleMode == 0 { 1 } else { 0 }
+            }
+            if ((angleMode == 0) && RL.IsMouseButtonDown(MOUSE_BUTTON_RIGHT)) {
+                v1 = RL.GetMousePosition()
+            }
+            if (angleMode == 0) {
+                let v1Normal: Vector2 = Vector2Normalize(Vector2Subtract(v1, v0))
+                let v2Normal: Vector2 = Vector2Normalize(Vector2Subtract(v2, v0))
+                angle = (Vector2Angle(v1Normal, v2Normal) * (180.0 / 3.1415927))
+            } else {
+                if (angleMode == 1) {
+                    angle = (Vector2LineAngle(v0, v2) * (180.0 / 3.1415927))
+                }
+            }
+            RL.BeginDrawing()
+            RL.ClearBackground(RAYWHITE)
+            if (angleMode == 0) {
+                RL.DrawText(c"MODE 0: Angle between V1 and V2", 10, 10, 20, BLACK)
+                RL.DrawText(c"Right Click to Move V2", 10, 30, 20, DARKGRAY)
+                RL.DrawLineEx(v0, v1, 2.0, BLACK)
+                RL.DrawLineEx(v0, v2, 2.0, RED)
+                RL.DrawCircleSector(v0, 40.0, startangle, (startangle + angle), 32, RL.Fade(GREEN, 0.6))
+            } else {
+                if (angleMode == 1) {
+                    RL.DrawText(c"MODE 1: Angle formed by line V1 to V2", 10, 10, 20, BLACK)
+                    RL.DrawLine(0, (screenHeight / 2), screenWidth, (screenHeight / 2), LIGHTGRAY)
+                    RL.DrawLineEx(v0, v2, 2.0, RED)
+                    RL.DrawCircleSector(v0, 40.0, startangle, (startangle - angle), 32, RL.Fade(GREEN, 0.6))
+                }
+            }
+            RL.DrawText(c"v0", (v0.x).to_i32(), (v0.y).to_i32(), 10, DARKGRAY)
+            if ((angleMode == 0) && (Vector2Subtract(v0, v1).y > 0.0)) {
+                RL.DrawText(c"v1", (v1.x).to_i32(), ((v1.y).to_i32() - 10), 10, DARKGRAY)
+            }
+            if ((angleMode == 0) && (Vector2Subtract(v0, v1).y < 0.0)) {
+                RL.DrawText(c"v1", (v1.x).to_i32(), (v1.y).to_i32(), 10, DARKGRAY)
+            }
+            if (angleMode == 1) {
+                RL.DrawText(c"v1", ((v0.x).to_i32() + 40), (v0.y).to_i32(), 10, DARKGRAY)
+            }
+            RL.DrawText(c"v2", ((v2.x).to_i32() - 10), ((v2.y).to_i32() - 10), 10, DARKGRAY)
+            RL.DrawText(c"Press SPACE to change MODE", 460, 10, 20, DARKGRAY)
+            provide { std.mem.Arena } { RL.DrawText(galleryText(["ANGLE: ", galleryPad(std.text.fmt_f64_fixed_ties_even((angle).to_f64(), 2), 2, false)]), 10, 70, 20, LIME) }
+            RL.EndDrawing()
+        }
+        RL.CloseWindow()
+        return
+    }
+}

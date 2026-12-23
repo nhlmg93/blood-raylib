@@ -1,0 +1,83 @@
+// Blood adaptation of shaders/shaders_rounded_rectangle.c, not the original. See RAYLIB-LICENSE.
+// Copyright (c) 2025 Anstro Pleuton (@anstropleuton)
+namespace raylib
+
+
+extern service Uniform {
+    fn set_f32(move shader: Shader, location: i32, @ptr data: [f32], kind: i32) = "SetShaderValue"
+}
+
+pub fn main() {
+    provide { RL, Uniform } {
+        let screenWidth: i32 = 800
+        let screenHeight: i32 = 450
+        RL.InitWindow(screenWidth, screenHeight, c"raylib [shaders] example - rounded rectangle")
+        let shader: Shader = RL.LoadShader(c"resources/shaders/glsl330/base.vs", c"resources/shaders/glsl330/rounded_rectangle.fs")
+        let rectangleLoc = RL.GetShaderLocation(shader, c"rectangle")
+        let colorLoc = RL.GetShaderLocation(shader, c"color")
+        let shadowColorLoc = RL.GetShaderLocation(shader, c"shadowColor")
+        let borderColorLoc = RL.GetShaderLocation(shader, c"borderColor")
+        Uniform.set_f32(shader, RL.GetShaderLocation(shader, c"radius"), [5.0, 10.0, 15.0, 20.0], SHADER_UNIFORM_VEC4)
+        Uniform.set_f32(shader, RL.GetShaderLocation(shader, c"shadowRadius"), [20.0], SHADER_UNIFORM_FLOAT)
+        Uniform.set_f32(shader, RL.GetShaderLocation(shader, c"shadowOffset"), [0.0, -5.0], SHADER_UNIFORM_VEC2)
+        Uniform.set_f32(shader, RL.GetShaderLocation(shader, c"shadowScale"), [0.95], SHADER_UNIFORM_FLOAT)
+        Uniform.set_f32(shader, RL.GetShaderLocation(shader, c"borderThickness"), [5.0], SHADER_UNIFORM_FLOAT)
+        let rectangleColor: Color = BLUE
+        let shadowColor: Color = DARKBLUE
+        let borderColor: Color = SKYBLUE
+        RL.SetTargetFPS(60)
+        while (!RL.WindowShouldClose()) {
+            RL.BeginDrawing()
+            RL.ClearBackground(RAYWHITE)
+            let rec: Rectangle = Rectangle { x: 50.0, y: 70.0, width: 110.0, height: 60.0 }
+            RL.DrawRectangleLines(((rec.x).to_i32() - 20), ((rec.y).to_i32() - 20), ((rec.width).to_i32() + 40), ((rec.height).to_i32() + 40), DARKGRAY)
+            RL.DrawText(c"Rounded rectangle", ((rec.x).to_i32() - 20), ((rec.y).to_i32() - 35), 10, DARKGRAY)
+            rec.y = (((screenHeight).to_f32() - rec.y) - rec.height)
+            Uniform.set_f32(shader, rectangleLoc, [rec.x, rec.y, rec.width, rec.height], SHADER_UNIFORM_VEC4)
+            Uniform.set_f32(shader, colorLoc, [(((rectangleColor.r).to_i32()).to_f32() / 255.0), (((rectangleColor.g).to_i32()).to_f32() / 255.0), (((rectangleColor.b).to_i32()).to_f32() / 255.0), (((rectangleColor.a).to_i32()).to_f32() / 255.0)], SHADER_UNIFORM_VEC4)
+            Uniform.set_f32(shader, shadowColorLoc, [0.0, 0.0, 0.0, 0.0], SHADER_UNIFORM_VEC4)
+            Uniform.set_f32(shader, borderColorLoc, [0.0, 0.0, 0.0, 0.0], SHADER_UNIFORM_VEC4)
+            RL.BeginShaderMode(shader)
+            RL.DrawRectangle(0, 0, screenWidth, screenHeight, WHITE)
+            RL.EndShaderMode()
+            rec = Rectangle { x: 50.0, y: 200.0, width: 110.0, height: 60.0 }
+            RL.DrawRectangleLines(((rec.x).to_i32() - 20), ((rec.y).to_i32() - 20), ((rec.width).to_i32() + 40), ((rec.height).to_i32() + 40), DARKGRAY)
+            RL.DrawText(c"Rounded rectangle shadow", ((rec.x).to_i32() - 20), ((rec.y).to_i32() - 35), 10, DARKGRAY)
+            rec.y = (((screenHeight).to_f32() - rec.y) - rec.height)
+            Uniform.set_f32(shader, rectangleLoc, [rec.x, rec.y, rec.width, rec.height], SHADER_UNIFORM_VEC4)
+            Uniform.set_f32(shader, colorLoc, [0.0, 0.0, 0.0, 0.0], SHADER_UNIFORM_VEC4)
+            Uniform.set_f32(shader, shadowColorLoc, [(((shadowColor.r).to_i32()).to_f32() / 255.0), (((shadowColor.g).to_i32()).to_f32() / 255.0), (((shadowColor.b).to_i32()).to_f32() / 255.0), (((shadowColor.a).to_i32()).to_f32() / 255.0)], SHADER_UNIFORM_VEC4)
+            Uniform.set_f32(shader, borderColorLoc, [0.0, 0.0, 0.0, 0.0], SHADER_UNIFORM_VEC4)
+            RL.BeginShaderMode(shader)
+            RL.DrawRectangle(0, 0, screenWidth, screenHeight, WHITE)
+            RL.EndShaderMode()
+            rec = Rectangle { x: 50.0, y: 330.0, width: 110.0, height: 60.0 }
+            RL.DrawRectangleLines(((rec.x).to_i32() - 20), ((rec.y).to_i32() - 20), ((rec.width).to_i32() + 40), ((rec.height).to_i32() + 40), DARKGRAY)
+            RL.DrawText(c"Rounded rectangle border", ((rec.x).to_i32() - 20), ((rec.y).to_i32() - 35), 10, DARKGRAY)
+            rec.y = (((screenHeight).to_f32() - rec.y) - rec.height)
+            Uniform.set_f32(shader, rectangleLoc, [rec.x, rec.y, rec.width, rec.height], SHADER_UNIFORM_VEC4)
+            Uniform.set_f32(shader, colorLoc, [0.0, 0.0, 0.0, 0.0], SHADER_UNIFORM_VEC4)
+            Uniform.set_f32(shader, shadowColorLoc, [0.0, 0.0, 0.0, 0.0], SHADER_UNIFORM_VEC4)
+            Uniform.set_f32(shader, borderColorLoc, [(((borderColor.r).to_i32()).to_f32() / 255.0), (((borderColor.g).to_i32()).to_f32() / 255.0), (((borderColor.b).to_i32()).to_f32() / 255.0), (((borderColor.a).to_i32()).to_f32() / 255.0)], SHADER_UNIFORM_VEC4)
+            RL.BeginShaderMode(shader)
+            RL.DrawRectangle(0, 0, screenWidth, screenHeight, WHITE)
+            RL.EndShaderMode()
+            rec = Rectangle { x: 240.0, y: 80.0, width: 500.0, height: 300.0 }
+            RL.DrawRectangleLines(((rec.x).to_i32() - 30), ((rec.y).to_i32() - 30), ((rec.width).to_i32() + 60), ((rec.height).to_i32() + 60), DARKGRAY)
+            RL.DrawText(c"Rectangle with all three combined", ((rec.x).to_i32() - 30), ((rec.y).to_i32() - 45), 10, DARKGRAY)
+            rec.y = (((screenHeight).to_f32() - rec.y) - rec.height)
+            Uniform.set_f32(shader, rectangleLoc, [rec.x, rec.y, rec.width, rec.height], SHADER_UNIFORM_VEC4)
+            Uniform.set_f32(shader, colorLoc, [(((rectangleColor.r).to_i32()).to_f32() / 255.0), (((rectangleColor.g).to_i32()).to_f32() / 255.0), (((rectangleColor.b).to_i32()).to_f32() / 255.0), (((rectangleColor.a).to_i32()).to_f32() / 255.0)], SHADER_UNIFORM_VEC4)
+            Uniform.set_f32(shader, shadowColorLoc, [(((shadowColor.r).to_i32()).to_f32() / 255.0), (((shadowColor.g).to_i32()).to_f32() / 255.0), (((shadowColor.b).to_i32()).to_f32() / 255.0), (((shadowColor.a).to_i32()).to_f32() / 255.0)], SHADER_UNIFORM_VEC4)
+            Uniform.set_f32(shader, borderColorLoc, [(((borderColor.r).to_i32()).to_f32() / 255.0), (((borderColor.g).to_i32()).to_f32() / 255.0), (((borderColor.b).to_i32()).to_f32() / 255.0), (((borderColor.a).to_i32()).to_f32() / 255.0)], SHADER_UNIFORM_VEC4)
+            RL.BeginShaderMode(shader)
+            RL.DrawRectangle(0, 0, screenWidth, screenHeight, WHITE)
+            RL.EndShaderMode()
+            RL.DrawText(c"(c) Rounded rectangle SDF by Iñigo Quilez. MIT License.", (screenWidth - 300), (screenHeight - 20), 10, BLACK)
+            RL.EndDrawing()
+        }
+        RL.UnloadShader(shader)
+        RL.CloseWindow()
+        return
+    }
+}

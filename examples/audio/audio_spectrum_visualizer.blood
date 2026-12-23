@@ -1,0 +1,182 @@
+// Blood adaptation of audio/audio_spectrum_visualizer.c, not the original. See RAYLIB-LICENSE.
+// Copyright (c) 2025 IANN (@meisei4)
+namespace raylib
+
+extern service FloatStream {
+    fn WaveFormat(@ptr mut wave: [WaveRecord], rate: i32, bits: i32, channels: i32) = "WaveFormat"
+    fn UpdateAudioStream(move stream: AudioStream, @ptr data: [i16], frames: i32) = "UpdateAudioStream"
+    fn LoadShader(vertex: Option<std.ffi.Ptr<u8>>, fragment: std.ffi.CStr) -> Shader = "LoadShader"
+    fn SetShaderValue(move shader: Shader, location: i32, @ptr values: [f32], kind: i32) = "SetShaderValue"
+    fn ImageDrawPixel(@ptr mut image: [ImageRecord], x: i32, y: i32, move color: Color) = "ImageDrawPixel"
+}
+
+@repr(C) @derive(Copy)
+struct ImageRecord {
+    address: u64
+    width: i32
+    height: i32
+    mipmaps: i32
+    format: i32
+}
+
+// WaveFormat takes a pointer to the C Wave record. The address field is
+// spelled u64 for the 64-bit desktop ABI so the record is flat for @ptr.
+@repr(C) @derive(Copy)
+struct WaveRecord {
+    frames: u32
+    rate: u32
+    bits: u32
+    channels: u32
+    address: u64
+}
+
+fn convert(w: Wave, rate: i32, bits: i32, channels: i32) -> Wave needs { FloatStream, RL, std.Unsafe } {
+    if !RL.IsWaveValid(w) { return w }
+    let records = [WaveRecord { frames: w.frameCount, rate: w.sampleRate, bits: w.sampleSize, channels: w.channels, address: w.data.raw() }]
+    FloatStream.WaveFormat(mut records, rate, bits, channels)
+    let rec = records[0]
+    Wave { frameCount: rec.frames, sampleRate: rec.rate, sampleSize: rec.bits, channels: rec.channels, data: std.ffi.MutPtr.from_raw<u8>(rec.address) }
+}
+
+@derive(Copy)
+struct Complex {
+    re: f32
+    im: f32
+}
+
+fn multiply(a: Complex, b: Complex) -> Complex {
+    Complex { re: a.re * b.re - a.im * b.im, im: a.re * b.im + a.im * b.re }
+}
+
+// Iterative radix-2 Cooley-Tukey transform of a 1024-sample window.
+fn transform(mut data: Vec<Complex>) {
+    let j: u64 = 0
+    for i in 1..1023 {
+        let bit: u64 = 512
+        while j >= bit {
+            j -= bit
+            bit /= 2
+        }
+        j += bit
+        if i < j {
+            let temp = data[i]
+            data[i] = data[j]
+            data[j] = temp
+        }
+    }
+    let width: u64 = 2
+    while width <= 1024 {
+        let angle: f32 = -6.2831854 / width.to_f32()
+        let unit = Complex { re: std.f32.cos(angle), im: std.f32.sin(angle) }
+        let base: u64 = 0
+        while base < 1024 {
+            let factor = Complex { re: 1.0, im: 0.0 }
+            for offset in 0..(width / 2) {
+                let a = base + offset
+                let b = a + width / 2
+                let even = data[a]
+                let odd = multiply(data[b], factor)
+                data[a] = Complex { re: even.re + odd.re, im: even.im + odd.im }
+                data[b] = Complex { re: even.re - odd.re, im: even.im - odd.im }
+                factor = multiply(factor, unit)
+            }
+            base += width
+        }
+        width *= 2
+    }
+}
+
+pub fn main() {
+    provide { RL, FloatStream, std.Unsafe } {
+        let screenWidth: i32 = 800
+        let screenHeight: i32 = 450
+        RL.InitWindow(screenWidth, screenHeight, c"raylib [audio] example - spectrum visualizer")
+        let image = RL.GenImageColor(512, 1, WHITE)
+        let texFFT: Texture = RL.LoadTextureFromImage(image)
+        let rtBufferA: RenderTexture = RL.LoadRenderTexture(screenWidth, screenHeight)
+        let resolution: Vec<f32> = [screenWidth.to_f32(), screenHeight.to_f32()]
+        let shader: Shader = FloatStream.LoadShader(.None, c"resources/shaders/glsl330/fft.fs")
+        let iResolutionLocation: i32 = RL.GetShaderLocation(shader, c"iResolution")
+        let iChannel0Location: i32 = RL.GetShaderLocation(shader, c"iChannel0")
+        FloatStream.SetShaderValue(shader, iResolutionLocation, resolution, SHADER_UNIFORM_VEC2)
+        RL.SetShaderValueTexture(shader, iChannel0Location, texFFT)
+        RL.InitAudioDevice()
+        RL.SetAudioStreamBufferSizeDefault((1024 * 2))
+        let wave = convert(RL.LoadWave(c"resources/country.mp3"), 44100, 16, 1)
+        if !RL.IsWaveValid(wave) || wave.channels != 1 || wave.sampleSize != 16 {
+            RL.UnloadWave(wave)
+            RL.CloseAudioDevice()
+            RL.UnloadShader(shader)
+            RL.UnloadRenderTexture(rtBufferA)
+            RL.UnloadTexture(texFFT)
+            RL.UnloadImage(image)
+            RL.CloseWindow()
+            return
+        }
+        let pcm = std.ffi.Ptr.from_raw<i16>(wave.data.raw())
+        let cursor: u64 = 0
+        let audioStream = RL.LoadAudioStream(44100, 16, 1)
+        RL.PlayAudioStream(audioStream)
+        let chunk: Vec<i16> = []
+        let work: Vec<Complex> = []
+        let window: Vec<f32> = []
+        let previous: Vec<f32> = []
+        let descriptor = [ImageRecord { address: image.data.raw(), width: image.width, height: image.height, mipmaps: image.mipmaps, format: image.format }]
+        for _ in 0..2048 { chunk.push(0) }
+        for i in 0..1024 {
+            work.push(Complex { re: 0.0, im: 0.0 })
+            let x: f32 = 6.2831854 * i.to_f32() / 1023.0
+            window.push(0.42 - 0.5 * std.f32.cos(x) + 0.08 * std.f32.cos(2.0 * x))
+        }
+        for _ in 0..512 {
+            previous.push(0.0)
+        }
+        RL.SetTargetFPS(60)
+        while !RL.WindowShouldClose() {
+            while RL.IsAudioStreamProcessed(audioStream) {
+                for sample in mut chunk {
+                    sample = pcm.read_at(cursor)
+                    cursor = (cursor + 1) % wave.frameCount.to_u64()
+                }
+                FloatStream.UpdateAudioStream(audioStream, chunk, 2048)
+            }
+            for i in 0..1024 {
+                let pair = chunk[2 * i].to_i32() + chunk[2 * i + 1].to_i32()
+                work[i] = Complex { re: pair.to_f32() * 0.5 / 32767.0 * window[i], im: 0.0 }
+            }
+            transform(mut work)
+            // The original 10 ms tapback rounds down to zero windows at
+            // 22050 Hz, so upload the newest smoothed spectrum directly.
+            for bin in 0..512 {
+                let z = work[bin]
+                let mag = std.f32.sqrt(z.re * z.re + z.im * z.im) / 1024.0
+                let smooth = 0.8 * previous[bin] + (1.0 - 0.8) * mag
+                previous[bin] = smooth
+                let db = std.f32.ln(std.num.max(smooth, 1e-40)) * (20.0 / 2.302585092994046)
+                let level = std.num.clamp((db + 100.0) / 70.0, 0.0, 1.0)
+                // Preserve the upstream bug: UNUSED_CHANNEL is also used
+                // for alpha. ImageDrawPixel skips transparent colors, so
+                // the white FFT image is unchanged in this Raylib version.
+                let color = RL.ColorFromNormalized(Vector4 { x: level, y: 0.0, z: 0.0, w: 0.0 })
+                FloatStream.ImageDrawPixel(mut descriptor, bin.to_i32(), 0, color)
+            }
+            RL.UpdateTexture(texFFT, .Some(std.ffi.Ptr.as_const(image.data)))
+            RL.BeginDrawing()
+            RL.ClearBackground(RAYWHITE)
+            RL.BeginShaderMode(shader)
+            RL.SetShaderValueTexture(shader, iChannel0Location, texFFT)
+            RL.DrawTextureRec(rtBufferA.texture, Rectangle { x: 0.0, y: 0.0, width: (screenWidth).to_f32(), height: ((-screenHeight)).to_f32() }, Vector2 { x: 0.0, y: 0.0 }, WHITE)
+            RL.EndShaderMode()
+            RL.EndDrawing()
+        }
+        RL.UnloadShader(shader)
+        RL.UnloadRenderTexture(rtBufferA)
+        RL.UnloadTexture(texFFT)
+        RL.UnloadImage(image)
+        RL.UnloadAudioStream(audioStream)
+        RL.UnloadWave(wave)
+        RL.CloseAudioDevice()
+        RL.CloseWindow()
+        return
+    }
+}

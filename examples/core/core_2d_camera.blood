@@ -1,0 +1,97 @@
+// Blood adaptation of core/core_2d_camera.c, not the original. See RAYLIB-LICENSE.
+// Copyright (c) 2016-2025 Ramon Santamaria (@raysan5)
+namespace raylib
+
+fn asByte(x: i32) -> u8 { x.to_u8() }
+fn as_f32_from_i32(v: i32) -> f32 { v.to_f32() }
+pub fn main() {
+    provide { RL } {
+        let screenWidth: i32 = 800
+        let screenHeight: i32 = 450
+        RL.InitWindow(screenWidth, screenHeight, c"raylib [core] example - 2d camera")
+        let player: Rectangle = Rectangle { x: 400.0, y: 280.0, width: 40.0, height: 40.0 }
+        let buildings: [Rectangle; 100] = [Rectangle { x: 0.0, y: 0.0, width: 0.0, height: 0.0 }; 100]
+        let buildColors: [Color; 100] = [Color { r: 0, g: 0, b: 0, a: 0 }; 100]
+        let spacing: i32 = 0
+        let i: i32 = 0
+        while (i < 100) {
+            buildings[i.to_u64()].width = (RL.GetRandomValue(50, 200)).to_f32()
+            buildings[i.to_u64()].height = (RL.GetRandomValue(100, 800)).to_f32()
+            buildings[i.to_u64()].y = (((screenHeight).to_f32() - 130.0) - buildings[i.to_u64()].height)
+            buildings[i.to_u64()].x = ((-6000.0) + (spacing).to_f32())
+            spacing += (buildings[i.to_u64()].width).to_i32()
+            buildColors[i.to_u64()] = Color { r: asByte(RL.GetRandomValue(200, 240)), g: asByte(RL.GetRandomValue(200, 240)), b: asByte(RL.GetRandomValue(200, 250)), a: 255 }
+            i += 1
+        }
+        let camera: Camera2D = Camera2D { offset: Vector2 { x: 0.0, y: 0.0 }, target: Vector2 { x: 0.0, y: 0.0 }, rotation: 0.0, zoom: 0.0 }
+        camera.target = Vector2 { x: (player.x + 20.0), y: (player.y + 20.0) }
+        camera.offset = Vector2 { x: ((RL.GetRenderWidth()).to_f32() / 2.0), y: ((RL.GetRenderHeight()).to_f32() / 2.0) }
+        camera.rotation = 0.0
+        camera.zoom = 1.0
+        RL.SetTargetFPS(60)
+        while (!RL.WindowShouldClose()) {
+            if RL.IsKeyDown(KEY_RIGHT) {
+                player.x += 2.0
+            } else {
+                if RL.IsKeyDown(KEY_LEFT) {
+                    player.x -= 2.0
+                }
+            }
+            camera.target = Vector2 { x: (player.x + 20.0), y: (player.y + 20.0) }
+            if RL.IsKeyDown(KEY_A) {
+                camera.rotation -= 1.0
+            } else {
+                if RL.IsKeyDown(KEY_S) {
+                    camera.rotation += 1.0
+                }
+            }
+            if (camera.rotation > 40.0) {
+                camera.rotation = 40.0
+            } else {
+                if (camera.rotation < as_f32_from_i32((-40))) {
+                    camera.rotation = as_f32_from_i32((-40))
+                }
+            }
+            camera.zoom = std.f32.exp((std.f32.ln(camera.zoom) + (RL.GetMouseWheelMove() * 0.1)))
+            if (camera.zoom > 3.0) {
+                camera.zoom = 3.0
+            } else {
+                if (camera.zoom < 0.1) {
+                    camera.zoom = 0.1
+                }
+            }
+            if RL.IsKeyPressed(KEY_R) {
+                camera.zoom = 1.0
+                camera.rotation = 0.0
+            }
+            RL.BeginDrawing()
+            RL.ClearBackground(RAYWHITE)
+            RL.BeginMode2D(camera)
+            RL.DrawRectangle((-6000), 320, 13000, 8000, DARKGRAY)
+            let i_2: i32 = 0
+            while (i_2 < 100) {
+                RL.DrawRectangleRec(buildings[i_2.to_u64()], buildColors[i_2.to_u64()])
+                i_2 += 1
+            }
+            RL.DrawRectangleRec(player, RED)
+            RL.DrawLine((camera.target.x).to_i32(), ((-screenHeight) * 10), (camera.target.x).to_i32(), (screenHeight * 10), GREEN)
+            RL.DrawLine(((-screenWidth) * 10), (camera.target.y).to_i32(), (screenWidth * 10), (camera.target.y).to_i32(), GREEN)
+            RL.EndMode2D()
+            RL.DrawText(c"SCREEN AREA", 640, 10, 20, RED)
+            RL.DrawRectangle(0, 0, screenWidth, 5, RED)
+            RL.DrawRectangle(0, 5, 5, (screenHeight - 10), RED)
+            RL.DrawRectangle((screenWidth - 5), 5, 5, (screenHeight - 10), RED)
+            RL.DrawRectangle(0, (screenHeight - 5), screenWidth, 5, RED)
+            RL.DrawRectangle(10, 10, 250, 113, RL.Fade(SKYBLUE, 0.5))
+            RL.DrawRectangleLines(10, 10, 250, 113, BLUE)
+            RL.DrawText(c"Free 2D camera controls:", 20, 20, 10, BLACK)
+            RL.DrawText(c"- Right/Left to move player", 40, 40, 10, DARKGRAY)
+            RL.DrawText(c"- Mouse Wheel to Zoom in-out", 40, 60, 10, DARKGRAY)
+            RL.DrawText(c"- A / S to Rotate", 40, 80, 10, DARKGRAY)
+            RL.DrawText(c"- R to reset Zoom and Rotation", 40, 100, 10, DARKGRAY)
+            RL.EndDrawing()
+        }
+        RL.CloseWindow()
+        return
+    }
+}

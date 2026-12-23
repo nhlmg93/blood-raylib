@@ -1,0 +1,82 @@
+// Blood adaptation of textures/textures_image_channel.c, not the original. See RAYLIB-LICENSE.
+// Copyright (c) 2024-2025 Bruno Cabral (@brccabral) and Ramon Santamaria (@raysan5)
+namespace raylib
+
+pub fn main() {
+    provide { RL, std.Unsafe } {
+        let screenWidth: i32 = 800
+        let screenHeight: i32 = 450
+        RL.InitWindow(screenWidth, screenHeight, c"raylib [textures] example - image channel")
+        let imFudesumi: Image = RL.LoadImage(c"resources/fudesumi.png")
+        let imFudesumiAlpha: Image = RL.ImageFromChannel(imFudesumi, 3)
+        let storage5 = RL.MemAlloc(std.mem.size_of<Image>().to_u32())
+        let .Some(storage5Bytes) = storage5 else { assert false; return }
+        let storage5Ptr = std.ffi.MutPtr<Image>.from_raw(storage5Bytes.raw())
+        storage5Ptr.write(imFudesumiAlpha)
+        RL.ImageAlphaMask(storage5, imFudesumiAlpha)
+        imFudesumiAlpha = storage5Ptr.read()
+        RL.MemFree(storage5)
+        let imFudesumiRed: Image = RL.ImageFromChannel(imFudesumi, 0)
+        let storage13 = RL.MemAlloc(std.mem.size_of<Image>().to_u32())
+        let .Some(storage13Bytes) = storage13 else { assert false; return }
+        let storage13Ptr = std.ffi.MutPtr<Image>.from_raw(storage13Bytes.raw())
+        storage13Ptr.write(imFudesumiRed)
+        RL.ImageAlphaMask(storage13, imFudesumiAlpha)
+        imFudesumiRed = storage13Ptr.read()
+        RL.MemFree(storage13)
+        let imFudesumiGreen: Image = RL.ImageFromChannel(imFudesumi, 1)
+        let storage21 = RL.MemAlloc(std.mem.size_of<Image>().to_u32())
+        let .Some(storage21Bytes) = storage21 else { assert false; return }
+        let storage21Ptr = std.ffi.MutPtr<Image>.from_raw(storage21Bytes.raw())
+        storage21Ptr.write(imFudesumiGreen)
+        RL.ImageAlphaMask(storage21, imFudesumiAlpha)
+        imFudesumiGreen = storage21Ptr.read()
+        RL.MemFree(storage21)
+        let imFudesumiBlue: Image = RL.ImageFromChannel(imFudesumi, 2)
+        let storage29 = RL.MemAlloc(std.mem.size_of<Image>().to_u32())
+        let .Some(storage29Bytes) = storage29 else { assert false; return }
+        let storage29Ptr = std.ffi.MutPtr<Image>.from_raw(storage29Bytes.raw())
+        storage29Ptr.write(imFudesumiBlue)
+        RL.ImageAlphaMask(storage29, imFudesumiAlpha)
+        imFudesumiBlue = storage29Ptr.read()
+        RL.MemFree(storage29)
+        let imBackground: Image = RL.GenImageChecked(screenWidth, screenHeight, (screenWidth / 20), (screenHeight / 20), ORANGE, YELLOW)
+        let texFudesumi: Texture = RL.LoadTextureFromImage(imFudesumi)
+        let texFudesumiAlpha: Texture = RL.LoadTextureFromImage(imFudesumiAlpha)
+        let texFudesumiRed: Texture = RL.LoadTextureFromImage(imFudesumiRed)
+        let texFudesumiGreen: Texture = RL.LoadTextureFromImage(imFudesumiGreen)
+        let texFudesumiBlue: Texture = RL.LoadTextureFromImage(imFudesumiBlue)
+        let texBackground: Texture = RL.LoadTextureFromImage(imBackground)
+        RL.UnloadImage(imFudesumi)
+        RL.UnloadImage(imFudesumiAlpha)
+        RL.UnloadImage(imFudesumiRed)
+        RL.UnloadImage(imFudesumiGreen)
+        RL.UnloadImage(imFudesumiBlue)
+        RL.UnloadImage(imBackground)
+        let fudesumiRec: Rectangle = Rectangle { x: 0.0, y: 0.0, width: (imFudesumi.width).to_f32(), height: (imFudesumi.height).to_f32() }
+        let fudesumiPos: Rectangle = Rectangle { x: 50.0, y: 10.0, width: ((imFudesumi.width).to_f32() * 0.8), height: ((imFudesumi.height).to_f32() * 0.8) }
+        let redPos: Rectangle = Rectangle { x: 410.0, y: 10.0, width: (fudesumiPos.width / 2.0), height: (fudesumiPos.height / 2.0) }
+        let greenPos: Rectangle = Rectangle { x: 600.0, y: 10.0, width: (fudesumiPos.width / 2.0), height: (fudesumiPos.height / 2.0) }
+        let bluePos: Rectangle = Rectangle { x: 410.0, y: 230.0, width: (fudesumiPos.width / 2.0), height: (fudesumiPos.height / 2.0) }
+        let alphaPos: Rectangle = Rectangle { x: 600.0, y: 230.0, width: (fudesumiPos.width / 2.0), height: (fudesumiPos.height / 2.0) }
+        RL.SetTargetFPS(60)
+        while (!RL.WindowShouldClose()) {
+            RL.BeginDrawing()
+            RL.DrawTexture(texBackground, 0, 0, WHITE)
+            RL.DrawTexturePro(texFudesumi, fudesumiRec, fudesumiPos, Vector2 { x: 0.0, y: 0.0 }, 0.0, WHITE)
+            RL.DrawTexturePro(texFudesumiRed, fudesumiRec, redPos, Vector2 { x: 0.0, y: 0.0 }, 0.0, RED)
+            RL.DrawTexturePro(texFudesumiGreen, fudesumiRec, greenPos, Vector2 { x: 0.0, y: 0.0 }, 0.0, GREEN)
+            RL.DrawTexturePro(texFudesumiBlue, fudesumiRec, bluePos, Vector2 { x: 0.0, y: 0.0 }, 0.0, BLUE)
+            RL.DrawTexturePro(texFudesumiAlpha, fudesumiRec, alphaPos, Vector2 { x: 0.0, y: 0.0 }, 0.0, WHITE)
+            RL.EndDrawing()
+        }
+        RL.UnloadTexture(texBackground)
+        RL.UnloadTexture(texFudesumi)
+        RL.UnloadTexture(texFudesumiRed)
+        RL.UnloadTexture(texFudesumiGreen)
+        RL.UnloadTexture(texFudesumiBlue)
+        RL.UnloadTexture(texFudesumiAlpha)
+        RL.CloseWindow()
+        return
+    }
+}

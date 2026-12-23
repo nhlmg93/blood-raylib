@@ -1,0 +1,64 @@
+// Blood adaptation of core/core_input_mouse.c, not the original. See RAYLIB-LICENSE.
+// Copyright (c) 2014-2025 Ramon Santamaria (@raysan5)
+namespace raylib
+
+pub fn main() {
+    provide { RL } {
+        let screenWidth: i32 = 800
+        let screenHeight: i32 = 450
+        RL.InitWindow(screenWidth, screenHeight, c"raylib [core] example - input mouse")
+        let ballPosition: Vector2 = Vector2 { x: (-100.0), y: (-100.0) }
+        let ballColor: Color = DARKBLUE
+        RL.SetTargetFPS(60)
+        while (!RL.WindowShouldClose()) {
+            if RL.IsKeyPressed(KEY_H) {
+                if RL.IsCursorHidden() {
+                    RL.ShowCursor()
+                } else {
+                    RL.HideCursor()
+                }
+            }
+            ballPosition = RL.GetMousePosition()
+            if RL.IsMouseButtonPressed(MOUSE_BUTTON_LEFT) {
+                ballColor = MAROON
+            } else {
+                if RL.IsMouseButtonPressed(MOUSE_BUTTON_MIDDLE) {
+                    ballColor = LIME
+                } else {
+                    if RL.IsMouseButtonPressed(MOUSE_BUTTON_RIGHT) {
+                        ballColor = DARKBLUE
+                    } else {
+                        if RL.IsMouseButtonPressed(MOUSE_BUTTON_SIDE) {
+                            ballColor = PURPLE
+                        } else {
+                            if RL.IsMouseButtonPressed(MOUSE_BUTTON_EXTRA) {
+                                ballColor = YELLOW
+                            } else {
+                                if RL.IsMouseButtonPressed(MOUSE_BUTTON_FORWARD) {
+                                    ballColor = ORANGE
+                                } else {
+                                    if RL.IsMouseButtonPressed(MOUSE_BUTTON_BACK) {
+                                        ballColor = BEIGE
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            RL.BeginDrawing()
+            RL.ClearBackground(RAYWHITE)
+            RL.DrawCircleV(ballPosition, 40.0, ballColor)
+            RL.DrawText(c"move ball with mouse and click mouse button to change color", 10, 10, 20, DARKGRAY)
+            RL.DrawText(c"Press 'H' to toggle cursor visibility", 10, 30, 20, DARKGRAY)
+            if RL.IsCursorHidden() {
+                RL.DrawText(c"CURSOR HIDDEN", 20, 60, 20, RED)
+            } else {
+                RL.DrawText(c"CURSOR VISIBLE", 20, 60, 20, LIME)
+            }
+            RL.EndDrawing()
+        }
+        RL.CloseWindow()
+        return
+    }
+}

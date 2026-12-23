@@ -1,0 +1,96 @@
+// Blood adaptation of shaders/shaders_lightmap_rendering.c, not the original. See RAYLIB-LICENSE.
+// Copyright (c) 2019-2025 Jussi Viitala (@nullstare) and Ramon Santamaria (@raysan5)
+// Example contributed by Jussi Viitala (@nullstare) and reviewed by Ramon Santamaria (@raysan5)
+// License: zlib/libpng.
+namespace raylib
+
+fn slot_maps(owner: Material, index: i32) -> std.ffi.MutPtr<MaterialMap> needs { std.Unsafe } {
+    assert index >= 0 && index < 12 && !owner.maps.is_null()
+    std.ffi.MutPtr<MaterialMap>.from_raw(owner.maps.raw()).add(index.to_u64())
+}
+
+fn set_MaterialMap_texture(slot: std.ffi.MutPtr<MaterialMap>, next: Texture) needs { std.Unsafe } {
+    let current = slot.read()
+    current.texture = next
+    slot.write(current)
+}
+
+pub fn main() {
+    provide { RL, std.Unsafe, Buffer } {
+        let screenWidth: i32 = 800
+        let screenHeight: i32 = 450
+        RL.SetConfigFlags(FLAG_MSAA_4X_HINT)
+        RL.InitWindow(screenWidth, screenHeight, c"raylib [shaders] example - lightmap rendering")
+        let camera = Camera3D {
+            position: Vector3 { x: 4.0, y: 6.0, z: 8.0 },
+            target: Vector3 { x: 0.0, y: 0.0, z: 0.0 },
+            up: Vector3 { x: 0.0, y: 1.0, z: 0.0 },
+            fovy: 45.0,
+            projection: CAMERA_PERSPECTIVE
+        }
+        let mesh = RL.GenMeshPlane(16.0, 16.0, 1, 1)
+        // The mesh owns its second set of UVs. UnloadMesh will release both
+        // this allocation and the corresponding GPU vertex buffer.
+        let uv: [f32; 8] = [0.0, 0.0, 1.0, 0.0, 0.0, 1.0, 1.0, 1.0]
+        assert mesh.vertexCount == 4 && !mesh.vboId.is_null()
+        let sizeBytes = mesh.vertexCount * 2 * 4
+        let .Some(storage) = RL.MemAlloc(sizeBytes.to_u32()) else {
+            RL.UnloadMesh(mesh)
+            RL.CloseWindow()
+            return
+        }
+        mesh.texcoords2 = storage
+        let coords = std.ffi.MutPtr<f32>.from_raw(storage.raw())
+        for i in 0..8 { coords.add(i).write(uv[i]) }
+        let vbo = RL.rlLoadVertexBuffer(.Some(std.ffi.Ptr<u8>.from_raw(storage.raw())), sizeBytes, false)
+        let buffers = std.ffi.MutPtr<u32>.from_raw(mesh.vboId.raw())
+        buffers.add(SHADER_LOC_VERTEX_TEXCOORD02.to_u64()).write(vbo)
+        let _ = RL.rlEnableVertexArray(mesh.vaoId)
+        RL.rlSetVertexAttribute(5, 2, RL_FLOAT, false, 0, 0)
+        RL.rlEnableVertexAttribute(5)
+        RL.rlDisableVertexArray()
+        let shader: Shader = RL.LoadShader(c"resources/shaders/glsl330/lightmap.vs", c"resources/shaders/glsl330/lightmap.fs")
+        let atlas = [RL.LoadTexture(c"resources/cubicmap_atlas.png")]
+        let texLight: Texture = RL.LoadTexture(c"resources/spark_flame.png")
+        Buffer.GenTextureMipmaps(mut atlas)
+        RL.SetTextureFilter(atlas[0], TEXTURE_FILTER_TRILINEAR)
+        let lightmap = RL.LoadRenderTexture(16, 16)
+        let material: Material = RL.LoadMaterialDefault()
+        material.shader = shader
+        set_MaterialMap_texture(slot_maps(material, MATERIAL_MAP_ALBEDO), atlas[0])
+        set_MaterialMap_texture(slot_maps(material, MATERIAL_MAP_METALNESS), lightmap.texture)
+        RL.BeginTextureMode(lightmap)
+        RL.ClearBackground(BLACK)
+        RL.BeginBlendMode(BLEND_ADDITIVE)
+        RL.DrawTexturePro(texLight, Rectangle { x: 0.0, y: 0.0, width: (texLight.width).to_f32(), height: (texLight.height).to_f32() }, Rectangle { x: 0.0, y: 0.0, width: (2.0 * 16.0), height: (2.0 * 16.0) }, Vector2 { x: 16.0, y: 16.0 }, 0.0, RED)
+        RL.DrawTexturePro(texLight, Rectangle { x: 0.0, y: 0.0, width: (texLight.width).to_f32(), height: (texLight.height).to_f32() }, Rectangle { x: (16.0 * 0.8), y: (16.0 / 2.0), width: (2.0 * 16.0), height: (2.0 * 16.0) }, Vector2 { x: 16.0, y: 16.0 }, 0.0, BLUE)
+        RL.DrawTexturePro(texLight, Rectangle { x: 0.0, y: 0.0, width: (texLight.width).to_f32(), height: (texLight.height).to_f32() }, Rectangle { x: (16.0 * 0.8), y: (16.0 * 0.8), width: 16.0, height: 16.0 }, Vector2 { x: (16.0 / 2.0), y: (16.0 / 2.0) }, 0.0, GREEN)
+        RL.BeginBlendMode(BLEND_ALPHA)
+        RL.EndTextureMode()
+        let textures = [lightmap.texture]
+        Buffer.GenTextureMipmaps(mut textures)
+        lightmap.texture = textures[0]
+        RL.SetTextureFilter(lightmap.texture, TEXTURE_FILTER_TRILINEAR)
+        RL.SetTargetFPS(60)
+        while !RL.WindowShouldClose() {
+            let cameras = [camera]
+            Buffer.UpdateCamera(mut cameras, CAMERA_ORBITAL)
+            camera = cameras[0]
+            RL.BeginDrawing()
+            RL.ClearBackground(RAYWHITE)
+            RL.BeginMode3D(camera)
+            RL.DrawMesh(mesh, material, MatrixIdentity())
+            RL.EndMode3D()
+            RL.DrawTexturePro(lightmap.texture, Rectangle { x: 0.0, y: 0.0, width: -16.0, height: -16.0 }, Rectangle { x: (((RL.GetRenderWidth()).to_f32() - 128.0) - 10.0), y: 10.0, width: (16.0 * 8.0), height: (16.0 * 8.0) }, Vector2 { x: 0.0, y: 0.0 }, 0.0, WHITE)
+            provide { std.mem.Arena } { RL.DrawText(galleryText(["LIGHTMAP: ", galleryInt(16), "x", galleryInt(16), " pixels"]), (RL.GetRenderWidth() - 130), (20 + (16 * 8)), 10, GREEN) }
+            RL.DrawFPS(10, 10)
+            RL.EndDrawing()
+        }
+        RL.UnloadMesh(mesh)
+        RL.UnloadShader(shader)
+        RL.UnloadTexture(atlas[0])
+        RL.UnloadTexture(texLight)
+        RL.UnloadRenderTexture(lightmap)
+        RL.CloseWindow()
+    }
+}

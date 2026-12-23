@@ -1,0 +1,114 @@
+// Blood adaptation of textures/textures_image_generation.c, not the original. See RAYLIB-LICENSE.
+// Copyright (c) 2017-2025 Wilhem Barbier (@nounoursheureux) and Ramon Santamaria (@raysan5)
+namespace raylib
+
+pub fn main() {
+    provide { RL } {
+        let screenWidth: i32 = 800
+        let screenHeight: i32 = 450
+        RL.InitWindow(screenWidth, screenHeight, c"raylib [textures] example - image generation")
+        let verticalGradient: Image = RL.GenImageGradientLinear(screenWidth, screenHeight, 0, RED, BLUE)
+        let horizontalGradient: Image = RL.GenImageGradientLinear(screenWidth, screenHeight, 90, RED, BLUE)
+        let diagonalGradient: Image = RL.GenImageGradientLinear(screenWidth, screenHeight, 45, RED, BLUE)
+        let radialGradient: Image = RL.GenImageGradientRadial(screenWidth, screenHeight, 0.0, WHITE, BLACK)
+        let squareGradient: Image = RL.GenImageGradientSquare(screenWidth, screenHeight, 0.0, WHITE, BLACK)
+        let checked: Image = RL.GenImageChecked(screenWidth, screenHeight, 32, 32, RED, BLUE)
+        let whiteNoise: Image = RL.GenImageWhiteNoise(screenWidth, screenHeight, 0.5)
+        let perlinNoise: Image = RL.GenImagePerlinNoise(screenWidth, screenHeight, 50, 50, 4.0)
+        let cellular: Image = RL.GenImageCellular(screenWidth, screenHeight, 32)
+        let textures: [Texture; 9] = [Texture { id: 0, width: 0, height: 0, mipmaps: 0, format: 0 }; 9]
+        textures[0] = RL.LoadTextureFromImage(verticalGradient)
+        textures[1] = RL.LoadTextureFromImage(horizontalGradient)
+        textures[2] = RL.LoadTextureFromImage(diagonalGradient)
+        textures[3] = RL.LoadTextureFromImage(radialGradient)
+        textures[4] = RL.LoadTextureFromImage(squareGradient)
+        textures[5] = RL.LoadTextureFromImage(checked)
+        textures[6] = RL.LoadTextureFromImage(whiteNoise)
+        textures[7] = RL.LoadTextureFromImage(perlinNoise)
+        textures[8] = RL.LoadTextureFromImage(cellular)
+        RL.UnloadImage(verticalGradient)
+        RL.UnloadImage(horizontalGradient)
+        RL.UnloadImage(diagonalGradient)
+        RL.UnloadImage(radialGradient)
+        RL.UnloadImage(squareGradient)
+        RL.UnloadImage(checked)
+        RL.UnloadImage(whiteNoise)
+        RL.UnloadImage(perlinNoise)
+        RL.UnloadImage(cellular)
+        let currentTexture: i32 = 0
+        RL.SetTargetFPS(60)
+        while (!RL.WindowShouldClose()) {
+            if (RL.IsMouseButtonPressed(MOUSE_BUTTON_LEFT) || RL.IsKeyPressed(KEY_RIGHT)) {
+                currentTexture = ((currentTexture + 1) % 9)
+            }
+            RL.BeginDrawing()
+            RL.ClearBackground(RAYWHITE)
+            RL.DrawTexture(textures[currentTexture.to_u64()], 0, 0, WHITE)
+            RL.DrawRectangle(30, 400, 325, 30, RL.Fade(SKYBLUE, 0.5))
+            RL.DrawRectangleLines(30, 400, 325, 30, RL.Fade(WHITE, 0.5))
+            RL.DrawText(c"MOUSE LEFT BUTTON to CYCLE PROCEDURAL TEXTURES", 40, 410, 10, WHITE)
+            let key43: i32 = currentTexture
+            let fall43 = false
+            while true {
+                if fall43 || key43 == 0 {
+                    fall43 = true
+                    RL.DrawText(c"VERTICAL GRADIENT", 560, 10, 20, RAYWHITE)
+                    break
+                }
+                if fall43 || key43 == 1 {
+                    fall43 = true
+                    RL.DrawText(c"HORIZONTAL GRADIENT", 540, 10, 20, RAYWHITE)
+                    break
+                }
+                if fall43 || key43 == 2 {
+                    fall43 = true
+                    RL.DrawText(c"DIAGONAL GRADIENT", 540, 10, 20, RAYWHITE)
+                    break
+                }
+                if fall43 || key43 == 3 {
+                    fall43 = true
+                    RL.DrawText(c"RADIAL GRADIENT", 580, 10, 20, LIGHTGRAY)
+                    break
+                }
+                if fall43 || key43 == 4 {
+                    fall43 = true
+                    RL.DrawText(c"SQUARE GRADIENT", 580, 10, 20, LIGHTGRAY)
+                    break
+                }
+                if fall43 || key43 == 5 {
+                    fall43 = true
+                    RL.DrawText(c"CHECKED", 680, 10, 20, RAYWHITE)
+                    break
+                }
+                if fall43 || key43 == 6 {
+                    fall43 = true
+                    RL.DrawText(c"WHITE NOISE", 640, 10, 20, RED)
+                    break
+                }
+                if fall43 || key43 == 7 {
+                    fall43 = true
+                    RL.DrawText(c"PERLIN NOISE", 640, 10, 20, RED)
+                    break
+                }
+                if fall43 || key43 == 8 {
+                    fall43 = true
+                    RL.DrawText(c"CELLULAR", 670, 10, 20, RAYWHITE)
+                    break
+                }
+                if fall43 || true {
+                    fall43 = true
+                    break
+                }
+                break
+            }
+            RL.EndDrawing()
+        }
+        let i: i32 = 0
+        while (i < 9) {
+            RL.UnloadTexture(textures[i.to_u64()])
+            i += 1
+        }
+        RL.CloseWindow()
+        return
+    }
+}

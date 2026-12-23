@@ -1,0 +1,136 @@
+// Blood adaptation of models/models_point_rendering.c, not the original. See RAYLIB-LICENSE.
+// Copyright (c) 2024-2025 Reese Gallagher (@satchelfrost)
+namespace raylib
+
+pub fn main() {
+    provide { RL, Buffer, std.Unsafe, Random } {
+        let screenWidth: i32 = 800
+        let screenHeight: i32 = 450
+        RL.InitWindow(screenWidth, screenHeight, c"raylib [models] example - point rendering")
+        let camera: Camera3D = Camera3D { position: Vector3 { x: 3.0, y: 3.0, z: 3.0 }, target: Vector3 { x: 0.0, y: 0.0, z: 0.0 }, up: Vector3 { x: 0.0, y: 1.0, z: 0.0 }, fovy: 45.0, projection: CAMERA_PERSPECTIVE }
+        let position: Vector3 = Vector3 { x: 0.0, y: 0.0, z: 0.0 }
+        let useDrawModelPoints: bool = true
+        let numPointsChanged: bool = false
+        let numPoints: i32 = 1000
+        let mesh: Mesh = genMeshPoints(numPoints)
+        let model: Model = RL.LoadModelFromMesh(mesh)
+        RL.SetTargetFPS(60)
+        while (!RL.WindowShouldClose()) {
+            let cameras_12 = [camera]
+            Buffer.UpdateCamera(mut cameras_12, CAMERA_ORBITAL)
+            camera = cameras_12[0]
+            if RL.IsKeyPressed(KEY_SPACE) {
+                useDrawModelPoints = (!useDrawModelPoints)
+            }
+            if RL.IsKeyPressed(KEY_UP) {
+                numPoints = (if ((numPoints * 10) > 10000000) { 10000000 } else { (numPoints * 10) })
+                numPointsChanged = true
+            }
+            if RL.IsKeyPressed(KEY_DOWN) {
+                numPoints = (if ((numPoints / 10) < 1000) { 1000 } else { (numPoints / 10) })
+                numPointsChanged = true
+            }
+            if numPointsChanged {
+                RL.UnloadModel(model)
+                mesh = genMeshPoints(numPoints)
+                model = RL.LoadModelFromMesh(mesh)
+                numPointsChanged = false
+            }
+            RL.BeginDrawing()
+            RL.ClearBackground(BLACK)
+            RL.BeginMode3D(camera)
+            if useDrawModelPoints {
+                drawModelPoints(model, position, 1.0, WHITE)
+            } else {
+                let positions = std.ffi.MutPtr<Vector3>.from_raw(mesh.vertices.raw())
+                let colors = std.ffi.MutPtr<Color>.from_raw(mesh.colors.raw())
+                for i in 0..mesh.vertexCount.to_u64() {
+                    RL.DrawPoint3D(positions.add(i).read(), colors.add(i).read())
+                }
+            }
+            RL.DrawSphereWires(position, 1.0, 10, 10, YELLOW)
+            RL.EndMode3D()
+            provide { std.mem.Arena } {
+                RL.DrawText(galleryText(["Point Count: ", galleryInt(numPoints)]), 10, screenHeight - 50, 40, WHITE)
+            }
+            RL.DrawText(c"UP - Increase points", 10, 40, 20, WHITE)
+            RL.DrawText(c"DOWN - Decrease points", 10, 70, 20, WHITE)
+            RL.DrawText(c"SPACE - Drawing function", 10, 100, 20, WHITE)
+            if useDrawModelPoints {
+                RL.DrawText(c"Using: DrawModelPoints()", 10, 130, 20, GREEN)
+            } else {
+                RL.DrawText(c"Using: DrawPoint3D()", 10, 130, 20, RED)
+            }
+            RL.DrawFPS(10, 10)
+            RL.EndDrawing()
+        }
+        RL.UnloadModel(model)
+        RL.CloseWindow()
+        return
+    }
+}
+
+// Raylib owns all mesh buffers once LoadModelFromMesh succeeds.
+fn emptyMesh() -> Mesh {
+    let nil = std.ffi.MutPtr<u8>.null()
+    Mesh {
+        vertexCount: 0, triangleCount: 0, vertices: nil, texcoords: nil, texcoords2: nil,
+        normals: nil, tangents: nil, colors: nil, indices: nil, boneCount: 0,
+        boneIndices: nil, boneWeights: nil, animVertices: nil, animNormals: nil,
+        vaoId: 0, vboId: nil
+    }
+}
+
+fn upload(mesh: Mesh) -> Mesh needs { RL, std.Unsafe } {
+    let .Some(bytes) = RL.MemAlloc(std.mem.size_of<Mesh>().to_u32()) else {
+        RL.UnloadMesh(mesh)
+        return emptyMesh()
+    }
+    let slot = std.ffi.MutPtr<Mesh>.from_raw(bytes.raw())
+    slot.write(mesh)
+    RL.UploadMesh(.Some(bytes), false)
+    let result = slot.read()
+    RL.MemFree(.Some(bytes))
+    result
+}
+
+// Match the original example's libc sequence (including replay's srand seed).
+extern service Random {
+    fn rand() -> i32 = "rand"
+}
+
+fn randomExtent(extent: f32) -> f32 needs { Random } {
+    extent * Random.rand().to_f32() / 2147483647.0
+}
+
+fn genMeshPoints(count: i32) -> Mesh needs { RL, std.Unsafe, Random } {
+    let mesh = emptyMesh()
+    mesh.triangleCount = 1
+    mesh.vertexCount = count
+    let .Some(xyz) = RL.MemAlloc(count.to_u32() * 12) else { return emptyMesh() }
+    mesh.vertices = xyz
+    let .Some(rgba) = RL.MemAlloc(count.to_u32() * 4) else {
+        RL.MemFree(.Some(xyz))
+        return emptyMesh()
+    }
+    mesh.colors = rgba
+    let positions = std.ffi.MutPtr<Vector3>.from_raw(xyz.raw())
+    let colors = std.ffi.MutPtr<Color>.from_raw(rgba.raw())
+    for i in 0..count.to_u64() {
+        let theta = randomExtent(PI)
+        let phi = randomExtent(2.0 * PI)
+        let r = randomExtent(10.0)
+        let radial = r * std.f32.sin(theta)
+        positions.add(i).write(Vector3 { x: radial * std.f32.cos(phi), y: radial * std.f32.sin(phi), z: r * std.f32.cos(theta) })
+        colors.add(i).write(RL.ColorFromHSV(r * 360.0, 1.0, 1.0))
+    }
+    upload(mesh)
+}
+
+fn drawModelPoints(model: Model, position: Vector3, scale: f32, tint: Color) needs { RL } {
+    RL.rlEnablePointMode()
+    RL.rlDisableBackfaceCulling()
+    RL.DrawModel(model, position, scale, tint)
+    RL.rlEnableBackfaceCulling()
+    RL.rlDisablePointMode()
+}

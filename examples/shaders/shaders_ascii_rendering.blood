@@ -1,0 +1,70 @@
+// Blood adaptation of shaders/shaders_ascii_rendering.c, not the original. See RAYLIB-LICENSE.
+// Copyright (c) 2025 Maicon Santana (@maiconpintoabreu)
+namespace raylib
+
+extern service Fragment {
+    fn LoadShader(vertex: Option<std.ffi.Ptr<u8>>, fragment: std.ffi.CStr) -> Shader = "LoadShader"
+}
+
+extern service ArrayUniform {
+    fn SetShaderValue(move shader: Shader, location: i32, @ptr data: [f32], kind: i32) = "SetShaderValue"
+    fn SetShaderValueV(move shader: Shader, location: i32, @ptr data: [Vector3], kind: i32, count: i32) = "SetShaderValueV"
+}
+
+fn as_f32_from_i32(v: i32) -> f32 { v.to_f32() }
+extern service Uniform {
+    fn set_f32(move shader: Shader, location: i32, @ptr data: [f32], kind: i32) = "SetShaderValue"
+}
+
+pub fn main() {
+    provide { RL, ArrayUniform, Fragment, Uniform } {
+        let screenWidth: i32 = 800
+        let screenHeight: i32 = 450
+        RL.InitWindow(screenWidth, screenHeight, c"raylib [shaders] example - ascii rendering")
+        let texFudesumi: Texture = RL.LoadTexture(c"resources/fudesumi.png")
+        let texRaysan: Texture = RL.LoadTexture(c"resources/raysan.png")
+        let shader: Shader = Fragment.LoadShader(.None, c"resources/shaders/glsl330/ascii.fs")
+        let resolutionLoc: i32 = RL.GetShaderLocation(shader, c"resolution")
+        let fontSizeLoc: i32 = RL.GetShaderLocation(shader, c"fontSize")
+        let fontSize: f32 = 9.0
+        let resolution: [f32; 2] = [(screenWidth).to_f32(), (screenHeight).to_f32()]
+        ArrayUniform.SetShaderValue(shader, resolutionLoc, resolution, SHADER_UNIFORM_VEC2)
+        let circlePos: Vector2 = Vector2 { x: 40.0, y: ((screenHeight).to_f32() * 0.5) }
+        let circleSpeed: f32 = 1.0
+        let target: RenderTexture = RL.LoadRenderTexture(screenWidth, screenHeight)
+        RL.SetTargetFPS(60)
+        while (!RL.WindowShouldClose()) {
+            circlePos.x += circleSpeed
+            if ((circlePos.x > 200.0) || (circlePos.x < 40.0)) {
+                circleSpeed *= as_f32_from_i32((-1))
+            }
+            if (RL.IsKeyPressed(KEY_LEFT) && ((fontSize).to_f64() > 9.0)) {
+                fontSize -= 1.0
+            }
+            if (RL.IsKeyPressed(KEY_RIGHT) && ((fontSize).to_f64() < 15.0)) {
+                fontSize += 1.0
+            }
+            Uniform.set_f32(shader, fontSizeLoc, [fontSize], SHADER_UNIFORM_FLOAT)
+            RL.BeginTextureMode(target)
+            RL.ClearBackground(WHITE)
+            RL.DrawTexture(texFudesumi, 500, (-30), WHITE)
+            RL.DrawTextureV(texRaysan, circlePos, WHITE)
+            RL.EndTextureMode()
+            RL.BeginDrawing()
+            RL.ClearBackground(RAYWHITE)
+            RL.BeginShaderMode(shader)
+            RL.DrawTextureRec(target.texture, Rectangle { x: 0.0, y: 0.0, width: (target.texture.width).to_f32(), height: ((-target.texture.height)).to_f32() }, Vector2 { x: 0.0, y: 0.0 }, WHITE)
+            RL.EndShaderMode()
+            RL.DrawRectangle(0, 0, screenWidth, 40, BLACK)
+            provide { std.mem.Arena } { RL.DrawText(galleryText(["Ascii effect - FontSize:", galleryPad(std.text.fmt_f64_fixed_ties_even((fontSize).to_f64(), 0), 2, false), " - [Left] -1 [Right] +1 "]), 120, 10, 20, LIGHTGRAY) }
+            RL.DrawFPS(10, 10)
+            RL.EndDrawing()
+        }
+        RL.UnloadRenderTexture(target)
+        RL.UnloadShader(shader)
+        RL.UnloadTexture(texFudesumi)
+        RL.UnloadTexture(texRaysan)
+        RL.CloseWindow()
+        return
+    }
+}

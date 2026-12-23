@@ -1,0 +1,60 @@
+// Blood adaptation of textures/textures_polygon_drawing.c, not the original. See RAYLIB-LICENSE.
+// Copyright (c) 2021-2025 Chris Camacho (@chriscamacho) and Ramon Santamaria (@raysan5)
+namespace raylib
+
+priv fn drawTexturePoly(texture: Texture, center: Vector2, points: [Vector2], texcoords: [Vector2], tint: Color) needs { RL } {
+    RL.rlSetTexture(texture.id)
+    RL.rlBegin(RL_TRIANGLES)
+    RL.rlColor4ub(tint.r, tint.g, tint.b, tint.a)
+    for i in 1..points.len() {
+        RL.rlTexCoord2f(0.5, 0.5)
+        RL.rlVertex2f(center.x, center.y)
+        RL.rlTexCoord2f(texcoords[i-1].x, texcoords[i-1].y)
+        RL.rlVertex2f(points[i-1].x + center.x, points[i-1].y + center.y)
+        RL.rlTexCoord2f(texcoords[i].x, texcoords[i].y)
+        RL.rlVertex2f(points[i].x + center.x, points[i].y + center.y)
+    }
+    RL.rlEnd()
+    RL.rlSetTexture(0)
+}
+
+pub fn main() {
+    provide { RL } {
+        let screenWidth: i32 = 800
+        let screenHeight: i32 = 450
+        RL.InitWindow(screenWidth, screenHeight, c"raylib [textures] example - polygon drawing")
+        let texcoords = [
+            Vector2 { x: 0.75, y: 0.0 }, Vector2 { x: 0.25, y: 0.0 },
+            Vector2 { x: 0.0, y: 0.5 }, Vector2 { x: 0.0, y: 0.75 },
+            Vector2 { x: 0.25, y: 1.0 }, Vector2 { x: 0.375, y: 0.875 },
+            Vector2 { x: 0.625, y: 0.875 }, Vector2 { x: 0.75, y: 1.0 },
+            Vector2 { x: 1.0, y: 0.75 }, Vector2 { x: 1.0, y: 0.5 },
+            Vector2 { x: 0.75, y: 0.0 }
+        ]
+        let points: [Vector2; 11] = [Vector2 { x: 0.0, y: 0.0 }; 11]
+        let i: i32 = 0
+        while (i < 11) {
+            points[i.to_u64()].x = ((texcoords[i.to_u64()].x - 0.5) * 256.0)
+            points[i.to_u64()].y = ((texcoords[i.to_u64()].y - 0.5) * 256.0)
+            i += 1
+        }
+        let positions = points
+        let texture: Texture = RL.LoadTexture(c"resources/cat.png")
+        let angle: f32 = 0.0
+        RL.SetTargetFPS(60)
+        while (!RL.WindowShouldClose()) {
+            angle += 1.0
+            for j in 0..11 {
+                positions[j] = Vector2Rotate(points[j], angle * (3.1415927 / 180.0))
+            }
+            RL.BeginDrawing()
+            RL.ClearBackground(RAYWHITE)
+            RL.DrawText(c"textured polygon", 20, 20, 20, DARKGRAY)
+            drawTexturePoly(texture, Vector2 { x: RL.GetScreenWidth().to_f32()/2.0, y: RL.GetScreenHeight().to_f32()/2.0 }, positions, texcoords, WHITE)
+            RL.EndDrawing()
+        }
+        RL.UnloadTexture(texture)
+        RL.CloseWindow()
+        return
+    }
+}

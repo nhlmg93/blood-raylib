@@ -1,0 +1,281 @@
+// Blood adaptation of models/models_decals.c, not the original. See RAYLIB-LICENSE.
+// Copyright (c) 2025 JP Mortiboys (@themushroompirates) and Ramon Santamaria (@raysan5)
+namespace raylib
+
+pub fn main() {
+    provide { RL, Buffer, std.Unsafe } {
+        let screenWidth: i32 = 800
+        let screenHeight: i32 = 450
+        RL.SetConfigFlags(FLAG_MSAA_4X_HINT)
+        RL.InitWindow(screenWidth, screenHeight, c"raylib [models] example - decals")
+        let camera: Camera3D = Camera3D { position: Vector3 { x: 0.0, y: 0.0, z: 0.0 }, target: Vector3 { x: 0.0, y: 0.0, z: 0.0 }, up: Vector3 { x: 0.0, y: 0.0, z: 0.0 }, fovy: 0.0, projection: 0 }
+        camera.position = Vector3 { x: 5.0, y: 5.0, z: 5.0 }
+        camera.target = Vector3 { x: 0.0, y: 1.0, z: 0.0 }
+        camera.up = Vector3 { x: 0.0, y: 1.6, z: 0.0 }
+        camera.fovy = 45.0
+        camera.projection = CAMERA_PERSPECTIVE
+        let model: Model = RL.LoadModel(c"resources/models/obj/character.obj")
+        let texture: Texture = RL.LoadTexture(c"resources/models/obj/character_diffuse.png")
+        RL.SetTextureFilter(texture, TEXTURE_FILTER_BILINEAR)
+        RL.SetMaterialTexture(.Some(model.materials), MATERIAL_MAP_ALBEDO, texture)
+        let box = RL.GetMeshBoundingBox(meshAt(model, 0))
+        camera.target = Vector3Lerp(box.min, box.max, 0.5)
+        let extent = Vector3Subtract(box.max, box.min)
+        let size = std.num.min(std.num.min(std.f32.abs(extent.x), std.f32.abs(extent.y)), std.f32.abs(extent.z))
+        camera.position = Vector3 { x: 0.0, y: box.max.y * 1.2, z: size * 3.0 }
+        let decalSize = size * 0.25
+        let cube = RL.LoadModelFromMesh(RL.GenMeshCube(decalSize, decalSize, decalSize))
+        tintModel(cube, LIME)
+        let .Some(storage) = RL.MemAlloc(std.mem.size_of<Image>().to_u32()) else {
+            RL.UnloadModel(cube)
+            RL.UnloadTexture(texture)
+            RL.UnloadModel(model)
+            RL.CloseWindow()
+            return
+        }
+        let image = std.ffi.MutPtr<Image>.from_raw(storage.raw())
+        let logo = RL.LoadImage(c"resources/raylib_logo.png")
+        image.write(logo)
+        RL.ImageResizeNN(.Some(storage), logo.width / 4, logo.height / 4)
+        let stamp = RL.LoadTextureFromImage(image.read())
+        RL.UnloadImage(image.read())
+        RL.MemFree(.Some(storage))
+        RL.SetTextureFilter(stamp, TEXTURE_FILTER_BILINEAR)
+        let visible = true
+        let decals: Vec<Model> = []
+        RL.SetTargetFPS(60)
+        while !RL.WindowShouldClose() {
+            if RL.IsMouseButtonDown(MOUSE_BUTTON_RIGHT) {
+                let cameras = [camera]
+                Buffer.UpdateCamera(mut cameras, CAMERA_THIRD_PERSON)
+                camera = cameras[0]
+            }
+            let ray = RL.GetScreenToWorldRay(RL.GetMousePosition(), camera)
+            let collision = RayCollision { hit: false, distance: 0.0, point: Vector3Zero(), normal: Vector3Zero() }
+            if RL.GetRayCollisionBox(ray, box).hit && decals.len() < 256 {
+                for i in 0..model.meshCount.to_u64() {
+                    let hit = RL.GetRayCollisionMesh(ray, meshAt(model, i), model.transform)
+                    if hit.hit && (!collision.hit || hit.distance < collision.distance) { collision = hit }
+                    if i + 1 == model.meshCount.to_u64() && hit.hit { collision = hit }
+                }
+            }
+            if collision.hit {
+                let target = Vector3Add(collision.point, collision.normal)
+                let splat = MatrixLookAt(collision.point, target, Vector3 { x: 0.0, y: 1.0, z: 0.0 })
+                cube.transform = MatrixInvert(splat)
+                if RL.IsMouseButtonPressed(MOUSE_BUTTON_LEFT) {
+                    let rotation = MatrixRotateZ(DEG2RAD * RL.GetRandomValue(-180, 180).to_f32())
+                    let mesh = genMeshDecal(model, MatrixMultiply(splat, rotation), decalSize, 0.01)
+                    if mesh.vertexCount > 0 {
+                        let decal = RL.LoadModelFromMesh(mesh)
+                        RL.SetMaterialTexture(.Some(decal.materials), MATERIAL_MAP_ALBEDO, stamp)
+                        tintModel(decal, RAYWHITE)
+                        decals.push(decal)
+                    }
+                }
+            }
+            RL.BeginDrawing()
+            RL.ClearBackground(RAYWHITE)
+            RL.BeginMode3D(camera)
+            if visible { RL.DrawModel(model, Vector3Zero(), 1.0, WHITE) }
+            for i in 0..decals.len() { RL.DrawModel(decals[i], Vector3Zero(), 1.0, WHITE) }
+            if collision.hit { RL.DrawModel(cube, Vector3Zero(), 1.0, RL.Fade(WHITE, 0.5)) }
+            RL.DrawGrid(10, 10.0)
+            RL.EndMode3D()
+            let x = RL.GetScreenWidth() - 300
+            let step: i32 = 100
+            let vertices: i32 = 0
+            let triangles: i32 = 0
+            for i in 0..model.meshCount.to_u64() {
+                let mesh = meshAt(model, i)
+                vertices += mesh.vertexCount
+                triangles += mesh.triangleCount
+            }
+            RL.DrawText(c"Vertices", x + step, 10, 10, LIME)
+            RL.DrawText(c"Triangles", x + step * 2, 10, 10, LIME)
+            let y: i32 = 40
+            provide { std.mem.Arena } {
+                row(x, 25, step, c"Main model", vertices, triangles)
+                for i in 0..decals.len() {
+                    let mesh = meshAt(decals[i], 0)
+                    if i < 20 {
+                        row(x, y, step, galleryText(["Decal #", galleryInt(i.to_i32() + 1)]), mesh.vertexCount, mesh.triangleCount)
+                        y += 15
+                    } else if i == 20 {
+                        RL.DrawText(c"...", x, y, 10, LIME)
+                        y += 15
+                    }
+                    vertices += mesh.vertexCount
+                    triangles += mesh.triangleCount
+                }
+                row(x, y, step, c"TOTAL", vertices, triangles)
+            }
+            let label = if visible { c"Hide Model" } else { c"Show Model" }
+            RL.DrawText(c"Hold RMB to move camera", 10, 430, 10, GRAY)
+            RL.DrawText(c"(c) Character model and texture from kenney.nl", screenWidth - 260, screenHeight - 20, 10, GRAY)
+            if button(buttonRect(10.0), label) { visible = !visible }
+            if button(buttonRect(120.0), c"Clear Decals") {
+                for i in 0..decals.len() { RL.UnloadModel(decals[i]) }
+                decals.clear()
+            }
+            RL.DrawFPS(10, 10)
+            RL.EndDrawing()
+        }
+        for i in 0..decals.len() { RL.UnloadModel(decals[i]) }
+        RL.UnloadModel(cube)
+        RL.UnloadTexture(stamp)
+        RL.UnloadTexture(texture)
+        RL.UnloadModel(model)
+        RL.CloseWindow()
+    }
+}
+
+fn buttonRect(x: f32) -> Rectangle {
+    Rectangle { x: x, y: 350.0, width: 100.0, height: 60.0 }
+}
+
+fn button(rec: Rectangle, label: std.ffi.CStr) -> bool needs { RL } {
+    let hover = RL.CheckCollisionPointRec(RL.GetMousePosition(), rec)
+    RL.DrawRectangleRec(rec, if hover { LIGHTGRAY } else { GRAY })
+    RL.DrawRectangleLinesEx(rec, 2.0, DARKGRAY)
+    let x = rec.x + rec.width * 0.5 - RL.MeasureText(label, 10).to_f32() * 0.5
+    RL.DrawText(label, x.to_i32(), (rec.y + rec.height * 0.5 - 5.0).to_i32(), 10, DARKGRAY)
+    hover && RL.IsMouseButtonPressed(MOUSE_BUTTON_LEFT)
+}
+
+fn row(x: i32, y: i32, step: i32, label: std.ffi.CStr, vertices: i32, triangles: i32) needs { RL, std.mem.Arena } {
+    RL.DrawText(label, x, y, 10, LIME)
+    RL.DrawText(galleryText([galleryInt(vertices)]), x + step, y, 10, LIME)
+    RL.DrawText(galleryText([galleryInt(triangles)]), x + step * 2, y, 10, LIME)
+}
+
+fn meshAt(model: Model, index: u64) -> Mesh needs { std.Unsafe } {
+    std.ffi.Ptr<Mesh>.from_raw(model.meshes.raw()).add(index).read()
+}
+
+fn tintModel(model: Model, color: Color) needs { std.Unsafe } {
+    let material = std.ffi.Ptr<Material>.from_raw(model.materials.raw()).read()
+    let slot = std.ffi.MutPtr<MaterialMap>.from_raw(material.maps.raw())
+    let map = slot.read()
+    map.color = color
+    slot.write(map)
+}
+
+fn clipSegment(a: Vector3, b: Vector3, plane: Vector3, size: f32) -> Vector3 {
+    let d0 = Vector3DotProduct(a, plane) - size
+    let d1 = Vector3DotProduct(b, plane) - size
+    Vector3Lerp(a, b, d0 / (d0 - d1))
+}
+
+// Clip against one side of the projection box, preserving triangle winding.
+fn clip(input: Vec<[Vector3; 3]>, plane: Vector3, size: f32) -> Vec<[Vector3; 3]> {
+    let output: Vec<[Vector3; 3]> = []
+    for i in 0..input.len() {
+        let t = input[i]
+        let outside: u64 = 0
+        let inside: u64 = 0
+        let count: u64 = 0
+        for j in 0..3 {
+            if Vector3DotProduct(t[j], plane) > size {
+                count += 1
+                outside = j
+            } else { inside = j }
+        }
+        if count == 0 { output.push(t) }
+        else if count == 1 {
+            let a = if outside == 0 { t[1] } else { t[0] }
+            let b = if outside == 2 { t[1] } else { t[2] }
+            let c = clipSegment(t[outside], a, plane, size)
+            let d = clipSegment(t[outside], b, plane, size)
+            if outside == 1 {
+                output.push([c, b, a])
+                output.push([b, c, d])
+            } else {
+                output.push([a, b, c])
+                output.push([d, c, b])
+            }
+        } else if count == 2 {
+            let a = t[inside]
+            let b = clipSegment(a, t[(inside + 1) % 3], plane, size)
+            let c = clipSegment(a, t[(inside + 2) % 3], plane, size)
+            output.push([a, b, c])
+        }
+    }
+    output
+}
+
+fn genMeshDecal(model: Model, projection: Matrix, size: f32, offset: f32) -> Mesh needs { RL, std.Unsafe } {
+    let triangles: Vec<[Vector3; 3]> = []
+    for m in 0..model.meshCount.to_u64() {
+        let mesh = meshAt(model, m)
+        let positions = std.ffi.Ptr<Vector3>.from_raw(mesh.vertices.raw())
+        for i in 0..mesh.triangleCount.to_u64() {
+            let t = [Vector3Zero(), Vector3Zero(), Vector3Zero()]
+            let candidate = false
+            for j in 0..3 {
+                let index = vertexIndex(mesh, 3 * i + j)
+                let v = Vector3Transform(positions.add(index).read(), projection)
+                if std.f32.abs(v.x) < size || std.f32.abs(v.y) <= size || std.f32.abs(v.z) <= size { candidate = true }
+                t[j] = v
+            }
+            if candidate { triangles.push(t) }
+        }
+    }
+    let x = Vector3 { x: 1.0, y: 0.0, z: 0.0 }
+    let y = Vector3 { x: 0.0, y: 1.0, z: 0.0 }
+    let z = Vector3 { x: 0.0, y: 0.0, z: 1.0 }
+    for plane in [x, Vector3Negate(x), y, Vector3Negate(y), z, Vector3Negate(z)] {
+        triangles = clip(triangles, plane, size * 0.5)
+        if triangles.is_empty() { return emptyMesh() }
+    }
+    let mesh = emptyMesh()
+    mesh.triangleCount = triangles.len().to_i32()
+    mesh.vertexCount = mesh.triangleCount * 3
+    let .Some(xyz) = RL.MemAlloc(mesh.vertexCount.to_u32() * 12) else { return emptyMesh() }
+    let .Some(uv) = RL.MemAlloc(mesh.vertexCount.to_u32() * 8) else {
+        RL.MemFree(.Some(xyz))
+        return emptyMesh()
+    }
+    mesh.vertices = xyz
+    mesh.texcoords = uv
+    let inverse = MatrixInvert(projection)
+    for i in 0..triangles.len() {
+        for j in 0..3 {
+            let v = triangles[i][j]
+            let coord = Vector2 { x: v.x / size + 0.5, y: v.y / size + 0.5 }
+            v.z -= offset
+            std.ffi.MutPtr<Vector2>.from_raw(uv.raw()).add(3 * i + j).write(coord)
+            std.ffi.MutPtr<Vector3>.from_raw(xyz.raw()).add(3 * i + j).write(Vector3Transform(v, inverse))
+        }
+    }
+    upload(mesh)
+}
+
+fn vertexIndex(mesh: Mesh, i: u64) -> u64 needs { std.Unsafe } {
+    if mesh.indices.is_null() { return i }
+    std.ffi.Ptr<u16>.from_raw(mesh.indices.raw()).add(i).read().to_u64()
+}
+
+// Raylib owns all mesh buffers once LoadModelFromMesh succeeds.
+fn emptyMesh() -> Mesh {
+    let nil = std.ffi.MutPtr<u8>.null()
+    Mesh {
+        vertexCount: 0, triangleCount: 0, vertices: nil, texcoords: nil, texcoords2: nil,
+        normals: nil, tangents: nil, colors: nil, indices: nil, boneCount: 0,
+        boneIndices: nil, boneWeights: nil, animVertices: nil, animNormals: nil,
+        vaoId: 0, vboId: nil
+    }
+}
+
+fn upload(mesh: Mesh) -> Mesh needs { RL, std.Unsafe } {
+    let .Some(bytes) = RL.MemAlloc(std.mem.size_of<Mesh>().to_u32()) else {
+        RL.UnloadMesh(mesh)
+        return emptyMesh()
+    }
+    let slot = std.ffi.MutPtr<Mesh>.from_raw(bytes.raw())
+    slot.write(mesh)
+    RL.UploadMesh(.Some(bytes), false)
+    let result = slot.read()
+    RL.MemFree(.Some(bytes))
+    result
+}

@@ -1,0 +1,103 @@
+// Blood adaptation of audio/audio_mixed_processor.c, not the original. See RAYLIB-LICENSE.
+// Copyright (c) 2023-2025 hkc (@hatkidchan)
+namespace raylib
+
+// Blood 0.0.19: a capturing foreign callback has call-scoped thread-local
+// context (__blood_trap_callback_off_thread); Raylib retains it and invokes
+// it on its mixer thread. A static @c_fn has no userdata parameter for
+// persistent state. Run the DSP on owned blocks before upload instead.
+extern service FloatStream {
+    fn UpdateAudioStream(move stream: AudioStream, @ptr data: [f32], frameCount: i32) = "UpdateAudioStream"
+    fn WaveFormat(@ptr mut wave: [WaveRecord], rate: i32, bits: i32, channels: i32) = "WaveFormat"
+}
+
+// WaveFormat takes a pointer to the C Wave record. The address field is
+// spelled u64 for the 64-bit desktop ABI so the record is flat for @ptr.
+@repr(C) @derive(Copy)
+struct WaveRecord {
+    frames: u32
+    rate: u32
+    bits: u32
+    channels: u32
+    address: u64
+}
+
+fn convert(w: Wave, rate: i32, bits: i32, channels: i32) -> Wave needs { FloatStream, RL, std.Unsafe } {
+    if !RL.IsWaveValid(w) { return w }
+    let records = [WaveRecord { frames: w.frameCount, rate: w.sampleRate, bits: w.sampleSize, channels: w.channels, address: w.data.raw() }]
+    FloatStream.WaveFormat(mut records, rate, bits, channels)
+    let rec = records[0]
+    Wave { frameCount: rec.frames, sampleRate: rec.rate, sampleSize: rec.bits, channels: rec.channels, data: std.ffi.MutPtr.from_raw<u8>(rec.address) }
+}
+
+pub fn main() {
+    provide { RL, FloatStream, std.Unsafe } {
+        let screenWidth: i32 = 800
+        let screenHeight: i32 = 450
+        RL.InitWindow(screenWidth, screenHeight, c"raylib [audio] example - mixed processor")
+        RL.InitAudioDevice()
+        let music = convert(RL.LoadWave(c"resources/country.mp3"), 48000, 32, 2)
+        defer { RL.CloseWindow() }
+        defer { RL.CloseAudioDevice() }
+        defer { RL.UnloadWave(music) }
+        if !RL.IsWaveValid(music) || music.sampleSize != 32 || music.channels != 2 { return }
+        let pcm = std.ffi.Ptr.from_raw<f32>(music.data.raw())
+        let count = music.frameCount.to_u64() * 2
+        let cursor: u64 = 0
+        let block: Vec<f32> = []
+        for _ in 0..2048 { block.push(0.0) }
+        RL.SetAudioStreamBufferSizeDefault(1024)
+        let stream = RL.LoadAudioStream(48000, 32, 2)
+        defer { RL.UnloadAudioStream(stream) }
+        RL.PlayAudioStream(stream)
+        let coin = convert(RL.LoadWave(c"resources/coin.wav"), 48000, 32, 2)
+        defer { RL.UnloadWave(coin) }
+        if !RL.IsWaveValid(coin) || coin.sampleSize != 32 || coin.channels != 2 { return }
+        let fx = std.ffi.Ptr.from_raw<f32>(coin.data.raw())
+        let fxCount = coin.frameCount.to_u64() * 2
+        let fxCursor = fxCount
+        let exponent: f32 = 1.0
+        let history: Vec<f32> = []
+        for _ in 0..400 { history.push(0.0) }
+        RL.SetTargetFPS(60)
+        while !RL.WindowShouldClose() {
+            if RL.IsKeyPressed(KEY_LEFT) { exponent -= 0.05 }
+            if RL.IsKeyPressed(KEY_RIGHT) { exponent += 0.05 }
+            exponent = std.num.clamp(exponent, 0.5, 3.0)
+            if RL.IsKeyPressed(KEY_SPACE) { fxCursor = 0 }
+            while RL.IsAudioStreamProcessed(stream) {
+                let average: f32 = 0.0
+                for sample in mut block {
+                    let x = pcm.read_at(cursor)
+                    cursor = (cursor + 1) % count
+                    if fxCursor < fxCount {
+                        x += fx.read_at(fxCursor)
+                        fxCursor += 1
+                    }
+                    let magnitude = std.f32.pow(std.f32.abs(x), exponent)
+                    sample = if x < 0.0 { -magnitude } else { magnitude }
+                    average += magnitude / 1024.0
+                }
+                for i in 0..399 { history[i] = history[i + 1] }
+                history[399] = average
+                FloatStream.UpdateAudioStream(stream, block, 1024)
+            }
+            RL.BeginDrawing()
+            RL.ClearBackground(RAYWHITE)
+            RL.DrawText(c"MUSIC SHOULD BE PLAYING!", 255, 150, 20, LIGHTGRAY)
+            provide { std.mem.Arena } {
+                RL.DrawText(galleryText(["EXPONENT = ", std.text.fmt_f64_fixed_ties_even(exponent.to_f64(), 2)]), 215, 180, 20, LIGHTGRAY)
+            }
+            RL.DrawRectangle(199, 199, 402, 34, LIGHTGRAY)
+            let i: i32 = 0
+            while (i < 400) {
+                RL.DrawLine((201 + i), (232 - ((history[i.to_u64()] * 32.0)).to_i32()), (201 + i), 232, MAROON)
+                i += 1
+            }
+            RL.DrawRectangleLines(199, 199, 402, 34, GRAY)
+            RL.DrawText(c"PRESS SPACE TO PLAY OTHER SOUND", 200, 250, 20, LIGHTGRAY)
+            RL.DrawText(c"USE LEFT AND RIGHT ARROWS TO ALTER DISTORTION", 140, 280, 20, LIGHTGRAY)
+            RL.EndDrawing()
+        }
+    }
+}

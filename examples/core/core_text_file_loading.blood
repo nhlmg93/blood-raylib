@@ -1,0 +1,94 @@
+// Blood adaptation of core/core_text_file_loading.c, not the original. See RAYLIB-LICENSE.
+// Copyright (c) 0 Aanjishnu Bhattacharyya (@NimComPoo-04)
+// Original example licensed under the unmodified zlib/libpng license.
+// Original example reviewed by Ramon Santamaria (@raysan5).
+namespace raylib
+
+// At each word boundary, measure only the portion since the last wrap.
+fn wrapLine(mut line: Vec<u8>, fontSize: i32, width: i32) needs { RL } {
+    let start: u64 = 0
+    let lastSpace: u64 = 0
+    for j in 0..=line.len() {
+        if j == line.len() || line[j] == 32 {
+            let measured = provide { std.mem.Arena } {
+                let span = std.ffi.CStr.from_bytes(line[start..j]) ?? c""
+                RL.MeasureText(span, fontSize)
+            }
+            if measured > width {
+                line[lastSpace] = 10
+                start = lastSpace + 1
+            }
+            lastSpace = j
+        }
+    }
+}
+
+// Keep the wrapped strings alive for the whole draw loop, including empty lines.
+fn loadLines(fileName: std.ffi.CStr, fontSize: i32, width: i32) -> Vec<std.ffi.CStr> needs { RL, std.Unsafe, std.mem.Arena } {
+    let lines: Vec<std.ffi.CStr> = []
+    let .Some(text) = RL.LoadFileText(fileName) else { return lines }
+    let line: Vec<u8> = []
+    let i: u64 = 0
+    loop {
+        let b = text.read_at(i)
+        if b == 10 || b == 0 {
+            wrapLine(mut line, fontSize, width)
+            lines.push(std.ffi.CStr.from_bytes(line) ?? c"")
+            line.clear()
+            if b == 0 { break }
+        } else {
+            line.push(b)
+        }
+        i += 1
+    }
+    RL.UnloadFileText(.Some(text))
+    lines
+}
+
+pub fn main() {
+    provide { RL, std.Unsafe, std.mem.Arena } {
+        let screenWidth: i32 = 800
+        let screenHeight: i32 = 450
+        RL.InitWindow(screenWidth, screenHeight, c"raylib [core] example - text file loading")
+        let cam: Camera2D = Camera2D { offset: Vector2 { x: 0.0, y: 0.0 }, target: Vector2 { x: 0.0, y: 0.0 }, rotation: 0.0, zoom: 1.0 }
+        let fileName = c"resources/text_file.txt"
+        let fontSize: i32 = 20
+        let textTop = 25 + fontSize
+        let lines = loadLines(fileName, fontSize, screenWidth - 20)
+        let textHeight: i32 = 0
+        for line in lines {
+            let size = RL.MeasureTextEx(RL.GetFontDefault(), line, fontSize.to_f32(), 2.0)
+            textHeight += size.y.to_i32() + 10
+        }
+        let scrollBar: Rectangle = Rectangle { x: ((screenWidth).to_f32() - 5.0), y: 0.0, width: 5.0, height: (((screenHeight).to_f32() * 100.0) / ((textHeight - screenHeight)).to_f32()) }
+        RL.SetTargetFPS(60)
+        while (!RL.WindowShouldClose()) {
+            let scroll: f32 = RL.GetMouseWheelMove()
+            cam.target.y -= ((scroll * (fontSize).to_f32()) * 1.5)
+            if (cam.target.y < 0.0) {
+                cam.target.y = 0.0
+            }
+            if (cam.target.y > (((textHeight - screenHeight) + textTop)).to_f32()) {
+                cam.target.y = (((textHeight).to_f32() - (screenHeight).to_f32()) + (textTop).to_f32())
+            }
+            scrollBar.y = Lerp((textTop).to_f32(), ((screenHeight).to_f32() - scrollBar.height), ((cam.target.y - (textTop).to_f32()) / ((textHeight - screenHeight)).to_f32()))
+            RL.BeginDrawing()
+            RL.ClearBackground(RAYWHITE)
+            RL.BeginMode2D(cam)
+            let t = textTop
+            for line in lines {
+                let sample = if line.len() == 0 { c" " } else { line }
+                let size = RL.MeasureTextEx(RL.GetFontDefault(), sample, fontSize.to_f32(), 2.0)
+                RL.DrawText(line, 10, t, fontSize, RED)
+                t += size.y.to_i32() + 10
+            }
+            RL.EndMode2D()
+            RL.DrawRectangle(0, 0, screenWidth, (textTop - 10), BEIGE)
+            provide { std.mem.Arena } { RL.DrawText(galleryText(["File: ", (fileName.to_str() ?? "")]), 10, 10, fontSize, MAROON) }
+            RL.DrawRectangleRec(scrollBar, MAROON)
+            RL.EndDrawing()
+        }
+        RL.CloseWindow()
+        return
+    }
+}

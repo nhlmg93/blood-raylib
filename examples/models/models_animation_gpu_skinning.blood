@@ -1,0 +1,93 @@
+// Blood adaptation of models/models_animation_gpu_skinning.c, not the original. See RAYLIB-LICENSE.
+// Example contributed by Daniel Holden (@orangeduck) and reviewed by Ramon Santamaria (@raysan5)
+// Copyright (c) 2024-2025 Daniel Holden (@orangeduck)
+namespace raylib
+
+fn slot_materials(owner: Model, index: i32) -> std.ffi.MutPtr<Material> needs { std.Unsafe } {
+    assert index >= 0 && index < owner.materialCount && !owner.materials.is_null()
+    std.ffi.MutPtr<Material>.from_raw(owner.materials.raw()).add(index.to_u64())
+}
+
+fn set_Material_shader(slot: std.ffi.MutPtr<Material>, next: Shader) needs { std.Unsafe } {
+    let current = slot.read()
+    current.shader = next
+    slot.write(current)
+}
+
+// Raylib fills a single count and owns the returned array until UnloadModelAnimations.
+extern service AnimationLoader {
+    fn LoadModelAnimations(path: std.ffi.CStr, @ptr mut count: [i32]) -> Option<std.ffi.MutPtr<u8>> = "LoadModelAnimations"
+}
+
+fn animationName(animation: ModelAnimation) -> str {
+    let bytes: Vec<u8> = []
+    for i in 0..32 {
+        let ch = animation.name[i]
+        if ch == 0 { break }
+        bytes.push(((ch.to_i32() + 256) % 256).to_u8())
+    }
+    std.text.from_utf8(bytes) ?? ""
+}
+
+pub fn main() {
+    provide { RL, AnimationLoader, std.Unsafe, Buffer } {
+        let screenWidth: i32 = 800
+        let screenHeight: i32 = 450
+        RL.InitWindow(screenWidth, screenHeight, c"raylib [models] example - animation gpu skinning")
+        let camera: Camera3D = Camera3D { position: Vector3 { x: 0.0, y: 0.0, z: 0.0 }, target: Vector3 { x: 0.0, y: 0.0, z: 0.0 }, up: Vector3 { x: 0.0, y: 0.0, z: 0.0 }, fovy: 0.0, projection: 0 }
+        camera.position = Vector3 { x: 5.0, y: 5.0, z: 5.0 }
+        camera.target = Vector3 { x: 0.0, y: 1.0, z: 0.0 }
+        camera.up = Vector3 { x: 0.0, y: 1.0, z: 0.0 }
+        camera.fovy = 45.0
+        camera.projection = CAMERA_PERSPECTIVE
+        let model: Model = RL.LoadModel(c"resources/models/gltf/greenman.glb")
+        let position: Vector3 = Vector3 { x: 0.0, y: 0.0, z: 0.0 }
+        let skinningShader: Shader = RL.LoadShader(c"resources/shaders/glsl330/skinning.vs", c"resources/shaders/glsl330/skinning.fs")
+        set_Material_shader(slot_materials(model, 1), skinningShader)
+        let count: [i32; 1] = [0]
+        let .Some(storage) = AnimationLoader.LoadModelAnimations(c"resources/models/gltf/greenman.glb", mut count) else {
+            RL.UnloadModel(model)
+            RL.UnloadShader(skinningShader)
+            RL.CloseWindow()
+            return
+        }
+        let animCount = count[0]
+        let animations = std.ffi.MutPtr<ModelAnimation>.from_raw(storage.raw())
+        let anims: Vec<ModelAnimation> = []
+        for iAnim in 0..animCount.to_u64() {
+            anims.push(animations.add(iAnim).read())
+        }
+        let animIndex: i32 = 0
+        let animCurrentFrame: u32 = 0
+        RL.SetTargetFPS(60)
+        while (!RL.WindowShouldClose()) {
+            let cameras = [camera]
+            Buffer.UpdateCamera(mut cameras, CAMERA_ORBITAL)
+            camera = cameras[0]
+            if RL.IsKeyPressed(KEY_RIGHT) {
+                animIndex = (animIndex + 1) % animCount
+            } else {
+                if RL.IsKeyPressed(KEY_LEFT) {
+                    animIndex = (animIndex + animCount - 1) % animCount
+                }
+            }
+            let anim = anims[animIndex.to_u64()]
+            animCurrentFrame = ((animCurrentFrame + 1) % (anim.keyframeCount).to_u32())
+            RL.UpdateModelAnimation(model, anim, (animCurrentFrame).to_f32())
+            RL.BeginDrawing()
+            RL.ClearBackground(RAYWHITE)
+            RL.BeginMode3D(camera)
+            RL.DrawModel(model, position, 1.0, WHITE)
+            RL.DrawGrid(10, 1.0)
+            RL.EndMode3D()
+            provide { std.mem.Arena } { RL.DrawText(galleryText(["Current animation: ", animationName(anim)]), 10, 40, 20, MAROON) }
+            RL.DrawText(c"Use the LEFT/RIGHT keys to switch animation", 10, 10, 20, GRAY)
+            RL.EndDrawing()
+        }
+        RL.UnloadModelAnimations(.Some(storage), animCount)
+        RL.UnloadModel(model)
+        RL.UnloadShader(skinningShader)
+        RL.CloseWindow()
+        return
+    }
+}

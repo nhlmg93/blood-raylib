@@ -1,0 +1,61 @@
+// Blood adaptation of textures/textures_image_rotate.c, not the original. See RAYLIB-LICENSE.
+// Copyright (c) 2014-2025 Ramon Santamaria (@raysan5)
+namespace raylib
+
+pub fn main() {
+    provide { RL, std.Unsafe } {
+        let screenWidth: i32 = 800
+        let screenHeight: i32 = 450
+        RL.InitWindow(screenWidth, screenHeight, c"raylib [textures] example - image rotate")
+        let image45: Image = RL.LoadImage(c"resources/raylib_logo.png")
+        let image90: Image = RL.LoadImage(c"resources/raylib_logo.png")
+        let imageNeg90: Image = RL.LoadImage(c"resources/raylib_logo.png")
+        let storage6 = RL.MemAlloc(std.mem.size_of<Image>().to_u32())
+        let .Some(storage6Bytes) = storage6 else { assert false; return }
+        let storage6Ptr = std.ffi.MutPtr<Image>.from_raw(storage6Bytes.raw())
+        storage6Ptr.write(image45)
+        RL.ImageRotate(storage6, 45)
+        image45 = storage6Ptr.read()
+        RL.MemFree(storage6)
+        let storage13 = RL.MemAlloc(std.mem.size_of<Image>().to_u32())
+        let .Some(storage13Bytes) = storage13 else { assert false; return }
+        let storage13Ptr = std.ffi.MutPtr<Image>.from_raw(storage13Bytes.raw())
+        storage13Ptr.write(image90)
+        RL.ImageRotate(storage13, 90)
+        image90 = storage13Ptr.read()
+        RL.MemFree(storage13)
+        let storage20 = RL.MemAlloc(std.mem.size_of<Image>().to_u32())
+        let .Some(storage20Bytes) = storage20 else { assert false; return }
+        let storage20Ptr = std.ffi.MutPtr<Image>.from_raw(storage20Bytes.raw())
+        storage20Ptr.write(imageNeg90)
+        RL.ImageRotate(storage20, (-90))
+        imageNeg90 = storage20Ptr.read()
+        RL.MemFree(storage20)
+        let textures: [Texture; 3] = [Texture { id: 0, width: 0, height: 0, mipmaps: 0, format: 0 }; 3]
+        textures[0] = RL.LoadTextureFromImage(image45)
+        textures[1] = RL.LoadTextureFromImage(image90)
+        textures[2] = RL.LoadTextureFromImage(imageNeg90)
+        RL.UnloadImage(image45)
+        RL.UnloadImage(image90)
+        RL.UnloadImage(imageNeg90)
+        let currentTexture: i32 = 0
+        RL.SetTargetFPS(60)
+        while (!RL.WindowShouldClose()) {
+            if (RL.IsMouseButtonPressed(MOUSE_BUTTON_LEFT) || RL.IsKeyPressed(KEY_RIGHT)) {
+                currentTexture = ((currentTexture + 1) % 3)
+            }
+            RL.BeginDrawing()
+            RL.ClearBackground(RAYWHITE)
+            RL.DrawTexture(textures[currentTexture.to_u64()], ((screenWidth / 2) - (textures[currentTexture.to_u64()].width / 2)), ((screenHeight / 2) - (textures[currentTexture.to_u64()].height / 2)), WHITE)
+            RL.DrawText(c"Press LEFT MOUSE BUTTON to rotate the image clockwise", 250, 420, 10, DARKGRAY)
+            RL.EndDrawing()
+        }
+        let i: i32 = 0
+        while (i < 3) {
+            RL.UnloadTexture(textures[i.to_u64()])
+            i += 1
+        }
+        RL.CloseWindow()
+        return
+    }
+}

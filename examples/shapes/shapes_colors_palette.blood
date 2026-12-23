@@ -1,0 +1,54 @@
+// Blood adaptation of shapes/shapes_colors_palette.c, not the original. See RAYLIB-LICENSE.
+// Copyright (c) 2014-2025 Ramon Santamaria (@raysan5)
+namespace raylib
+
+pub fn main() {
+    provide { RL } {
+        let screenWidth: i32 = 800
+        let screenHeight: i32 = 450
+        RL.InitWindow(screenWidth, screenHeight, c"raylib [shapes] example - colors palette")
+        let colors: [Color; 21] = [DARKGRAY, MAROON, ORANGE, DARKGREEN, DARKBLUE, DARKPURPLE, DARKBROWN, GRAY, RED, GOLD, LIME, BLUE, VIOLET, BROWN, LIGHTGRAY, PINK, YELLOW, GREEN, SKYBLUE, PURPLE, BEIGE]
+        let colorNames: [std.ffi.CStr; 21] = [c"DARKGRAY", c"MAROON", c"ORANGE", c"DARKGREEN", c"DARKBLUE", c"DARKPURPLE", c"DARKBROWN", c"GRAY", c"RED", c"GOLD", c"LIME", c"BLUE", c"VIOLET", c"BROWN", c"LIGHTGRAY", c"PINK", c"YELLOW", c"GREEN", c"SKYBLUE", c"PURPLE", c"BEIGE"]
+        let colorsRecs: [Rectangle; 21] = [Rectangle { x: 0.0, y: 0.0, width: 0.0, height: 0.0 }; 21]
+        let i: i32 = 0
+        while (i < 21) {
+            colorsRecs[i.to_u64()].x = ((20.0 + (100.0 * ((i % 7)).to_f32())) + (10.0 * ((i % 7)).to_f32()))
+            colorsRecs[i.to_u64()].y = ((80.0 + (100.0 * ((i / 7)).to_f32())) + (10.0 * ((i).to_f32() / 7.0)))
+            colorsRecs[i.to_u64()].width = 100.0
+            colorsRecs[i.to_u64()].height = 100.0
+            i += 1
+        }
+        let colorState: [i32; 21] = [0; 21]
+        let mousePoint: Vector2 = Vector2 { x: 0.0, y: 0.0 }
+        RL.SetTargetFPS(60)
+        while (!RL.WindowShouldClose()) {
+            mousePoint = RL.GetMousePosition()
+            let i_2: i32 = 0
+            while (i_2 < 21) {
+                if RL.CheckCollisionPointRec(mousePoint, colorsRecs[i_2.to_u64()]) {
+                    colorState[i_2.to_u64()] = 1
+                } else {
+                    colorState[i_2.to_u64()] = 0
+                }
+                i_2 += 1
+            }
+            RL.BeginDrawing()
+            RL.ClearBackground(RAYWHITE)
+            RL.DrawText(c"raylib colors palette", 28, 42, 20, BLACK)
+            RL.DrawText(c"press SPACE to see all colors", (RL.GetScreenWidth() - 180), (RL.GetScreenHeight() - 40), 10, GRAY)
+            let i_3: i32 = 0
+            while (i_3 < 21) {
+                RL.DrawRectangleRec(colorsRecs[i_3.to_u64()], RL.Fade(colors[i_3.to_u64()], (if (colorState[i_3.to_u64()] != 0) { 0.6 } else { 1.0 })))
+                if (RL.IsKeyDown(KEY_SPACE) || (colorState[i_3.to_u64()] != 0)) {
+                    RL.DrawRectangle((colorsRecs[i_3.to_u64()].x).to_i32(), (((colorsRecs[i_3.to_u64()].y + colorsRecs[i_3.to_u64()].height) - 26.0)).to_i32(), (colorsRecs[i_3.to_u64()].width).to_i32(), 20, BLACK)
+                    RL.DrawRectangleLinesEx(colorsRecs[i_3.to_u64()], 6.0, RL.Fade(BLACK, 0.3))
+                    RL.DrawText(colorNames[i_3.to_u64()], ((((colorsRecs[i_3.to_u64()].x + colorsRecs[i_3.to_u64()].width) - (RL.MeasureText(colorNames[i_3.to_u64()], 10)).to_f32()) - 12.0)).to_i32(), (((colorsRecs[i_3.to_u64()].y + colorsRecs[i_3.to_u64()].height) - 20.0)).to_i32(), 10, colors[i_3.to_u64()])
+                }
+                i_3 += 1
+            }
+            RL.EndDrawing()
+        }
+        RL.CloseWindow()
+        return
+    }
+}

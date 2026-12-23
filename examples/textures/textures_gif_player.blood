@@ -1,0 +1,70 @@
+// Blood adaptation of textures/textures_gif_player.c, not the original. See RAYLIB-LICENSE.
+// Copyright (c) 2021-2025 Ramon Santamaria (@raysan5)
+namespace raylib
+
+pub fn main() {
+    provide { RL, Buffer, std.Unsafe } {
+        let screenWidth: i32 = 800
+        let screenHeight: i32 = 450
+        RL.InitWindow(screenWidth, screenHeight, c"raylib [textures] example - gif player")
+        let frames: [i32; 1] = [0]
+        let animation = Buffer.LoadImageAnim(c"resources/scarfy_run.gif", mut frames)
+        let texScarfyAnim = RL.LoadTextureFromImage(animation)
+        let frameBytes = (animation.width * animation.height * 4).to_u32()
+        let offset: u32 = 0
+        let currentAnimFrame: i32 = 0
+        let frameDelay: i32 = 8
+        let frameCounter: i32 = 0
+        RL.SetTargetFPS(60)
+        while (!RL.WindowShouldClose()) {
+            frameCounter += 1
+            if (frameCounter >= frameDelay) {
+                currentAnimFrame += 1
+                if (currentAnimFrame >= frames[0]) {
+                    currentAnimFrame = 0
+                }
+                // The decoded RGBA frames are consecutive in the image allocation.
+                offset = frameBytes * currentAnimFrame.to_u32()
+                let data = std.ffi.Ptr<u8>.from_raw(animation.data.raw() + offset.to_u64())
+                RL.UpdateTexture(texScarfyAnim, .Some(data))
+                frameCounter = 0
+            }
+            if RL.IsKeyPressed(KEY_RIGHT) {
+                frameDelay += 1
+            } else {
+                if RL.IsKeyPressed(KEY_LEFT) {
+                    frameDelay -= 1
+                }
+            }
+            if (frameDelay > 20) {
+                frameDelay = 20
+            } else {
+                if (frameDelay < 1) {
+                    frameDelay = 1
+                }
+            }
+            RL.BeginDrawing()
+            RL.ClearBackground(RAYWHITE)
+            provide { std.mem.Arena } { RL.DrawText(galleryText(["TOTAL GIF FRAMES:  ", galleryPad(galleryInt(frames[0]), 2, true)]), 50, 30, 20, LIGHTGRAY) }
+            provide { std.mem.Arena } { RL.DrawText(galleryText(["CURRENT FRAME: ", galleryPad(galleryInt(currentAnimFrame), 2, true)]), 50, 60, 20, GRAY) }
+            provide { std.mem.Arena } { RL.DrawText(galleryText(["CURRENT FRAME IMAGE.DATA OFFSET: ", galleryPad(galleryUint(offset), 2, true)]), 50, 90, 20, GRAY) }
+            RL.DrawText(c"FRAMES DELAY: ", 100, 305, 10, DARKGRAY)
+            provide { std.mem.Arena } { RL.DrawText(galleryText([galleryPad(galleryInt(frameDelay), 2, true), " frames"]), 620, 305, 10, DARKGRAY) }
+            RL.DrawText(c"PRESS RIGHT/LEFT KEYS to CHANGE SPEED!", 290, 350, 10, DARKGRAY)
+            let i: i32 = 0
+            while (i < 20) {
+                if (i < frameDelay) {
+                    RL.DrawRectangle((190 + (21 * i)), 300, 20, 20, RED)
+                }
+                RL.DrawRectangleLines((190 + (21 * i)), 300, 20, 20, MAROON)
+                i += 1
+            }
+            RL.DrawTexture(texScarfyAnim, ((RL.GetScreenWidth() / 2) - (texScarfyAnim.width / 2)), 140, WHITE)
+            RL.DrawText(c"(c) Scarfy sprite by Eiden Marsal", (screenWidth - 200), (screenHeight - 20), 10, GRAY)
+            RL.EndDrawing()
+        }
+        RL.UnloadTexture(texScarfyAnim)
+        RL.UnloadImage(animation)
+        RL.CloseWindow()
+    }
+}

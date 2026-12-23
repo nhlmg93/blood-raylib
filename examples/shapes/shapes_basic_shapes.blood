@@ -1,0 +1,36 @@
+// Blood adaptation of shapes/shapes_basic_shapes.c, not the original. See RAYLIB-LICENSE.
+// Copyright (c) 2014-2025 Ramon Santamaria (@raysan5)
+namespace raylib
+
+pub fn main() {
+    provide { RL } {
+        let screenWidth: i32 = 800
+        let screenHeight: i32 = 450
+        RL.InitWindow(screenWidth, screenHeight, c"raylib [shapes] example - basic shapes")
+        let rotation: f32 = 0.0
+        RL.SetTargetFPS(60)
+        while (!RL.WindowShouldClose()) {
+            rotation += 0.2
+            RL.BeginDrawing()
+            RL.ClearBackground(RAYWHITE)
+            RL.DrawText(c"some basic shapes available on raylib", 20, 20, 20, DARKGRAY)
+            RL.DrawCircle((screenWidth / 5), 120, 35.0, DARKBLUE)
+            RL.DrawCircleGradient(Vector2 { x: ((screenWidth).to_f32() / 5.0), y: 220.0 }, 60.0, GREEN, SKYBLUE)
+            RL.DrawCircleLines((screenWidth / 5), 340, 80.0, DARKBLUE)
+            RL.DrawEllipse((screenWidth / 5), 120, 25.0, 20.0, YELLOW)
+            RL.DrawEllipseLines((screenWidth / 5), 120, 30.0, 25.0, YELLOW)
+            RL.DrawRectangle((((screenWidth / 4) * 2) - 60), 100, 120, 60, RED)
+            RL.DrawRectangleGradientH((((screenWidth / 4) * 2) - 90), 170, 180, 130, MAROON, GOLD)
+            RL.DrawRectangleLines((((screenWidth / 4) * 2) - 40), 320, 80, 60, ORANGE)
+            RL.DrawTriangle(Vector2 { x: (((screenWidth).to_f32() / 4.0) * 3.0), y: 80.0 }, Vector2 { x: ((((screenWidth).to_f32() / 4.0) * 3.0) - 60.0), y: 150.0 }, Vector2 { x: ((((screenWidth).to_f32() / 4.0) * 3.0) + 60.0), y: 150.0 }, VIOLET)
+            RL.DrawTriangleLines(Vector2 { x: (((screenWidth).to_f32() / 4.0) * 3.0), y: 160.0 }, Vector2 { x: ((((screenWidth).to_f32() / 4.0) * 3.0) - 20.0), y: 230.0 }, Vector2 { x: ((((screenWidth).to_f32() / 4.0) * 3.0) + 20.0), y: 230.0 }, DARKBLUE)
+            RL.DrawPoly(Vector2 { x: (((screenWidth).to_f32() / 4.0) * 3.0), y: 330.0 }, 6, 80.0, rotation, BROWN)
+            RL.DrawPolyLines(Vector2 { x: (((screenWidth).to_f32() / 4.0) * 3.0), y: 330.0 }, 6, 90.0, rotation, BROWN)
+            RL.DrawPolyLinesEx(Vector2 { x: (((screenWidth).to_f32() / 4.0) * 3.0), y: 330.0 }, 6, 85.0, rotation, 6.0, BEIGE)
+            RL.DrawLine(18, 42, (screenWidth - 18), 42, BLACK)
+            RL.EndDrawing()
+        }
+        RL.CloseWindow()
+        return
+    }
+}

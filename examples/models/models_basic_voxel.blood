@@ -1,0 +1,123 @@
+// Blood adaptation of models/models_basic_voxel.c, not the original. See RAYLIB-LICENSE.
+// Copyright (c) 2025 Tim Little (@timlittle)
+namespace raylib
+
+fn slot_maps(owner: Material, index: i32) -> std.ffi.MutPtr<MaterialMap> needs { std.Unsafe } {
+    assert index >= 0 && index < 12 && !owner.maps.is_null()
+    std.ffi.MutPtr<MaterialMap>.from_raw(owner.maps.raw()).add(index.to_u64())
+}
+
+fn slot_materials(owner: Model, index: i32) -> std.ffi.MutPtr<Material> needs { std.Unsafe } {
+    assert index >= 0 && index < owner.materialCount && !owner.materials.is_null()
+    std.ffi.MutPtr<Material>.from_raw(owner.materials.raw()).add(index.to_u64())
+}
+
+fn set_MaterialMap_color(slot: std.ffi.MutPtr<MaterialMap>, next: Color) needs { std.Unsafe } {
+    let current = slot.read()
+    current.color = next
+    slot.write(current)
+}
+
+fn as_f32_from_i32(v: i32) -> f32 { v.to_f32() }
+pub fn main() {
+    provide { RL, std.Unsafe, Buffer } {
+        let screenWidth: i32 = 800
+        let screenHeight: i32 = 450
+        RL.InitWindow(screenWidth, screenHeight, c"raylib [models] example - basic voxel")
+        RL.DisableCursor()
+        let camera: Camera3D = Camera3D { position: Vector3 { x: 0.0, y: 0.0, z: 0.0 }, target: Vector3 { x: 0.0, y: 0.0, z: 0.0 }, up: Vector3 { x: 0.0, y: 0.0, z: 0.0 }, fovy: 0.0, projection: 0 }
+        camera.position = Vector3 { x: (-2.0), y: 0.0, z: (-2.0) }
+        camera.target = Vector3 { x: 0.0, y: 0.0, z: 0.0 }
+        camera.up = Vector3 { x: 0.0, y: 1.0, z: 0.0 }
+        camera.fovy = 45.0
+        camera.projection = CAMERA_PERSPECTIVE
+        let meshCube: Mesh = RL.GenMeshCube(1.0, 1.0, 1.0)
+        let modelCube: Model = RL.LoadModelFromMesh(meshCube)
+        set_MaterialMap_color(slot_maps(slot_materials(modelCube, 0).read(), MATERIAL_MAP_ALBEDO), BEIGE)
+        let voxels: [[[bool; 8]; 8]; 8] = [[[false; 8]; 8]; 8]
+        let x: i32 = 0
+        while (x < 8) {
+            let y: i32 = 0
+            while (y < 8) {
+                let z: i32 = 0
+                while (z < 8) {
+                    voxels[x.to_u64()][y.to_u64()][z.to_u64()] = true
+                    z += 1
+                }
+                y += 1
+            }
+            x += 1
+        }
+        RL.SetTargetFPS(60)
+        while (!RL.WindowShouldClose()) {
+            let cameras_29 = [camera]
+            Buffer.UpdateCamera(mut cameras_29, CAMERA_FIRST_PERSON)
+            camera = cameras_29[0]
+            if RL.IsMouseButtonPressed(MOUSE_BUTTON_LEFT) {
+                let screenCenter: Vector2 = Vector2 { x: ((RL.GetScreenWidth()).to_f32() / 2.0), y: ((RL.GetScreenHeight()).to_f32() / 2.0) }
+                let ray: Ray = RL.GetScreenToWorldRay(screenCenter, camera)
+                let closestDistance: f32 = 99999.0
+                let closestVoxelPosition: Vector3 = Vector3 { x: as_f32_from_i32((-1)), y: as_f32_from_i32((-1)), z: as_f32_from_i32((-1)) }
+                let voxelFound: bool = false
+                let x_2: i32 = 0
+                while (x_2 < 8) {
+                    let y_2: i32 = 0
+                    while (y_2 < 8) {
+                        let z_2: i32 = 0
+                        while (z_2 < 8) {
+                            if (!voxels[x_2.to_u64()][y_2.to_u64()][z_2.to_u64()]) {
+                                z_2 += 1
+                                continue
+                            }
+                            let position: Vector3 = Vector3 { x: (x_2).to_f32(), y: (y_2).to_f32(), z: (z_2).to_f32() }
+                            let box: BoundingBox = BoundingBox { min: Vector3 { x: (position.x - 0.5), y: (position.y - 0.5), z: (position.z - 0.5) }, max: Vector3 { x: (position.x + 0.5), y: (position.y + 0.5), z: (position.z + 0.5) } }
+                            let collision: RayCollision = RL.GetRayCollisionBox(ray, box)
+                            if (collision.hit && (collision.distance < closestDistance)) {
+                                closestDistance = collision.distance
+                                closestVoxelPosition = Vector3 { x: (x_2).to_f32(), y: (y_2).to_f32(), z: (z_2).to_f32() }
+                                voxelFound = true
+                            }
+                            z_2 += 1
+                        }
+                        y_2 += 1
+                    }
+                    x_2 += 1
+                }
+                if voxelFound {
+                    voxels[(closestVoxelPosition.x).to_i32().to_u64()][(closestVoxelPosition.y).to_i32().to_u64()][(closestVoxelPosition.z).to_i32().to_u64()] = false
+                }
+            }
+            RL.BeginDrawing()
+            RL.ClearBackground(RAYWHITE)
+            RL.BeginMode3D(camera)
+            RL.DrawGrid(10, 1.0)
+            let x_3: i32 = 0
+            while (x_3 < 8) {
+                let y_3: i32 = 0
+                while (y_3 < 8) {
+                    let z_3: i32 = 0
+                    while (z_3 < 8) {
+                        if (!voxels[x_3.to_u64()][y_3.to_u64()][z_3.to_u64()]) {
+                            z_3 += 1
+                            continue
+                        }
+                        let position_2: Vector3 = Vector3 { x: (x_3).to_f32(), y: (y_3).to_f32(), z: (z_3).to_f32() }
+                        RL.DrawModel(modelCube, position_2, 1.0, BEIGE)
+                        RL.DrawCubeWires(position_2, 1.0, 1.0, 1.0, BLACK)
+                        z_3 += 1
+                    }
+                    y_3 += 1
+                }
+                x_3 += 1
+            }
+            RL.EndMode3D()
+            RL.DrawCircle((RL.GetScreenWidth() / 2), (RL.GetScreenHeight() / 2), 4.0, RED)
+            RL.DrawText(c"Left-click a voxel to remove it!", 10, 10, 20, DARKGRAY)
+            RL.DrawText(c"WASD to move, mouse to look around", 10, 35, 10, GRAY)
+            RL.EndDrawing()
+        }
+        RL.UnloadModel(modelCube)
+        RL.CloseWindow()
+        return
+    }
+}

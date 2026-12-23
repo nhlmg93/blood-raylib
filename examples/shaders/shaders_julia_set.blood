@@ -1,0 +1,115 @@
+// Blood adaptation of shaders/shaders_julia_set.c, not the original. See RAYLIB-LICENSE.
+// Copyright (c) 2019-2025 Josh Colclough (@joshcol9232) and Ramon Santamaria (@raysan5)
+// Example contributed by Josh Colclough (@joshcol9232) and reviewed by Ramon Santamaria (@raysan5)
+// Licensed under the unmodified zlib/libpng license.
+namespace raylib
+
+extern service Fragment {
+    fn LoadShader(vertex: Option<std.ffi.Ptr<u8>>, fragment: std.ffi.CStr) -> Shader = "LoadShader"
+}
+
+extern service ArrayUniform {
+    fn SetShaderValue(move shader: Shader, location: i32, @ptr data: [f32], kind: i32) = "SetShaderValue"
+}
+
+extern service Uniform {
+    fn set_f32(move shader: Shader, location: i32, @ptr data: [f32], kind: i32) = "SetShaderValue"
+}
+
+pub fn main() {
+    provide { RL, ArrayUniform, Fragment, Uniform } {
+        let screenWidth: i32 = 800
+        let screenHeight: i32 = 450
+        let zoomSpeed: f32 = 1.01
+        let offsetSpeedMul: f32 = 2.0
+        let startingZoom: f32 = 0.75
+        let points: [[f32; 2]; 6] = [
+            [-0.348827, 0.607167],
+            [-0.786268, 0.169728],
+            [-0.8, 0.156],
+            [0.285, 0.0],
+            [-0.835, -0.2321],
+            [-0.70176, -0.3842],
+        ]
+        RL.InitWindow(screenWidth, screenHeight, c"raylib [shaders] example - julia set")
+        let shader: Shader = Fragment.LoadShader(.None, c"resources/shaders/glsl330/julia_set.fs")
+        let target: RenderTexture = RL.LoadRenderTexture(RL.GetScreenWidth(), RL.GetScreenHeight())
+        let c: [f32; 2] = points[0]
+        let offset: [f32; 2] = [0.0, 0.0]
+        let zoom: f32 = startingZoom
+        let cLoc: i32 = RL.GetShaderLocation(shader, c"c")
+        let zoomLoc: i32 = RL.GetShaderLocation(shader, c"zoom")
+        let offsetLoc: i32 = RL.GetShaderLocation(shader, c"offset")
+        ArrayUniform.SetShaderValue(shader, cLoc, c, SHADER_UNIFORM_VEC2)
+        Uniform.set_f32(shader, zoomLoc, [zoom], SHADER_UNIFORM_FLOAT)
+        ArrayUniform.SetShaderValue(shader, offsetLoc, offset, SHADER_UNIFORM_VEC2)
+        let incrementSpeed: i32 = 0
+        let showControls: bool = true
+        RL.SetTargetFPS(60)
+        while !RL.WindowShouldClose() {
+            for i in 0..6 {
+                if RL.IsKeyPressed(KEY_ONE + i.to_i32()) {
+                    c = points[i]
+                    ArrayUniform.SetShaderValue(shader, cLoc, c, SHADER_UNIFORM_VEC2)
+                    break
+                }
+            }
+            if RL.IsKeyPressed(KEY_R) {
+                zoom = startingZoom
+                offset[0] = 0.0
+                offset[1] = 0.0
+                Uniform.set_f32(shader, zoomLoc, [zoom], SHADER_UNIFORM_FLOAT)
+                ArrayUniform.SetShaderValue(shader, offsetLoc, offset, SHADER_UNIFORM_VEC2)
+            }
+            if RL.IsKeyPressed(KEY_SPACE) {
+                incrementSpeed = 0
+            }
+            if RL.IsKeyPressed(KEY_F1) {
+                showControls = (!showControls)
+            }
+            if RL.IsKeyPressed(KEY_RIGHT) {
+                incrementSpeed += 1
+            } else {
+                if RL.IsKeyPressed(KEY_LEFT) {
+                    incrementSpeed -= 1
+                }
+            }
+            if (RL.IsMouseButtonDown(MOUSE_BUTTON_LEFT) || RL.IsMouseButtonDown(MOUSE_BUTTON_RIGHT)) {
+                zoom *= if RL.IsMouseButtonDown(MOUSE_BUTTON_LEFT) { zoomSpeed } else { 1.0 / zoomSpeed }
+                // Pan towards the cursor in units of the current view.
+                let mouse = RL.GetMousePosition()
+                let vx = (mouse.x / screenWidth.to_f32() - 0.5) * offsetSpeedMul / zoom
+                let vy = (mouse.y / screenHeight.to_f32() - 0.5) * offsetSpeedMul / zoom
+                offset[0] += RL.GetFrameTime() * vx
+                offset[1] += RL.GetFrameTime() * vy
+                Uniform.set_f32(shader, zoomLoc, [zoom], SHADER_UNIFORM_FLOAT)
+                ArrayUniform.SetShaderValue(shader, offsetLoc, offset, SHADER_UNIFORM_VEC2)
+            }
+            let dc: f32 = ((RL.GetFrameTime() * (incrementSpeed).to_f32()) * 0.0005)
+            c[0] += dc
+            c[1] += dc
+            ArrayUniform.SetShaderValue(shader, cLoc, c, SHADER_UNIFORM_VEC2)
+            RL.BeginTextureMode(target)
+            RL.ClearBackground(BLACK)
+            RL.DrawRectangle(0, 0, RL.GetScreenWidth(), RL.GetScreenHeight(), BLACK)
+            RL.EndTextureMode()
+            RL.BeginDrawing()
+            RL.ClearBackground(BLACK)
+            RL.BeginShaderMode(shader)
+            RL.DrawTextureEx(target.texture, Vector2 { x: 0.0, y: 0.0 }, 0.0, 1.0, WHITE)
+            RL.EndShaderMode()
+            if showControls {
+                RL.DrawText(c"Press Mouse buttons right/left to zoom in/out and move", 10, 15, 10, RAYWHITE)
+                RL.DrawText(c"Press KEY_F1 to toggle these controls", 10, 30, 10, RAYWHITE)
+                RL.DrawText(c"Press KEYS [1 - 6] to change point of interest", 10, 45, 10, RAYWHITE)
+                RL.DrawText(c"Press KEY_LEFT | KEY_RIGHT to change speed", 10, 60, 10, RAYWHITE)
+                RL.DrawText(c"Press KEY_SPACE to stop movement animation", 10, 75, 10, RAYWHITE)
+                RL.DrawText(c"Press KEY_R to recenter the camera", 10, 90, 10, RAYWHITE)
+            }
+            RL.EndDrawing()
+        }
+        RL.UnloadShader(shader)
+        RL.UnloadRenderTexture(target)
+        RL.CloseWindow()
+    }
+}

@@ -1,0 +1,134 @@
+// Blood adaptation of shapes/shapes_bullet_hell.c, not the original. See RAYLIB-LICENSE.
+// Copyright (c) 2025 Zero (@zerohorsepower)
+namespace raylib
+
+priv struct Bullet {
+    position: Vector2
+    acceleration: Vector2
+    disabled: bool
+    color: Color
+}
+
+pub fn main() {
+    provide { RL } {
+        let screenWidth: i32 = 800
+        let screenHeight: i32 = 450
+        RL.InitWindow(screenWidth, screenHeight, c"raylib [shapes] example - bullet hell")
+        let bullets: Vec<Bullet> = Vec.with_capacity(500000)
+        let bulletDisabledCount: i32 = 0
+        let bulletRadius: i32 = 10
+        let bulletSpeed: f32 = 3.0
+        let bulletRows: i32 = 6
+        let bulletColor: [Color; 2] = [RED, BLUE]
+        let baseDirection: f32 = 0.0
+        let angleIncrement: i32 = 5
+        let spawnCooldown: f32 = 2.0
+        let spawnCooldownTimer: f32 = spawnCooldown
+        let magicCircleRotation: f32 = 0.0
+        let rtBullet: RenderTexture = RL.LoadRenderTexture(24, 24)
+        RL.BeginTextureMode(rtBullet)
+        RL.DrawCircle(12, 12, (bulletRadius).to_f32(), WHITE)
+        RL.DrawCircleLines(12, 12, (bulletRadius).to_f32(), BLACK)
+        RL.EndTextureMode()
+        let drawInPerformanceMode: bool = true
+        RL.SetTargetFPS(60)
+        while (!RL.WindowShouldClose()) {
+            if (bullets.len() >= 500000) {
+                bullets.clear()
+                bulletDisabledCount = 0
+            }
+            spawnCooldownTimer -= 1.0
+            if (spawnCooldownTimer < 0.0) {
+                spawnCooldownTimer = spawnCooldown
+                let degreesPerRow: f32 = (360.0 / (bulletRows).to_f32())
+                for row in 0..bulletRows.to_u64() {
+                    if bullets.len() >= 500000 { break }
+                    let direction = (baseDirection + degreesPerRow*row.to_f32()) * (3.1415927/180.0)
+                    bullets.push(Bullet {
+                        position: Vector2 { x: 400.0, y: 225.0 },
+                        acceleration: Vector2 { x: bulletSpeed*std.f32.cos(direction), y: bulletSpeed*std.f32.sin(direction) },
+                        disabled: false, color: bulletColor[row % 2]
+                    })
+                }
+                baseDirection += angleIncrement.to_f32()
+            }
+            let margin = (bulletRadius*2).to_f32()
+            for bullet in mut bullets {
+                if bullet.disabled { continue }
+                bullet.position = Vector2Add(bullet.position, bullet.acceleration)
+                let p = bullet.position
+                if p.x < -margin || p.x > screenWidth.to_f32() + margin || p.y < -margin || p.y > screenHeight.to_f32() + margin {
+                    bullet.disabled = true
+                    bulletDisabledCount += 1
+                }
+            }
+            if ((RL.IsKeyPressed(KEY_RIGHT) || RL.IsKeyPressed(KEY_D)) && (bulletRows < 359)) {
+                bulletRows += 1
+            }
+            if ((RL.IsKeyPressed(KEY_LEFT) || RL.IsKeyPressed(KEY_A)) && (bulletRows > 1)) {
+                bulletRows -= 1
+            }
+            if (RL.IsKeyPressed(KEY_UP) || RL.IsKeyPressed(KEY_W)) {
+                bulletSpeed += 0.25
+            }
+            if ((RL.IsKeyPressed(KEY_DOWN) || RL.IsKeyPressed(KEY_S)) && (bulletSpeed > 0.5)) {
+                bulletSpeed -= 0.25
+            }
+            if (RL.IsKeyPressed(KEY_Z) && (spawnCooldown > 1.0)) {
+                spawnCooldown -= 1.0
+            }
+            if RL.IsKeyPressed(KEY_X) {
+                spawnCooldown += 1.0
+            }
+            if RL.IsKeyPressed(KEY_ENTER) {
+                drawInPerformanceMode = (!drawInPerformanceMode)
+            }
+            if RL.IsKeyDown(KEY_SPACE) {
+                angleIncrement = (angleIncrement + 1) % 360
+            }
+            if RL.IsKeyPressed(KEY_C) {
+                bullets.clear()
+                bulletDisabledCount = 0
+            }
+            RL.BeginDrawing()
+            RL.ClearBackground(RAYWHITE)
+            magicCircleRotation += 1.0
+            RL.DrawRectanglePro(Rectangle { x: ((screenWidth).to_f32() / 2.0), y: ((screenHeight).to_f32() / 2.0), width: 120.0, height: 120.0 }, Vector2 { x: 60.0, y: 60.0 }, magicCircleRotation, PURPLE)
+            RL.DrawRectanglePro(Rectangle { x: ((screenWidth).to_f32() / 2.0), y: ((screenHeight).to_f32() / 2.0), width: 120.0, height: 120.0 }, Vector2 { x: 60.0, y: 60.0 }, (magicCircleRotation + 45.0), PURPLE)
+            RL.DrawCircleLines((screenWidth / 2), (screenHeight / 2), 70.0, BLACK)
+            RL.DrawCircleLines((screenWidth / 2), (screenHeight / 2), 50.0, BLACK)
+            RL.DrawCircleLines((screenWidth / 2), (screenHeight / 2), 30.0, BLACK)
+            for bullet in bullets {
+                if bullet.disabled { continue }
+                if drawInPerformanceMode {
+                    let x = bullet.position.x - rtBullet.texture.width.to_f32()*0.5
+                    let y = bullet.position.y - rtBullet.texture.height.to_f32()*0.5
+                    RL.DrawTexture(rtBullet.texture, x.to_i32(), y.to_i32(), bullet.color)
+                } else {
+                    RL.DrawCircleV(bullet.position, bulletRadius.to_f32(), bullet.color)
+                    RL.DrawCircleLinesV(bullet.position, bulletRadius.to_f32(), BLACK)
+                }
+            }
+            RL.DrawRectangle(10, 10, 280, 150, Color { r: 0, g: 0, b: 0, a: 200 })
+            RL.DrawText(c"Controls:", 20, 20, 10, LIGHTGRAY)
+            RL.DrawText(c"- Right/Left or A/D: Change rows number", 40, 40, 10, LIGHTGRAY)
+            RL.DrawText(c"- Up/Down or W/S: Change bullet speed", 40, 60, 10, LIGHTGRAY)
+            RL.DrawText(c"- Z or X: Change spawn cooldown", 40, 80, 10, LIGHTGRAY)
+            RL.DrawText(c"- Space (Hold): Change the angle increment", 40, 100, 10, LIGHTGRAY)
+            RL.DrawText(c"- Enter: Switch draw method (Performance)", 40, 120, 10, LIGHTGRAY)
+            RL.DrawText(c"- C: Clear bullets", 40, 140, 10, LIGHTGRAY)
+            RL.DrawRectangle(610, 10, 170, 30, Color { r: 0, g: 0, b: 0, a: 200 })
+            if drawInPerformanceMode {
+                RL.DrawText(c"Draw method: DrawTexture(*)", 620, 20, 10, GREEN)
+            } else {
+                RL.DrawText(c"Draw method: DrawCircle(*)", 620, 20, 10, RED)
+            }
+            RL.DrawRectangle(135, 410, 530, 30, Color { r: 0, g: 0, b: 0, a: 200 })
+            provide { std.mem.Arena } { RL.DrawText(galleryText(["[ FPS: ", galleryInt(RL.GetFPS()), ", Bullets: ", galleryInt((bullets.len().to_i32() - bulletDisabledCount)), ", Rows: ", galleryInt(bulletRows), ", Bullet speed: ", std.text.fmt_f64_fixed_ties_even((bulletSpeed).to_f64(), 2), ", Angle increment per frame: ", galleryInt(angleIncrement), ", Cooldown: ", std.text.fmt_f64_fixed_ties_even((spawnCooldown).to_f64(), 0), " ]"]), 155, 420, 10, GREEN) }
+            RL.EndDrawing()
+        }
+        RL.UnloadRenderTexture(rtBullet)
+        RL.CloseWindow()
+        return
+    }
+}

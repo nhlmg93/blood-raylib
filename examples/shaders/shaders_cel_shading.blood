@@ -1,0 +1,106 @@
+// Blood adaptation of shaders/shaders_cel_shading.c, not the original. See RAYLIB-LICENSE.
+// Copyright (c) 2026 Gleb A (@ggrizzly)
+namespace raylib
+
+fn slot_locs(owner: Shader, index: i32) -> std.ffi.MutPtr<i32> needs { std.Unsafe } {
+    assert index >= 0 && index < 32 && !owner.locs.is_null()
+    std.ffi.MutPtr<i32>.from_raw(owner.locs.raw()).add(index.to_u64())
+}
+
+fn slot_materials(owner: Model, index: i32) -> std.ffi.MutPtr<Material> needs { std.Unsafe } {
+    assert index >= 0 && index < owner.materialCount && !owner.materials.is_null()
+    std.ffi.MutPtr<Material>.from_raw(owner.materials.raw()).add(index.to_u64())
+}
+
+fn set_Material_shader(slot: std.ffi.MutPtr<Material>, next: Shader) needs { std.Unsafe } {
+    let current = slot.read()
+    current.shader = next
+    slot.write(current)
+}
+
+pub fn main() {
+    provide { RL, LightUniform, std.Unsafe, Buffer } {
+        let screenWidth: i32 = 800
+        let screenHeight: i32 = 450
+        RL.SetConfigFlags(FLAG_MSAA_4X_HINT)
+        RL.InitWindow(screenWidth, screenHeight, c"raylib [shaders] example - cel shading")
+        let camera = Camera3D {
+            position: Vector3 { x: 9.0, y: 6.0, z: 9.0 },
+            target: Vector3 { x: 0.0, y: 1.0, z: 0.0 },
+            up: Vector3 { x: 0.0, y: 1.0, z: 0.0 },
+            fovy: 45.0,
+            projection: CAMERA_PERSPECTIVE
+        }
+        let model: Model = RL.LoadModel(c"resources/models/old_car_new.glb")
+        let celShader: Shader = RL.LoadShader(c"resources/shaders/glsl330/cel.vs", c"resources/shaders/glsl330/cel.fs")
+        slot_locs(celShader, SHADER_LOC_VECTOR_VIEW).write(RL.GetShaderLocation(celShader, c"viewPos"))
+        let defaultShader: Shader = slot_materials(model, 0).read().shader
+        set_Material_shader(slot_materials(model, 0), celShader)
+        let numBands: f32 = 10.0
+        let numBandsLoc: i32 = RL.GetShaderLocation(celShader, c"numBands")
+        LightUniform.vector(celShader, numBandsLoc, [numBands], SHADER_UNIFORM_FLOAT)
+        let outlineShader: Shader = RL.LoadShader(c"resources/shaders/glsl330/outline_hull.vs", c"resources/shaders/glsl330/outline_hull.fs")
+        let outlineThicknessLoc: i32 = RL.GetShaderLocation(outlineShader, c"outlineThickness")
+        let light = createLight(celShader, 0, LIGHT_DIRECTIONAL, Vector3 { x: 50.0, y: 50.0, z: 50.0 }, Vector3Zero(), WHITE)
+        let celEnabled: bool = true
+        let outlineEnabled: bool = true
+        RL.SetTargetFPS(60)
+        while !RL.WindowShouldClose() {
+            let cameraBuffer = [camera]
+            Buffer.UpdateCamera(mut cameraBuffer, CAMERA_ORBITAL)
+            camera = cameraBuffer[0]
+            let cameraPos: [f32; 3] = [camera.position.x, camera.position.y, camera.position.z]
+            LightUniform.vector(celShader, slot_locs(celShader, SHADER_LOC_VECTOR_VIEW).read(), cameraPos, SHADER_UNIFORM_VEC3)
+            if RL.IsKeyPressed(KEY_Z) {
+                celEnabled = (!celEnabled)
+                if celEnabled {
+                    set_Material_shader(slot_materials(model, 0), celShader)
+                } else {
+                    set_Material_shader(slot_materials(model, 0), defaultShader)
+                }
+            }
+            if RL.IsKeyPressed(KEY_C) {
+                outlineEnabled = (!outlineEnabled)
+            }
+            if (RL.IsKeyPressed(KEY_E) || RL.IsKeyPressedRepeat(KEY_E)) {
+                numBands = Clamp((numBands + 1.0), 2.0, 20.0)
+            }
+            if (RL.IsKeyPressed(KEY_Q) || RL.IsKeyPressedRepeat(KEY_Q)) {
+                numBands = Clamp((numBands - 1.0), 2.0, 20.0)
+            }
+            LightUniform.vector(celShader, numBandsLoc, [numBands], SHADER_UNIFORM_FLOAT)
+            let t: f32 = (RL.GetTime()).to_f32()
+            light.position = Vector3 { x: std.f32.sin(-t * 0.3) * 5.0, y: 5.0, z: std.f32.cos(-t * 0.3) * 5.0 }
+            updateLightValues(celShader, light)
+            RL.BeginDrawing()
+            RL.ClearBackground(RAYWHITE)
+            RL.BeginMode3D(camera)
+            if outlineEnabled {
+                let thickness: f32 = 0.005
+                LightUniform.vector(outlineShader, outlineThicknessLoc, [thickness], SHADER_UNIFORM_FLOAT)
+                RL.rlSetCullFace(RL_CULL_FACE_FRONT)
+                set_Material_shader(slot_materials(model, 0), outlineShader)
+                RL.DrawModel(model, Vector3Zero(), 0.75, WHITE)
+                if celEnabled {
+                    set_Material_shader(slot_materials(model, 0), celShader)
+                } else {
+                    set_Material_shader(slot_materials(model, 0), defaultShader)
+                }
+                RL.rlSetCullFace(RL_CULL_FACE_BACK)
+            }
+            RL.DrawModel(model, Vector3Zero(), 0.75, WHITE)
+            RL.DrawSphereEx(light.position, 0.2, 50, 50, YELLOW)
+            RL.DrawGrid(10, 10.0)
+            RL.EndMode3D()
+            RL.DrawFPS(10, 10)
+            provide { std.mem.Arena } { RL.DrawText(galleryText(["Cel: ", (if celEnabled { "ON" } else { "OFF" }), "  [Z]"]), 10, 65, 20, (if celEnabled { DARKGREEN } else { DARKGRAY })) }
+            provide { std.mem.Arena } { RL.DrawText(galleryText(["Outline: ", (if outlineEnabled { "ON" } else { "OFF" }), "  [C]"]), 10, 90, 20, (if outlineEnabled { DARKGREEN } else { DARKGRAY })) }
+            provide { std.mem.Arena } { RL.DrawText(galleryText(["Bands: ", std.text.fmt_f64_fixed_ties_even((numBands).to_f64(), 0), "  [Q/E]"]), 10, 115, 20, DARKGRAY) }
+            RL.EndDrawing()
+        }
+        RL.UnloadModel(model)
+        RL.UnloadShader(celShader)
+        RL.UnloadShader(outlineShader)
+        RL.CloseWindow()
+    }
+}

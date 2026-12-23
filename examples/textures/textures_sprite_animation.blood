@@ -1,0 +1,65 @@
+// Blood adaptation of textures/textures_sprite_animation.c, not the original. See RAYLIB-LICENSE.
+// Copyright (c) 2014-2025 Ramon Santamaria (@raysan5)
+namespace raylib
+
+pub fn main() {
+    provide { RL } {
+        let screenWidth: i32 = 800
+        let screenHeight: i32 = 450
+        RL.InitWindow(screenWidth, screenHeight, c"raylib [textures] example - sprite animation")
+        let texture: Texture = RL.LoadTexture(c"resources/scarfy.png")
+        let position: Vector2 = Vector2 { x: 350.0, y: 280.0 }
+        let frameRec: Rectangle = Rectangle { x: 0.0, y: 0.0, width: ((texture.width).to_f32() / 6.0), height: (texture.height).to_f32() }
+        let currentFrame: i32 = 0
+        let framesCounter: i32 = 0
+        let framesSpeed: i32 = 8
+        RL.SetTargetFPS(60)
+        while (!RL.WindowShouldClose()) {
+            framesCounter += 1
+            if (framesCounter >= (60 / framesSpeed)) {
+                framesCounter = 0
+                currentFrame += 1
+                if (currentFrame > 5) {
+                    currentFrame = 0
+                }
+                frameRec.x = (((currentFrame).to_f32() * (texture.width).to_f32()) / 6.0)
+            }
+            if RL.IsKeyPressed(KEY_RIGHT) {
+                framesSpeed += 1
+            } else {
+                if RL.IsKeyPressed(KEY_LEFT) {
+                    framesSpeed -= 1
+                }
+            }
+            if (framesSpeed > 15) {
+                framesSpeed = 15
+            } else {
+                if (framesSpeed < 1) {
+                    framesSpeed = 1
+                }
+            }
+            RL.BeginDrawing()
+            RL.ClearBackground(RAYWHITE)
+            RL.DrawTexture(texture, 15, 40, WHITE)
+            RL.DrawRectangleLines(15, 40, texture.width, texture.height, LIME)
+            RL.DrawRectangleLines((15 + (frameRec.x).to_i32()), (40 + (frameRec.y).to_i32()), (frameRec.width).to_i32(), (frameRec.height).to_i32(), RED)
+            RL.DrawText(c"FRAME SPEED: ", 165, 210, 10, DARKGRAY)
+            provide { std.mem.Arena } { RL.DrawText(galleryText([galleryPad(galleryInt(framesSpeed), 2, true), " FPS"]), 575, 210, 10, DARKGRAY) }
+            RL.DrawText(c"PRESS RIGHT/LEFT KEYS to CHANGE SPEED!", 290, 240, 10, DARKGRAY)
+            let i: i32 = 0
+            while (i < 15) {
+                if (i < framesSpeed) {
+                    RL.DrawRectangle((250 + (21 * i)), 205, 20, 20, RED)
+                }
+                RL.DrawRectangleLines((250 + (21 * i)), 205, 20, 20, MAROON)
+                i += 1
+            }
+            RL.DrawTextureRec(texture, frameRec, position, WHITE)
+            RL.DrawText(c"(c) Scarfy spritesheet by Eiden Marsal", (screenWidth - 220), (screenHeight - 20), 10, GRAY)
+            RL.EndDrawing()
+        }
+        RL.UnloadTexture(texture)
+        RL.CloseWindow()
+        return
+    }
+}

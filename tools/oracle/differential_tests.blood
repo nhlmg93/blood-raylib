@@ -1,0 +1,154 @@
+namespace oracle
+
+// Reproducible across native builds, including seeds above 2^32.
+fn sample(mut state: u64) -> u32 {
+    state = ((state % 4294967296) * 1664525 + 1013904223 + state / 4294967296) % 4294967296
+    state.to_u32()
+}
+
+fn coord(mut state: u64) -> f32 {
+    (sample(mut state) % 161).to_i32().to_f32() / 8.0 - 10.0
+}
+
+// The release oracle can contract multiply-adds across the inlined rotation.
+// With input components bounded by 10, allow 0.0001 absolute per component.
+fn close_component(got: f32, expected: f32) -> bool {
+    let delta = got - expected
+    delta >= -0.0001 && delta <= 0.0001
+}
+
+test "raymath versus C" (seed: u64) {
+    provide { raylib.RL, Ref } {
+        let state = seed
+        assert raylib.RL.Vector2Length(raylib.Vector2 { x: 3.0, y: 4.0 }) == 5.0
+        for i in 0..32 {
+            let x = coord(mut state)
+            let y = coord(mut state)
+            let z = coord(mut state)
+            let a = coord(mut state)
+            let b = coord(mut state)
+            let c = coord(mut state)
+            assert raylib.RL.Vector2Length(raylib.Vector2 { x, y }) == Ref.length(x, y)
+            let angles = raylib.Vector3 { x: a, y: b, z: c }
+            let normal = raylib.RL.Vector3CrossProduct(raylib.Vector3 { x, y, z }, angles)
+            let v = raylib.RL.Vector3Transform(normal, raylib.RL.MatrixRotateXYZ(angles))
+            assert close_component(v.x, Ref.transform(x, y, z, a, b, c, 0))
+            assert close_component(v.y, Ref.transform(x, y, z, a, b, c, 1))
+            assert close_component(v.z, Ref.transform(x, y, z, a, b, c, 2))
+        }
+    }
+}
+
+test "rectangle collision versus C" (seed: u64) {
+    provide { raylib.RL, Ref } {
+        let state = seed
+        let fixed = raylib.Rectangle { x: -3.0, y: -2.0, width: 8.0, height: 6.0 }
+        for i in 0..32 {
+            let x = coord(mut state)
+            let y = coord(mut state)
+            let w = (sample(mut state) % 10).to_i32().to_f32()
+            let h = (sample(mut state) % 10).to_i32().to_f32()
+            let rect = raylib.Rectangle { x, y, width: w, height: h }
+            assert raylib.RL.CheckCollisionRecs(rect, fixed) == (Ref.overlap(x, y, w, h, 0) != 0.0)
+            let r = raylib.RL.GetCollisionRec(rect, fixed)
+            assert r.x == Ref.overlap(x, y, w, h, 1)
+            assert r.y == Ref.overlap(x, y, w, h, 2)
+            assert r.width == Ref.overlap(x, y, w, h, 3)
+            assert r.height == Ref.overlap(x, y, w, h, 4)
+        }
+    }
+}
+
+test "RGBA blending versus C" (seed: u64) {
+    provide { raylib.RL, Ref } {
+        let state = seed
+        for i in 0..32 {
+            let dst = sample(mut state)
+            let src = sample(mut state)
+            let tint = sample(mut state)
+            let out = raylib.RL.ColorAlphaBlend(raylib.RL.GetColor(dst), raylib.RL.GetColor(src), raylib.RL.GetColor(tint))
+            assert raylib.RL.ColorToInt(out) == Ref.blend(dst, src, tint)
+        }
+    }
+}
+
+test "image processing and independent allocation versus C" (seed: u64) {
+    provide { raylib.RL, Ref } {
+        let state = seed
+        for i in 0..8 {
+            let w = 4 + (sample(mut state) % 13).to_i32()
+            let h = 4 + (sample(mut state) % 13).to_i32()
+            let angle = (sample(mut state) % 360).to_i32()
+            let a = sample(mut state)
+            let b = sample(mut state)
+            let channel = i.to_i32() % 4
+            let source = raylib.RL.GenImageGradientLinear(w, h, angle, raylib.RL.GetColor(a), raylib.RL.GetColor(b))
+            assert raylib.RL.IsImageValid(source)
+            let rect = raylib.Rectangle { x: 1.0, y: 1.0, width: (w - 2).to_f32(), height: (h - 2).to_f32() }
+            let crop = raylib.RL.ImageFromImage(source, rect)
+            raylib.RL.UnloadImage(source)
+            assert raylib.RL.IsImageValid(crop)
+            let plane = raylib.RL.ImageFromChannel(crop, channel)
+            raylib.RL.UnloadImage(crop)
+            assert raylib.RL.IsImageValid(plane)
+            assert plane.width == w - 2
+            assert plane.height == h - 2
+            let hash: u64 = 0
+            for y in 0..plane.height {
+                for x in 0..plane.width {
+                    let p = raylib.RL.GetImageColor(plane, x, y)
+                    let rgba = p.r.to_u64()*16777216 + p.g.to_u64()*65536 + p.b.to_u64()*256 + p.a.to_u64()
+                    hash = (hash*257 + rgba) % 4294967291
+                }
+            }
+            raylib.RL.UnloadImage(plane)
+            assert hash == Ref.pixels(w, h, angle, a, b, channel)
+        }
+        let empty = raylib.Image { data: std.ffi.MutPtr<u8>.null(), width: 0, height: 0, mipmaps: 0, format: 0 }
+        assert !raylib.RL.IsImageValid(empty)
+        assert !raylib.RL.IsImageValid(raylib.RL.ImageFromChannel(empty, 0))
+    }
+}
+
+@c_fn("br_save") pub fn br_save(path: std.ffi.CStr, text: std.ffi.CStr) -> bool {
+    provide { Ref } { Ref.check(path, text) }
+}
+
+fn register_save() needs { raylib.RL, Ref } {
+    raylib.RL.SetSaveFileTextCallback(.Some(Ref.callback()))
+}
+
+test "callback survives registration scope and detaches" (seed: u64) {
+    provide { raylib.RL, Ref } {
+        // Also root the callback when the test linker prunes unreachable functions.
+        assert br_save(c"/dev/null", c"yes")
+        for i in 0..(2 + seed % 4) {
+            register_save()
+            let accepted = raylib.RL.SaveFileText(c"/dev/null", c"yes")
+            let rejected = raylib.RL.SaveFileText(c"/dev/null", c"no")
+            raylib.RL.SetSaveFileTextCallback(.None)
+            assert accepted
+            assert !rejected
+            assert raylib.RL.SaveFileText(c"/dev/null", c"no")
+        }
+    }
+}
+
+test "shrinking differential color blend" {
+    provide { raylib.RL, Ref } {
+        verify.compare<u32, i32>(verify.TrialOptions { seed: 302, trials: 256 },
+            { mut t => t.draw<u32>() },
+            { x => raylib.RL.ColorToInt(raylib.RL.ColorAlphaBlend(raylib.RL.GetColor(x), raylib.WHITE, raylib.RL.GetColor(x))) },
+            { x => Ref.blend(x, 4294967295, x) })
+    }
+}
+
+test "packed colors round trip" {
+    provide { raylib.RL } {
+        verify.property(seed: 500, trials: 256) { mut t =>
+            let x = t.draw<u32>()
+            let c = raylib.RL.GetColor(x)
+            c.r.to_u32()*16777216 + c.g.to_u32()*65536 + c.b.to_u32()*256 + c.a.to_u32() == x
+        }
+    }
+}
