@@ -1,10 +1,10 @@
 # blood-raylib
 
 Native raylib bindings for Blood, imported as `raylib`. The implementation is the
-upstream C library, not a port. This is a **Linux x86-64-v3, little-endian LP64**
-build with GLFW/X11 and OpenGL 3.3. Blood is pre-alpha. Pin both ends:
+upstream C library, not a port. The fully replay-tested target is **Linux x86-64-v3**
+with GLFW/X11 and OpenGL 3.3. See [native targets](#native-targets) for other platforms. Blood is pre-alpha. Pin both ends:
 
-* [Blood 0.0.19](https://github.com/anomalyco/blood/releases/tag/v0.0.19) (Linux x86_64 binary). First-party `math` and test-only `verify` are pinned in `package.lock`.
+* [Blood 0.0.19](https://github.com/anomalyco/blood/releases/tag/v0.0.19). First-party `math` and test-only `verify` are pinned in `package.lock`.
 * [raylib 6.5-dev, 19358c40](https://github.com/raysan5/raylib/tree/19358c40d7bd5bccc1e89676cd445aa78e94795b), default desktop configuration. `make` checks the full commit before building. Don't substitute system headers or a differently configured archive.
 
 ## Use the Blood package
@@ -13,9 +13,9 @@ build with GLFW/X11 and OpenGL 3.3. Blood is pre-alpha. Pin both ends:
 `package.blood` declares the package and its native link, `lib.blood` contains the
 ownership API, and `raw.blood` contains the generated bindings. No staging,
 Make, Python, system raylib or precompiled archive is needed to use the package.
-Blood compiles the pinned Linux desktop C sources in `native/` with Clang.
+Blood compiles the pinned desktop sources in `native/` with Clang.
 
-Install Blood 0.0.19 (keep `std-store` beside `blood`), Git, Clang 16+, OpenGL and
+On Linux, install Blood 0.0.19 (keep `std-store` beside `blood`), Git, Clang 16+, OpenGL and
 X11 development headers (Xrandr, Xi, Xcursor, Xinerama). See `tools/docker/Dockerfile`
 for Ubuntu packages and the pinned compiler download. If GNU ld reports a TLS
 mismatch, see the LLD note below.
@@ -139,7 +139,10 @@ not a claim of bit identity for all floats, singularities or exceptional inputs.
   `RenderTexture2D`, `Camera3D` for `Camera`, `Vector4` for `Quaternion` and a
   pointer for `ModelAnimPose`. `type` fields use `r#type`. Cast flags to the width
   expected by the operation. Opaque audio internals are never dereferenced.
-* `int`/`unsigned` are i32/u32, C `long` is i64, `char` is i8, `bool` is C bool.
+* `int`/`unsigned` are i32/u32, `char` maps to i8 and `bool` to C bool.
+  `GetFileModTime` is the only C `long` result. The bridge widens it to i64
+  with sign extension on Win64, where `long` is 32 bits. This does not extend
+  the timestamp range supported by the underlying C function.
   C aggregate inputs **require `move` in the extern declaration**. Without it,
   Blood emits a borrowed pointer, not an ABI value (`Vector2Length(3,4)` returned
   4 rather than 5 in the initial probe). This is a binding convention, not a
@@ -183,6 +186,27 @@ not a claim of bit identity for all floats, singularities or exceptional inputs.
   direct Blood handling of `va_list` are **not verified**. Use native callbacks
   for these cases. The two variadic APIs `TraceLog` and `TextFormat` accept
   literal text only: `native/bridge.c` uses `"%s"`; format on the Blood side.
+
+## Native targets
+
+[Native package CI](https://github.com/nhlmg93/blood-raylib/actions/workflows/native.yml)
+is separate from [Linux replay](https://github.com/nhlmg93/blood-raylib/actions/workflows/linux.yml).
+
+| Target | Native build | Scope |
+|---|---|---|
+| Linux x86-64-v3 | X11, OpenGL, Clang | Package tests and full gallery replay |
+| Linux ARM64 | X11, OpenGL, Clang | Native workspace tests and headless consumer |
+| macOS ARM64 | Cocoa, OpenGL, Apple Clang | Experimental native package job; `rglfw.m` is the upstream `rglfw.c` compiled as Objective-C |
+| Windows x86-64 | Win32, OpenGL, Clang/MSVC SDK | Experimental; CI first bootstraps the Windows compiler from the pinned Blood source |
+
+Run `python3 tools/native_ci.py` with Blood 0.0.19 and Clang on PATH to
+compare C layouts, run the typed C doubles, test both build modes and seeded
+cases, run the headless consumer, and build the showcase. These checks do not
+open a window. Windows needs a compiler built following the upstream
+[bootstrap guide](https://github.com/anomalyco/blood/blob/v0.0.19/docs/windows-bootstrap.md);
+there is no published Windows archive in this release. The Docker images,
+Makefile generation and gallery tooling remain Linux x86-64 specific. The
+OpenGL 4.3 compute example exceeds Apple's native OpenGL 4.1 limit.
 
 ## Docker verification
 
@@ -255,8 +279,7 @@ round trips and shrinking differential blend tests. Rotation allows 0.0001
 absolute error per component for fused operations; other differential checks
 are exact. `blood test --asan` is an additional host diagnostic, not a fully
 instrumented build of the native code. Lint can advise about large Copy ABI
-records and test unions. No support claim for other architectures, Windows,
-macOS, WebAssembly, non-default feature flags or arbitrary C preprocessor macros.
+records and test unions. No support claim for WebAssembly, non-default feature flags or arbitrary C preprocessor macros.
 
 The generated bindings and adapted examples derive from raylib by Ramon
 Santamaria and contributors; see `RAYLIB-LICENSE`. The native dependency retains

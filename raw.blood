@@ -1182,7 +1182,7 @@ pub extern service RL {
     // Get file length in bytes (NOTE: GetFileSize() conflicts with windows.h)
     fn GetFileLength(fileName: std.ffi.CStr) -> i32 = "GetFileLength"
     // Get file modification time (last write time)
-    fn GetFileModTime(fileName: std.ffi.CStr) -> i64 = "GetFileModTime"
+    fn GetFileModTime(fileName: std.ffi.CStr) -> i64 = "br_GetFileModTime"
     // Get pointer to extension for a filename string (includes dot: '.png')
     fn GetFileExtension(fileName: std.ffi.CStr) -> Option<std.ffi.Ptr<u8>> = "GetFileExtension"
     // Get pointer to filename for a path string

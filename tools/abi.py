@@ -26,13 +26,13 @@ def probe(records):
             )
     code.append("}")
     with tempfile.TemporaryDirectory() as tmp:
-        exe = Path(tmp) / "probe"
+        exe = Path(tmp) / ("probe.exe" if os.name == "nt" else "probe")
         subprocess.run(
             [
-                *shlex.split(os.getenv("CC", "cc")),
+                *shlex.split(os.getenv("CC", "clang")),
                 "-std=c11",
                 "-Itools",
-                "-I.deps/raylib/src",
+                "-Inative",
                 "-xc",
                 "-",
                 "-o",

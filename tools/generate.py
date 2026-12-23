@@ -142,7 +142,7 @@ for n, d in funcs.items():
         out.append("    // " + info[n]["description"])
     bp = ", ".join(argument(p) for p in params)
     result = "" if ret == "void" else " -> " + slot(ret)
-    sym = "br_" + n if d["variadic"] else n
+    sym = "br_" + n if d["variadic"] or ret == "long" else n
     out.append(f'    fn {n}({bp}){result} = "{sym}"')
 out.append("}")
 # Additional borrowing forms for synchronous calls only: never for data

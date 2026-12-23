@@ -10,9 +10,8 @@ import subprocess
 import tempfile
 from pathlib import Path
 
-from scan import aliases, callbacks
-
 api = json.loads(Path("api.json").read_text())
+aliases, callbacks = api["aliases"], api["callbacks"]
 records = {s["name"]: s["fields"] for s in api["structs"]}
 
 
@@ -43,12 +42,15 @@ def marker(t, i, path, checks, c_side):
             return ".None"
         checks.append(f"{path}.is_none()" if "." not in path else f"{path}.is_null()")
         return "NULL"
+    if t == "int64_t":  # Win64 C long is widened by the bridge.
+        checks.append(f"{path} == -7")
+        return "-7"
     x = "true" if t == "bool" else str(i) + (".5" if t in ("float", "double") else "")
     checks.append(f"{path} == {x}")
     return x
 
 
-c = ["#include <stdlib.h>", '#include "headers.h"']
+c = ["#include <stdlib.h>", "#include <stdint.h>", '#include "headers.h"']
 b = ["namespace raylib"]
 raw = Path("raw.blood").read_text().split("pub extern service RL {")[1].split("\n}")[0]
 for idx, (name, f) in enumerate(api["functions"].items()):
@@ -68,8 +70,10 @@ for idx, (name, f) in enumerate(api["functions"].items()):
             checks.append(key + "[1]=='b'")
         else:
             args.append(marker(t, j + 1, key, checks, True))
-    sym = "br_" + name if f["variadic"] else name
     ret = f["ret"]
+    sym = "br_" + name if f["variadic"] or ret == "long" else name
+    if ret == "long":
+        ret = "int64_t"
     call = f"RL.{name}({', '.join(args)})"
     c.append(f"{ret} stub_{sym}({', '.join(params) or 'void'}) {{")
     if checks:
@@ -88,11 +92,11 @@ b.append("} }")
 with tempfile.TemporaryDirectory() as tmp:
     root = Path(tmp)
     (root / "package.blood").write_text(
-        'Package { name: "raylib", ffi: Ffi { symbols: ["stub_*"], linux: Link { c_sources: ["calls.c"], include_dirs: ["inc"] } } }'
+        'Package { name: "raylib", ffi: Ffi { symbols: ["stub_*"], common: Link { c_sources: ["calls.c"], include_dirs: ["inc"] } } }'
     )
     (root / "inc").mkdir()
     for h in ["raylib", "raymath", "rcamera", "rgestures", "rlgl"]:
-        (root / f"inc/{h}.h").write_bytes(Path(f".deps/raylib/src/{h}.h").read_bytes())
+        (root / f"inc/{h}.h").write_bytes(Path(f"native/{h}.h").read_bytes())
     (root / "inc/headers.h").write_bytes(Path("tools/headers.h").read_bytes())
     (root / "calls.c").write_text("\n".join(c) + "\n")
     (root / "raw.blood").write_text(
